@@ -7,20 +7,20 @@ import TrustBar from "@/components/home/TrustBar";
 import FeaturedProjects from "@/components/home/FeaturedProjects";
 import CallToAction from "@/components/home/CallToAction";
 import WhyBBM from "@/components/home/WhyBBM";
-import Reveal from "@/components/ui/Reveal";
+import Link from "next/link";
 import ClientSummary from "@/components/credentials/ClientSummary";
 
 /* ================= SEO METADATA ================= */
 
+
 export const metadata: Metadata = {
-  title: "PT Bhaskara Buana Mulya | Engineering & Industrial Supply",
+  title:
+    "PT Bhaskara Buana Mulya | Engineering & Industrial Supply",
 
   description:
-    "Established in 2016, PT Bhaskara Buana Mulya is a Bekasi-based company providing engineering support, industrial supply, and project execution services for industrial and commercial needs.",
+    "Established in 2016, PT Bhaskara Buana Mulya is based in Bekasi, Indonesia, providing industrial supply, engineering support, and project execution services.",
 
   alternates: {
-    // Sementara menggunakan URL Vercel.
-    // Ganti setelah domain resmi sudah aktif.
     canonical: "https://bhaskara-lqtk.vercel.app/",
   },
 
@@ -32,13 +32,13 @@ export const metadata: Metadata = {
     title:
       "PT Bhaskara Buana Mulya | Engineering & Industrial Supply",
     description:
-      "Established in 2016. Engineering support, industrial supply, and project execution services based in Bekasi, Indonesia.",
+      "Industrial supply, engineering support, and project execution services. Established in 2016 and based in Bekasi, Indonesia.",
     images: [
       {
         url: "/hero-project.jpg",
         width: 1200,
         height: 630,
-        alt: "PT Bhaskara Buana Mulya - Engineering and Industrial Project",
+        alt: "PT Bhaskara Buana Mulya industrial project",
       },
     ],
   },
@@ -47,7 +47,7 @@ export const metadata: Metadata = {
     card: "summary_large_image",
     title: "PT Bhaskara Buana Mulya",
     description:
-      "Engineering support, industrial supply, and project execution services.",
+      "Industrial supply, engineering support, and project execution services.",
     images: ["/hero-project.jpg"],
   },
 
@@ -69,7 +69,7 @@ export default function HomePage() {
     name: "PT Bhaskara Buana Mulya",
     legalName: "PT Bhaskara Buana Mulya",
     url: baseUrl,
-    logo: `${baseUrl}/logo.png`,
+    logo: `${baseUrl}/logo-bbm.png`,
     image: `${baseUrl}/hero-project.jpg`,
     address: {
       "@type": "PostalAddress",
@@ -85,7 +85,7 @@ export default function HomePage() {
       { "@type": "Country", name: "Indonesia" },
     ],
     description:
-      "Engineering-driven general contractor providing industrial construction, civil & steel works, MEP engineering, and interior fit-out services across Indonesia.",
+      "Engineering support and industrial supply company serving industrial and commercial projects across Indonesia since 2016. Services include technical coordination, material supply, and project execution support.",
   };
 
   return (
@@ -127,23 +127,22 @@ export default function HomePage() {
       </p>
 
       <h1 className="max-w-3xl text-4xl font-semibold leading-tight tracking-tight text-gray-950 sm:text-5xl lg:text-6xl">
-        Supporting Industrial Projects Through
+        Practical Engineering.
         <span className="mt-2 block text-[#2F6F55]">
-          Engineering and Reliable Solutions.
+          Reliable Supply. Project Execution.
         </span>
       </h1>
 
       <p className="mt-7 max-w-2xl text-base leading-8 text-gray-700 sm:text-lg">
-        PT Bhaskara Buana Mulya provides engineering support,
-        industrial supply, and project execution services
-        for industrial and commercial requirements.
+        We support industrial and commercial projects with engineering
+        coordination, reliable material supply, and on-site execution —
+        helping teams keep specifications, schedules, and budgets on track.
       </p>
 
       <p className="mt-4 max-w-2xl text-sm leading-7 text-gray-600">
-        Established in 2016 and based in Bekasi, West Java,
-        we work to support project requirements through
-        practical solutions, technical coordination,
-        and responsible execution.
+        From initial inquiry to delivery, we work as a practical technical
+        partner for procurement teams, project managers, and site engineers
+        across Jabodetabek and Java.
       </p>
 
       <div className="mt-9 flex flex-wrap gap-4">
@@ -204,7 +203,7 @@ export default function HomePage() {
               Industrial Supply
             </p>
             <p className="text-sm text-gray-600">
-              Products and technical requirements
+              Products, materials, and procurement support
             </p>
           </div>
 
@@ -214,7 +213,7 @@ export default function HomePage() {
               Engineering
             </p>
             <p className="text-sm text-gray-600">
-              Project support and execution
+              Design coordination and project execution
             </p>
           </div>
 
@@ -236,11 +235,11 @@ export default function HomePage() {
 
       {/* ================= LOCAL SEO CONTEXT (SAFE) ================= */}
       <section className="sr-only">
-        <h2>General Contractor & MEP Engineering in Jabodetabek and Indonesia</h2>
+        <h2>Engineering Support & Industrial Supply in Jabodetabek and Indonesia</h2>
         <p>
-          PT Bhaskara Buana Mulya is a Bekasi-based general contractor providing
-          industrial construction, civil and structural steel works, MEP engineering,
-          and interior fit-out services across Jabodetabek, Jawa, and Indonesia.
+          PT Bhaskara Buana Mulya is a Bekasi-based engineering support and
+          industrial supply company serving industrial and commercial projects
+          across Jabodetabek, Java, and Indonesia since 2016.
         </p>
       </section>
 
