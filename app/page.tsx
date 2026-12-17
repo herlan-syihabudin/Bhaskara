@@ -18,7 +18,7 @@ export const metadata: Metadata = {
     "PT Bhaskara Buana Mulya | Engineering & Industrial Supply",
 
   description:
-    "Established in 2016, PT Bhaskara Buana Mulya is based in Bekasi, Indonesia, providing industrial supply, engineering support, and project execution services.",
+    "Bekasi-based since 2016. Engineering support and industrial supply for projects that need specs, schedules, and budgets to line up.",
 
   alternates: {
     canonical: "https://bhaskara-lqtk.vercel.app/",
@@ -32,7 +32,7 @@ export const metadata: Metadata = {
     title:
       "PT Bhaskara Buana Mulya | Engineering & Industrial Supply",
     description:
-      "Industrial supply, engineering support, and project execution services. Established in 2016 and based in Bekasi, Indonesia.",
+      "Engineering coordination, material supply, and on-site execution for industrial and commercial projects. Bekasi, since 2016.",
     images: [
       {
         url: "/hero-project.jpg",
@@ -47,7 +47,7 @@ export const metadata: Metadata = {
     card: "summary_large_image",
     title: "PT Bhaskara Buana Mulya",
     description:
-      "Industrial supply, engineering support, and project execution services.",
+      "Engineering coordination, material supply, and on-site execution. Bekasi, since 2016.",
     images: ["/hero-project.jpg"],
   },
 
@@ -140,9 +140,8 @@ export default function HomePage() {
       </p>
 
       <p className="mt-4 max-w-2xl text-sm leading-7 text-gray-600">
-        From initial inquiry to delivery, we work as a practical technical
-        partner for procurement teams, project managers, and site engineers
-        across Jabodetabek and Java.
+        Our work starts at the first RFQ and ends at delivery — coordinating
+        specs, sourcing, and site requirements so your team doesn't chase gaps.
       </p>
 
       <div className="mt-9 flex flex-wrap gap-4">
@@ -183,7 +182,7 @@ export default function HomePage() {
               2016
             </p>
             <p className="mt-1 text-xs text-gray-500">
-              Company foundation
+              Founded
             </p>
           </div>
 
@@ -213,7 +212,7 @@ export default function HomePage() {
               Engineering
             </p>
             <p className="text-sm text-gray-600">
-              Design coordination and project execution
+              Technical coordination and project execution
             </p>
           </div>
 
@@ -221,8 +220,8 @@ export default function HomePage() {
 
         <div className="mt-7 border-t border-gray-200 pt-5">
           <p className="text-sm leading-6 text-gray-600">
-            Supporting industrial and commercial project requirements
-            through coordinated technical and supply services.
+            One point of contact for technical coordination and material
+            supply — so procurement and site teams work from the same spec.
           </p>
         </div>
 
