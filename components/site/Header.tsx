@@ -36,7 +36,7 @@ export default function Header() {
   className="flex shrink-0 items-center gap-3"
 >
   <Image
-    src="/logo.svg"
+    src="/logo-bbm.png"
     alt="Logo PT Bhaskara Buana Mulya"
     width={120}
     height={36}
