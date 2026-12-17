@@ -1,6 +1,8 @@
+
 "use client";
 
 import { useState } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
@@ -8,63 +10,55 @@ export default function Header() {
   const [open, setOpen] = useState(false);
   const pathname = usePathname();
 
+  const links = [
+    { href: "/about", label: "About" },
+    { href: "/industries", label: "Industries" },
+    { href: "/capabilities", label: "Capabilities" },
+    { href: "/services", label: "Services" },
+    { href: "/projects", label: "Projects" },
+  ];
+
+  const isActive = (href: string) =>
+    pathname === href || pathname.startsWith(`${href}/`);
+
   const navLink = (href: string) =>
-    `nav-link ${pathname === href ? "font-medium text-gray-900" : ""}`;
+    `nav-link ${
+      isActive(href) ? "font-semibold text-gray-900" : ""
+    }`;
 
   return (
-    <header className="sticky top-0 z-50 bg-white/90 backdrop-blur border-b border-gray-200">
+    <header className="sticky top-0 z-50 bg-white/95 backdrop-blur border-b border-gray-200">
       <div className="max-w-7xl mx-auto h-[76px] px-6 flex items-center justify-between">
 
-        {/* BRAND */}
+        {/* BRAND LOGO */}
         <Link
           href="/"
+          aria-label="PT Bhaskara Buana Mulya - Home"
           aria-current={pathname === "/" ? "page" : undefined}
-          className="text-[17px] font-semibold tracking-tight text-gray-900"
+          className="flex items-center shrink-0"
         >
-          Bhaskara Buana Mulya
+          <Image
+            src="/logo-bbm.png"
+            alt="PT Bhaskara Buana Mulya"
+            width={190}
+            height={56}
+            priority
+            className="h-12 w-auto object-contain"
+          />
         </Link>
 
         {/* DESKTOP NAV */}
         <nav className="hidden md:flex items-center gap-8 text-sm">
-          <Link
-            href="/about"
-            aria-current={pathname === "/about" ? "page" : undefined}
-            className={navLink("/about")}
-          >
-            About
-          </Link>
-
-          <Link
-            href="/industries"
-            aria-current={pathname === "/industries" ? "page" : undefined}
-            className={navLink("/industries")}
-          >
-            Industries
-          </Link>
-
-          <Link
-            href="/capabilities"
-            aria-current={pathname === "/capabilities" ? "page" : undefined}
-            className={navLink("/capabilities")}
-          >
-            Capabilities
-          </Link>
-
-          <Link
-            href="/services"
-            aria-current={pathname === "/services" ? "page" : undefined}
-            className={navLink("/services")}
-          >
-            Services
-          </Link>
-
-          <Link
-            href="/projects"
-            aria-current={pathname === "/projects" ? "page" : undefined}
-            className={navLink("/projects")}
-          >
-            Projects
-          </Link>
+          {links.map((link) => (
+            <Link
+              key={link.href}
+              href={link.href}
+              aria-current={isActive(link.href) ? "page" : undefined}
+              className={navLink(link.href)}
+            >
+              {link.label}
+            </Link>
+          ))}
 
           <Link
             href="/contact"
@@ -78,11 +72,11 @@ export default function Header() {
         {/* MOBILE TOGGLE */}
         <button
           onClick={() => setOpen(!open)}
-          aria-label="Toggle navigation menu"
+          aria-label={open ? "Close navigation menu" : "Open navigation menu"}
           aria-expanded={open}
+          aria-controls="mobile-navigation"
           className="md:hidden inline-flex items-center justify-center w-10 h-10
-                     border border-gray-300 rounded-md
-                     hover:bg-gray-50 transition"
+                     border border-gray-300 rounded-md hover:bg-gray-50 transition"
         >
           <div className="space-y-1.5">
             <span className="block w-5 h-px bg-gray-900" />
@@ -94,55 +88,22 @@ export default function Header() {
 
       {/* MOBILE MENU */}
       <div
+        id="mobile-navigation"
         className={`md:hidden overflow-hidden transition-all duration-200
         ${open ? "max-h-[420px] border-t border-gray-200" : "max-h-0"}`}
       >
         <nav className="flex flex-col px-6 py-6 gap-4 text-sm bg-white">
-
-          <Link
-            href="/about"
-            className={navLink("/about")}
-            aria-current={pathname === "/about" ? "page" : undefined}
-            onClick={() => setOpen(false)}
-          >
-            About
-          </Link>
-
-          <Link
-            href="/industries"
-            className={navLink("/industries")}
-            aria-current={pathname === "/industries" ? "page" : undefined}
-            onClick={() => setOpen(false)}
-          >
-            Industries
-          </Link>
-
-          <Link
-            href="/capabilities"
-            className={navLink("/capabilities")}
-            aria-current={pathname === "/capabilities" ? "page" : undefined}
-            onClick={() => setOpen(false)}
-          >
-            Capabilities
-          </Link>
-
-          <Link
-            href="/services"
-            className={navLink("/services")}
-            aria-current={pathname === "/services" ? "page" : undefined}
-            onClick={() => setOpen(false)}
-          >
-            Services
-          </Link>
-
-          <Link
-            href="/projects"
-            className={navLink("/projects")}
-            aria-current={pathname === "/projects" ? "page" : undefined}
-            onClick={() => setOpen(false)}
-          >
-            Projects
-          </Link>
+          {links.map((link) => (
+            <Link
+              key={link.href}
+              href={link.href}
+              className={navLink(link.href)}
+              aria-current={isActive(link.href) ? "page" : undefined}
+              onClick={() => setOpen(false)}
+            >
+              {link.label}
+            </Link>
+          ))}
 
           <Link
             href="/contact"
