@@ -11,36 +11,52 @@ import Reveal from "@/components/ui/Reveal";
 import ClientSummary from "@/components/credentials/ClientSummary";
 
 /* ================= SEO METADATA ================= */
+
 export const metadata: Metadata = {
-  title:
-    "PT Bhaskara Buana Mulya | Engineering, Construction & MEP Contractor Indonesia",
+  title: "PT Bhaskara Buana Mulya | Engineering & Industrial Supply",
+
   description:
-    "Engineering-driven general contractor based in Bekasi, serving Jabodetabek, Jawa, and seluruh Indonesia. Specialist in industrial construction, civil & steel works, MEP engineering, and interior fit-out.",
+    "Established in 2016, PT Bhaskara Buana Mulya is a Bekasi-based company providing engineering support, industrial supply, and project execution services for industrial and commercial needs.",
+
   alternates: {
-    canonical: "https://bhaskara-lqtk.vercel.app",
+    // Sementara menggunakan URL Vercel.
+    // Ganti setelah domain resmi sudah aktif.
+    canonical: "https://bhaskara-lqtk.vercel.app/",
   },
+
   openGraph: {
-    title:
-      "PT Bhaskara Buana Mulya | Engineering & Construction Contractor Indonesia",
-    description:
-      "General contractor and MEP engineering company serving industrial and commercial projects across Jabodetabek, Jawa, and Indonesia.",
-    url: "https://bhaskara-lqtk.vercel.app",
+    type: "website",
+    locale: "en_US",
+    url: "https://bhaskara-lqtk.vercel.app/",
     siteName: "PT Bhaskara Buana Mulya",
+    title:
+      "PT Bhaskara Buana Mulya | Engineering & Industrial Supply",
+    description:
+      "Established in 2016. Engineering support, industrial supply, and project execution services based in Bekasi, Indonesia.",
     images: [
       {
         url: "/hero-project.jpg",
         width: 1200,
         height: 630,
-        alt: "Industrial construction and MEP project execution in Indonesia",
+        alt: "PT Bhaskara Buana Mulya - Engineering and Industrial Project",
       },
     ],
-    type: "website",
   },
+
+  twitter: {
+    card: "summary_large_image",
+    title: "PT Bhaskara Buana Mulya",
+    description:
+      "Engineering support, industrial supply, and project execution services.",
+    images: ["/hero-project.jpg"],
+  },
+
   robots: {
     index: true,
     follow: true,
   },
 };
+
 
 /* ================= PAGE ================= */
 export default function HomePage() {
@@ -83,133 +99,140 @@ export default function HomePage() {
         }}
       />
 
-      {/* ================= HERO SECTION ================= */}
-      <section className="relative border-b border-gray-200 overflow-hidden">
+      
+{/* ================= HERO SECTION ================= */}
+<section className="relative isolate overflow-hidden border-b border-gray-200">
 
-        {/* ===== BACKGROUND IMAGE ===== */}
-        <div className="absolute inset-0 -z-10">
-          <Image
-            src="/hero-project.jpg"
-            alt="Industrial construction and MEP engineering project in Indonesia"
-            fill
-            priority
-            sizes="100vw"
-            className="object-cover"
-          />
-          <div className="absolute inset-0 bg-white/80" />
-          <div className="absolute inset-0 bg-gradient-to-b from-transparent to-gray-50" />
-        </div>
+  {/* BACKGROUND */}
+  <div className="absolute inset-0 -z-10">
+    <Image
+      src="/hero-project.jpg"
+      alt="Industrial engineering and project execution"
+      fill
+      priority
+      sizes="100vw"
+      className="object-cover"
+    />
+    <div className="absolute inset-0 bg-white/75" />
+    <div className="absolute inset-0 bg-gradient-to-r from-white/95 via-white/80 to-white/55" />
+  </div>
 
-        <div className="container-bbm py-32 grid lg:grid-cols-12 gap-16 items-center">
+  <div className="container-bbm grid items-center gap-12 py-20 sm:py-24 lg:grid-cols-12 lg:gap-16 lg:py-28">
 
-          {/* ================= LEFT CONTENT ================= */}
-          <div className="lg:col-span-7">
+    {/* LEFT CONTENT */}
+    <div className="lg:col-span-7">
 
-            <Reveal>
-              <p className="text-xs tracking-[0.35em] text-gray-600 mb-4">
-                ENGINEERING • SAFETY • EXECUTION • MEP • CONSTRUCTION
-              </p>
-            </Reveal>
+      <p className="mb-5 text-xs font-semibold tracking-[0.25em] text-gray-600">
+        ENGINEERING • INDUSTRIAL SUPPLY • PROJECT EXECUTION
+      </p>
 
-            <Reveal className="reveal-delay-1">
-              <p className="text-sm text-gray-700 mb-6 max-w-xl">
-                Engineering-driven general contractor serving Jabodetabek,
-                Jawa, and industrial regions across Indonesia.
-              </p>
-            </Reveal>
+      <h1 className="max-w-3xl text-4xl font-semibold leading-tight tracking-tight text-gray-950 sm:text-5xl lg:text-6xl">
+        Supporting Industrial Projects Through
+        <span className="mt-2 block text-[#2F6F55]">
+          Engineering and Reliable Solutions.
+        </span>
+      </h1>
 
-            {/* ===== H1 ===== */}
-            <Reveal className="reveal-delay-2">
-              <h1 className="max-w-3xl">
-                Engineering-driven contractor delivering
-                <span className="block mt-2 relative">
-                  world-class construction and MEP solutions.
-                  <span className="absolute left-0 -bottom-3 w-24 h-1 bg-[#E6B800] rounded-full" />
-                </span>
-              </h1>
-            </Reveal>
+      <p className="mt-7 max-w-2xl text-base leading-8 text-gray-700 sm:text-lg">
+        PT Bhaskara Buana Mulya provides engineering support,
+        industrial supply, and project execution services
+        for industrial and commercial requirements.
+      </p>
 
-            <Reveal className="reveal-delay-3">
-              <p className="mt-10 text-lg max-w-2xl text-gray-800">
-                PT Bhaskara Buana Mulya delivers integrated general contracting,
-                civil and steel construction, MEP engineering, and interior
-                fit-out for industrial and commercial projects throughout Indonesia.
-              </p>
-            </Reveal>
+      <p className="mt-4 max-w-2xl text-sm leading-7 text-gray-600">
+        Established in 2016 and based in Bekasi, West Java,
+        we work to support project requirements through
+        practical solutions, technical coordination,
+        and responsible execution.
+      </p>
 
-            <Reveal className="reveal-delay-4">
-              <p className="mt-4 text-sm text-gray-700 max-w-2xl">
-                Based in Bekasi, we support projects across Jabodetabek,
-                Central Java, and other strategic industrial regions with
-                disciplined execution and safety-first culture.
-              </p>
-            </Reveal>
+      <div className="mt-9 flex flex-wrap gap-4">
+        <Link
+          href="/contact"
+          className="rounded-lg px-7 py-3.5 text-sm font-semibold
+                     text-white transition hover:opacity-90"
+          style={{ backgroundColor: "#2F6F55" }}
+        >
+          Discuss Your Project
+        </Link>
 
-            {/* CTA */}
-            <Reveal className="reveal-delay-4">
-              <div className="mt-12 flex flex-wrap gap-4">
-                <a
-                  href="/contact"
-                  className="px-8 py-4 rounded-xl font-medium text-white
-                             transition hover:opacity-90 hover:-translate-y-0.5"
-                  style={{ backgroundColor: "#2F6F55" }}
-                >
-                  Discuss Your Project
-                </a>
+        <Link
+          href="/services"
+          className="rounded-lg border border-[#2F6F55] px-7 py-3.5
+                     text-sm font-semibold text-[#2F6F55]
+                     transition hover:bg-[#2F6F55]/5"
+        >
+          Explore Our Services
+        </Link>
+      </div>
+    </div>
 
-                <a
-                  href="/projects"
-                  className="px-8 py-4 rounded-xl border font-medium
-                             transition hover:bg-[#2F6F55]/5"
-                  style={{
-                    borderColor: "#2F6F55",
-                    color: "#2F6F55",
-                  }}
-                >
-                  View Relevant Projects
-                </a>
-              </div>
-            </Reveal>
+    {/* RIGHT INFORMATION CARD */}
+    <div className="lg:col-span-5">
+      <div className="rounded-2xl border border-gray-200
+                      bg-white/95 p-7 shadow-lg backdrop-blur sm:p-8">
+
+        <p className="text-xs font-semibold tracking-[0.2em] text-gray-500">
+          COMPANY OVERVIEW
+        </p>
+
+        <div className="mt-6 grid grid-cols-2 gap-x-6 gap-y-8">
+
+          <div>
+            <p className="text-sm text-gray-500">Established</p>
+            <p className="mt-2 text-3xl font-semibold text-gray-900">
+              2016
+            </p>
+            <p className="mt-1 text-xs text-gray-500">
+              Company foundation
+            </p>
           </div>
 
-          {/* ================= RIGHT STATS ================= */}
-          <Reveal className="lg:col-span-5 reveal-delay-2">
-            <div className="bg-white/95 backdrop-blur border border-gray-200 rounded-2xl
-                            p-8 grid grid-cols-2 gap-8 shadow-sm">
-              <div>
-                <p className="text-sm text-gray-500">Experience</p>
-                <p className="mt-2 text-3xl font-semibold text-gray-900">10+</p>
-                <p className="text-sm text-gray-600">
-                  Years delivering engineered projects
-                </p>
-              </div>
+          <div>
+            <p className="text-sm text-gray-500">Head Office</p>
+            <p className="mt-2 text-xl font-semibold text-gray-900">
+              Bekasi
+            </p>
+            <p className="mt-1 text-xs text-gray-500">
+              West Java, Indonesia
+            </p>
+          </div>
 
-              <div>
-                <p className="text-sm text-gray-500">Projects Delivered</p>
-                <p className="mt-2 text-3xl font-semibold text-gray-900">120+</p>
-                <p className="text-sm text-gray-600">
-                  Across Jabodetabek & Java
-                </p>
-              </div>
+          <div className="border-t border-gray-200 pt-5">
+            <p className="text-sm text-gray-500">Business Focus</p>
+            <p className="mt-2 text-base font-semibold text-gray-900">
+              Industrial Supply
+            </p>
+            <p className="text-sm text-gray-600">
+              Products and technical requirements
+            </p>
+          </div>
 
-              <div className="pt-4 border-t border-gray-200">
-                <p className="text-sm text-gray-500">Core Disciplines</p>
-                <p className="mt-2 text-lg font-medium text-gray-900">
-                  MEP • Civil • Steel
-                </p>
-              </div>
-
-              <div className="pt-4 border-t border-gray-200">
-                <p className="text-sm text-gray-500">Service Coverage</p>
-                <p className="mt-2 text-lg font-medium text-gray-900">
-                  Indonesia Wide
-                </p>
-              </div>
-            </div>
-          </Reveal>
+          <div className="border-t border-gray-200 pt-5">
+            <p className="text-sm text-gray-500">Technical Focus</p>
+            <p className="mt-2 text-base font-semibold text-gray-900">
+              Engineering
+            </p>
+            <p className="text-sm text-gray-600">
+              Project support and execution
+            </p>
+          </div>
 
         </div>
-      </section>
+
+        <div className="mt-7 border-t border-gray-200 pt-5">
+          <p className="text-sm leading-6 text-gray-600">
+            Supporting industrial and commercial project requirements
+            through coordinated technical and supply services.
+          </p>
+        </div>
+
+      </div>
+    </div>
+
+  </div>
+</section>
+
 
       {/* ================= LOCAL SEO CONTEXT (SAFE) ================= */}
       <section className="sr-only">
