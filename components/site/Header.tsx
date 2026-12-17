@@ -30,22 +30,25 @@ export default function Header() {
     <header className="sticky top-0 z-50 bg-white/95 backdrop-blur border-b border-gray-200">
       <div className="max-w-7xl mx-auto h-[76px] px-6 flex items-center justify-between">
 
-        {/* BRAND LOGO */}
-        <Link
-          href="/"
-          aria-label="PT Bhaskara Buana Mulya - Home"
-          aria-current={pathname === "/" ? "page" : undefined}
-          className="flex items-center shrink-0"
-        >
-          <Image
-            src="/logo-bbm.png"
-            alt="PT Bhaskara Buana Mulya"
-            width={190}
-            height={56}
-            priority
-            className="h-12 w-auto object-contain"
-          />
-        </Link>
+        {/* BRAND LOGO + COMPANY NAME */}
+<Link
+  href="/"
+  aria-label="PT Bhaskara Buana Mulya - Home"
+  className="flex items-center gap-3 shrink-0"
+>
+  <Image
+    src="/logo-bbm.png"
+    alt="Logo BBM"
+    width={56}
+    height={56}
+    priority
+    className="h-12 w-12 object-contain"
+  />
+
+  <span className="text-[16px] font-bold tracking-tight text-gray-900 leading-tight">
+    PT Bhaskara Buana Mulya
+  </span>
+</Link>
 
         {/* DESKTOP NAV */}
         <nav className="hidden md:flex items-center gap-8 text-sm">
