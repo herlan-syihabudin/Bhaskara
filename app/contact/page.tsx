@@ -1,35 +1,95 @@
-import Link from "next/link";
+
+"use client";
+
+import { FormEvent } from "react";
+
+const COMPANY_EMAIL = "adm.buanamulya@gmail.com";
 
 export default function ContactPage() {
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+
+    const form = event.currentTarget;
+    const data = new FormData(form);
+
+    const subject = `Project Inquiry - ${data.get("company") || data.get("name")}`;
+
+    const body = `
+PROJECT INQUIRY / REQUEST FOR QUOTATION
+
+Full Name:
+${data.get("name")}
+
+Company / Organization:
+${data.get("company")}
+
+Email:
+${data.get("email")}
+
+Phone / WhatsApp:
+${data.get("phone")}
+
+Project Type:
+${data.get("projectType")}
+
+Project Location:
+${data.get("location")}
+
+Estimated Timeline:
+${data.get("timeline")}
+
+Project Description:
+${data.get("description")}
+
+Drawing / Document Link:
+${data.get("attachment") || "-"}
+
+Sent through the PT Bhaskara Buana Mulya website.
+`;
+
+    const mailto = `mailto:${COMPANY_EMAIL}?subject=${encodeURIComponent(
+      subject
+    )}&body=${encodeURIComponent(body)}`;
+
+    window.location.href = mailto;
+  }
+
   return (
     <section className="bg-gray-50">
-      <div className="container-bbm py-28">
-        <div className="grid gap-16 lg:grid-cols-2 items-start">
+      <div className="container-bbm py-20 lg:py-28">
+        <div className="grid items-start gap-12 lg:grid-cols-2 lg:gap-16">
 
-          {/* ================= LEFT: INFO ================= */}
+          {/* LEFT: COMPANY INFORMATION */}
           <div className="max-w-xl">
-            <span className="badge">CONTACT</span>
+            <span className="badge">
+              CONTACT • HUBUNGI KAMI
+            </span>
 
             <h1 className="mt-6">
-              Let’s discuss
-              <span className="block">your project requirements</span>
+              Let's Discuss
+              <span className="block">
+                Your Project Requirements
+              </span>
             </h1>
 
-            <p className="mt-6 text-lg text-gray-800 leading-relaxed">
-              Engage with our engineering and project team to align
-              scope, technical requirements, schedule, and execution
-              approach before project commitment.
+            <p className="mt-6 text-lg leading-relaxed text-gray-800">
+              Diskusikan kebutuhan proyek konstruksi dan engineering
+              Anda bersama PT Bhaskara Buana Mulya.
+              Kami terbuka untuk pembahasan scope pekerjaan,
+              kebutuhan teknis, procurement, dan rencana pelaksanaan
+              proyek.
             </p>
 
-            {/* EXPECTATION SETTING */}
-            <p className="mt-4 text-sm text-gray-600 leading-relaxed">
-              Initial discussions focus on constructability, coordination,
-              risk control, and delivery strategy — ensuring informed
-              decisions from the outset.
+            <p className="mt-4 text-sm leading-relaxed text-gray-600">
+              Setiap inquiry dapat mencakup project scope,
+              technical requirements, project location,
+              estimated schedule, serta kebutuhan koordinasi
+              pelaksanaan.
             </p>
 
-            {/* ================= COMPANY IDENTITY ================= */}
-            <div className="mt-12 space-y-4 text-sm text-gray-700">
+            {/* COMPANY INFORMATION */}
+            <div className="mt-12 space-y-6 text-sm text-gray-700">
+
               <div>
                 <p className="text-xs uppercase tracking-widest text-gray-400">
                   Company
@@ -44,8 +104,10 @@ export default function ContactPage() {
                   Office Address
                 </p>
                 <p className="mt-1 leading-relaxed">
-                  Jl. Raya Kedaung, RT.002/RW.004<br />
-                  Cimuning, Kec. Mustika Jaya<br />
+                  Jl. Raya Kedaung, RT.002/RW.004
+                  <br />
+                  Cimuning, Kec. Mustika Jaya
+                  <br />
                   Kota Bekasi, Jawa Barat 17155
                 </p>
               </div>
@@ -67,7 +129,7 @@ export default function ContactPage() {
                   WhatsApp
                 </p>
                 <a
-                  href="https://wa.me/6281297396612?text=Hello%20PT%20Bhaskara%20Buana%20Mulya,%20I%20would%20like%20to%20discuss%20a%20project."
+                  href="https://wa.me/6281297396612?text=Halo%20PT%20Bhaskara%20Buana%20Mulya,%20saya%20ingin%20mendiskusikan%20kebutuhan%20proyek."
                   target="_blank"
                   rel="noopener noreferrer"
                   className="mt-1 inline-block hover:underline"
@@ -81,76 +143,184 @@ export default function ContactPage() {
                   Email
                 </p>
                 <a
-                  href="mailto:adm.buanamulya@gmail.com"
+                  href={`mailto:${COMPANY_EMAIL}`}
                   className="mt-1 inline-block hover:underline"
                 >
-                  adm.buanamulya@gmail.com
+                  {COMPANY_EMAIL}
                 </a>
               </div>
+
             </div>
           </div>
 
-          {/* ================= RIGHT: RFQ FORM ================= */}
-          <div className="bg-white border border-gray-200 rounded-2xl p-10">
-            <h2>Request for Proposal (RFQ)</h2>
+          {/* RIGHT: RFQ FORM */}
+          <div className="rounded-2xl border border-gray-200 bg-white p-6 shadow-sm sm:p-10">
+            <span className="text-xs font-semibold uppercase tracking-widest text-gray-500">
+              PROJECT INQUIRY
+            </span>
 
-            <p className="mt-3 text-sm text-gray-600 leading-relaxed">
-              Share a brief overview of your project scope and
-              requirements. Our engineering or project coordination
-              team will respond accordingly.
+            <h2 className="mt-2">
+              Request for Quotation
+            </h2>
+
+            <p className="mt-3 text-sm leading-relaxed text-gray-600">
+              Lengkapi informasi berikut untuk memberikan gambaran
+              awal mengenai kebutuhan proyek Anda.
             </p>
 
-            <form className="mt-8 grid gap-5">
-              <Input placeholder="Full Name" />
-              <Input placeholder="Company / Organization" />
-              <Input type="email" placeholder="Email Address" />
-              <Input placeholder="Phone / WhatsApp Number" />
+            <form
+              onSubmit={handleSubmit}
+              className="mt-8 grid gap-5"
+            >
+              <Input
+                name="name"
+                placeholder="Full Name"
+                required
+              />
 
-              <select className="form-input">
-                <option value="">Project Type</option>
-                <option>General Contracting</option>
-                <option>MEP Engineering</option>
-                <option>Civil & Structural Works</option>
-                <option>Interior Fit-Out</option>
-              </select>
+              <Input
+                name="company"
+                placeholder="Company / Organization"
+                required
+              />
 
-              <textarea
-                className="form-input min-h-[160px]"
-                placeholder="Brief project description, scope, timeline, location, or drawings link"
+              <Input
+                name="email"
+                type="email"
+                placeholder="Business Email Address"
+                required
+              />
+
+              <Input
+                name="phone"
+                type="tel"
+                placeholder="Phone / WhatsApp Number"
+                required
+              />
+
+              <div>
+                <label className="mb-2 block text-sm font-medium text-gray-700">
+                  Project Type
+                </label>
+
+                <select
+                  name="projectType"
+                  className="form-input"
+                  required
+                  defaultValue=""
+                >
+                  <option value="" disabled>
+                    Select Project Type
+                  </option>
+                  <option>General Contracting</option>
+                  <option>Civil & Structural Works</option>
+                  <option>MEP Engineering</option>
+                  <option>Interior Fit-Out</option>
+                  <option>Renovation & Brownfield Works</option>
+                  <option>Industrial Supply & Procurement</option>
+                  <option>Other</option>
+                </select>
+              </div>
+
+              <Input
+                name="location"
+                placeholder="Project Location"
+                required
+              />
+
+              <div>
+                <label className="mb-2 block text-sm font-medium text-gray-700">
+                  Estimated Project Timeline
+                </label>
+
+                <select
+                  name="timeline"
+                  className="form-input"
+                  defaultValue=""
+                >
+                  <option value="">
+                    Select Estimated Timeline
+                  </option>
+                  <option>Immediate / Urgent</option>
+                  <option>Within 1–3 Months</option>
+                  <option>Within 3–6 Months</option>
+                  <option>More than 6 Months</option>
+                  <option>Under Planning</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="mb-2 block text-sm font-medium text-gray-700">
+                  Project Description
+                </label>
+
+                <textarea
+                  name="description"
+                  className="form-input min-h-[160px]"
+                  placeholder="Describe your project scope, technical requirements, estimated quantity, or other relevant information..."
+                  required
+                />
+              </div>
+
+              <Input
+                name="attachment"
+                type="url"
+                placeholder="Drawing / Document Link (Optional)"
               />
 
               <button
                 type="submit"
-                className="btn-primary mt-4 w-fit px-9 py-4"
+                className="btn-primary mt-2 w-full px-8 py-4"
               >
-                Submit RFQ
+                Send Project Inquiry
               </button>
+
+              <p className="text-xs leading-relaxed text-gray-500">
+                Dengan mengirimkan inquiry, Anda menyetujui bahwa
+                informasi kontak dan detail proyek digunakan untuk
+                keperluan komunikasi terkait permintaan Anda.
+              </p>
             </form>
 
-            {/* MICRO TRUST */}
-            <p className="mt-4 text-xs text-gray-500">
-              Your inquiry will be reviewed by our engineering or
-              project coordination team.
-            </p>
+            <div className="mt-6 border-t border-gray-100 pt-5">
+              <p className="text-sm text-gray-600">
+                Prefer WhatsApp?
+              </p>
+
+              <a
+                href="https://wa.me/6281297396612?text=Halo%20PT%20Bhaskara%20Buana%20Mulya,%20saya%20ingin%20mendiskusikan%20kebutuhan%20proyek."
+                target="_blank"
+                rel="noopener noreferrer"
+                className="mt-2 inline-flex font-medium text-gray-900 hover:underline"
+              >
+                Contact our team via WhatsApp →
+              </a>
+            </div>
           </div>
+
         </div>
       </div>
     </section>
   );
 }
 
-/* ================= FORM INPUT ================= */
 function Input({
+  name,
   type = "text",
   placeholder,
+  required = false,
 }: {
+  name: string;
   type?: string;
   placeholder: string;
+  required?: boolean;
 }) {
   return (
     <input
+      name={name}
       type={type}
       placeholder={placeholder}
+      required={required}
       className="form-input"
     />
   );
