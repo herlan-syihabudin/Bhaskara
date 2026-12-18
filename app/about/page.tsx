@@ -1,146 +1,194 @@
+
 export default function AboutPage() {
   return (
     <section className="bg-white">
       <div className="container-bbm py-28">
 
-        {/* ================= HEADER ================= */}
+        {/* HEADER */}
         <div className="max-w-3xl">
-          <span className="badge">ABOUT US</span>
+          <span className="badge">
+            ABOUT US • TENTANG PERUSAHAAN
+          </span>
 
           <h1 className="mt-6">
             PT Bhaskara Buana Mulya
           </h1>
 
+          <p className="mt-3 text-sm font-medium text-gray-500">
+            General Contractor & Engineering
+          </p>
+
           <p className="mt-8 text-lg leading-relaxed">
-            PT Bhaskara Buana Mulya is an engineering-driven general contractor
-            delivering civil, structural, MEP, and interior works with a strong
-            emphasis on safety, quality, and disciplined execution across
-            industrial and commercial environments.
+            PT Bhaskara Buana Mulya merupakan perusahaan
+            General Contractor & Engineering yang berdiri
+            sejak 2016 dan berbasis di Bekasi, Indonesia.
+            Kami menangani pelaksanaan proyek konstruksi
+            industri dan komersial dengan pendekatan
+            terintegrasi sebagai Main Contractor.
           </p>
 
           <p className="mt-4 text-sm text-gray-600 max-w-2xl leading-relaxed">
-            Our involvement extends beyond construction activities to include
-            engineering coordination, site supervision, and structured project
-            controls throughout the entire project lifecycle.
+            Lingkup pekerjaan kami meliputi Civil & Structural
+            Works, Mechanical, Electrical & Plumbing (MEP),
+            serta Interior Works. Kegiatan proyek didukung
+            koordinasi engineering, pengadaan material dan
+            peralatan, serta pengawasan pelaksanaan di lapangan.
           </p>
         </div>
 
-        {/* ================= POSITIONING ================= */}
+        {/* POSITIONING */}
         <div className="mt-20 max-w-4xl border-t border-gray-200 pt-12">
-          <h2>
-            Engineering-led delivery, not ad-hoc construction
+          <span className="badge">
+            OUR POSITIONING
+          </span>
+
+          <h2 className="mt-4">
+            Engineering-led Project Execution
           </h2>
 
           <p className="mt-6 leading-relaxed">
-            We believe that successful project delivery is achieved through
-            structured engineering planning, qualified site supervision, and
-            disciplined execution — rather than reactive, ad-hoc decisions
-            made on site.
+            Kami memandang keberhasilan proyek tidak hanya
+            ditentukan oleh penyelesaian pekerjaan konstruksi,
+            tetapi juga oleh perencanaan, koordinasi teknis,
+            pengelolaan sumber daya, dan pengendalian pekerjaan
+            selama pelaksanaan.
           </p>
 
           <p className="mt-4 text-sm text-gray-600 leading-relaxed">
-            Each project is managed with clearly defined scope, approved
-            drawings and method statements, measurable performance controls,
-            and accountable coordination between all disciplines involved.
+            Sebagai Main Contractor, BBM mengoordinasikan
+            berbagai disiplin pekerjaan, tenaga kerja,
+            subcontractor, material, dan aktivitas lapangan
+            berdasarkan lingkup serta kebutuhan masing-masing
+            proyek.
           </p>
         </div>
 
-        {/* ================= OPERATING PRINCIPLES ================= */}
+        {/* OPERATING PRINCIPLES */}
         <div className="mt-20">
-          <h2>
-            Our Operating Principles
+          <span className="badge">
+            OUR PRINCIPLES
+          </span>
+
+          <h2 className="mt-4">
+            Prinsip Pelaksanaan Proyek
           </h2>
 
+          <p className="mt-5 text-gray-600 max-w-3xl">
+            Dalam menjalankan pekerjaan, kami berfokus pada
+            koordinasi yang baik, ketepatan pelaksanaan,
+            pengendalian kualitas, dan komunikasi yang jelas
+            dengan pihak terkait.
+          </p>
+
           <div className="mt-10 grid gap-8 md:grid-cols-2 max-w-4xl">
+
             <div className="card p-8">
               <h3>Health, Safety & Environment</h3>
               <p className="mt-3 text-sm leading-relaxed">
-                Safety is embedded into our planning and execution processes
-                through formal HSE management systems, site induction,
-                toolbox meetings, and continuous supervision without compromise.
+                Memperhatikan aspek keselamatan dan lingkungan
+                kerja melalui koordinasi, pengawasan lapangan,
+                serta penerapan prosedur keselamatan sesuai
+                kebutuhan dan ketentuan proyek.
               </p>
             </div>
 
             <div className="card p-8">
-              <h3>Engineering Discipline</h3>
+              <h3>Engineering Coordination</h3>
               <p className="mt-3 text-sm leading-relaxed">
-                Project execution is driven by engineering analysis,
-                constructability review, coordinated shop drawings,
-                and approved method statements to ensure predictable outcomes.
+                Mengintegrasikan kebutuhan teknis, gambar
+                pekerjaan, spesifikasi material, dan koordinasi
+                antarbidang untuk mendukung kelancaran
+                pelaksanaan proyek.
               </p>
             </div>
 
             <div className="card p-8">
-              <h3>Quality Assurance & Control</h3>
+              <h3>Quality Control</h3>
               <p className="mt-3 text-sm leading-relaxed">
-                Workmanship quality is maintained through inspection
-                and test plans, systematic documentation, and continuous
-                monitoring against project specifications.
+                Memperhatikan kesesuaian hasil pekerjaan
+                terhadap spesifikasi teknis melalui pemeriksaan,
+                pengawasan, dan koordinasi perbaikan sesuai
+                lingkup pekerjaan.
               </p>
             </div>
 
             <div className="card p-8">
               <h3>Accountable Project Delivery</h3>
               <p className="mt-3 text-sm leading-relaxed">
-                We maintain transparent communication, progress reporting,
-                and accountability from mobilization through final handover,
-                ensuring alignment with client objectives.
+                Menjaga komunikasi dan koordinasi dengan klien,
+                memantau perkembangan pekerjaan, serta
+                mendukung proses penyelesaian dan serah terima
+                proyek secara terarah.
               </p>
             </div>
+
           </div>
         </div>
 
-        {/* ================= LEGAL & COMPLIANCE ================= */}
+        {/* LEGAL & CORPORATE */}
         <div className="mt-24 max-w-4xl border-t border-gray-200 pt-12">
-          <h2>
-            Legal & Compliance
+          <span className="badge">
+            CORPORATE INFORMATION
+          </span>
+
+          <h2 className="mt-4">
+            Legalitas dan Informasi Perusahaan
           </h2>
 
           <p className="mt-6 leading-relaxed">
-            PT Bhaskara Buana Mulya is a legally registered Indonesian company
-            operating in compliance with applicable laws and regulations
-            governing construction and engineering services.
+            PT Bhaskara Buana Mulya merupakan badan usaha
+            yang didirikan dan terdaftar di Indonesia.
+            Kegiatan usaha perusahaan dijalankan berdasarkan
+            dokumen legalitas dan perizinan yang relevan
+            dengan bidang usaha serta lingkup pekerjaan.
           </p>
 
           <p className="mt-4 text-sm text-gray-600 max-w-3xl leading-relaxed">
-            Our operations are supported by formal corporate registration,
-            statutory tax compliance, and relevant business permits required
-            to perform general contracting, civil and structural works,
-            and MEP engineering services.
+            Informasi dan dokumen perusahaan dapat digunakan
+            untuk mendukung proses administrasi, evaluasi
+            vendor, tender, maupun pembahasan kerja sama
+            sesuai kebutuhan dan ketentuan yang berlaku.
           </p>
 
           <div className="mt-8 grid gap-4 md:grid-cols-2 text-sm text-gray-700 max-w-3xl">
+
             <ul className="list-disc list-inside space-y-2">
-              <li>Deed of Establishment and corporate registration</li>
-              <li>Business Identification Number (NIB)</li>
-              <li>Tax Registration (NPWP)</li>
+              <li>Akta Pendirian dan perubahan perusahaan</li>
+              <li>Nomor Induk Berusaha (NIB)</li>
+              <li>Nomor Pokok Wajib Pajak (NPWP)</li>
             </ul>
 
             <ul className="list-disc list-inside space-y-2">
-              <li>Relevant construction licenses and certifications</li>
-              <li>Compliance with national HSE and labor regulations</li>
-              <li>Governance, reporting, and operational controls</li>
+              <li>Dokumen perizinan usaha yang relevan</li>
+              <li>Sertifikasi badan usaha, apabila berlaku</li>
+              <li>Dokumen pendukung administrasi perusahaan</li>
             </ul>
+
           </div>
 
           <p className="mt-6 text-xs text-gray-500 max-w-3xl">
-            Detailed legal documentation and certifications are available
-            upon formal request during tender processes, audits,
-            or contractual discussions.
+            Dokumen legalitas dan sertifikasi dapat disampaikan
+            untuk keperluan verifikasi melalui proses resmi
+            sesuai kebutuhan tender atau kerja sama.
           </p>
         </div>
 
-        {/* ================= CLOSING ================= */}
+        {/* CLOSING */}
         <div className="mt-24 max-w-3xl border-t border-gray-200 pt-10">
-          <p className="text-sm text-gray-500 leading-relaxed">
-            Our focus is not only on completing projects, but on delivering
-            outcomes that are safe, reliable, and aligned with our clients’
-            operational and business objectives.
+          <h2>
+            Building Reliable Project Partnerships
+          </h2>
+
+          <p className="mt-5 text-sm text-gray-600 leading-relaxed">
+            Kami berkomitmen membangun hubungan kerja sama
+            profesional melalui koordinasi yang baik,
+            pelaksanaan pekerjaan yang bertanggung jawab,
+            dan pemahaman terhadap kebutuhan setiap proyek.
           </p>
 
           <p className="mt-4 text-xs text-gray-500">
-            This commitment underpins our long-term relationships with
-            clients across industrial, commercial, and infrastructure sectors.
+            PT Bhaskara Buana Mulya • General Contractor
+            & Engineering • Bekasi, Indonesia
           </p>
         </div>
 
