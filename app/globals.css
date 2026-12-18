@@ -79,20 +79,21 @@ p {
 ================================ */
 @layer components {
 
-  /* NAVIGATION */
-  .nav-link {
-    @apply relative text-gray-700 hover:text-gray-900 transition-colors;
-  }
+  
+/* NAVIGATION */
+.nav-link {
+  @apply relative transition-colors duration-200;
+}
 
-  .nav-link::after {
-    content: "";
-    @apply absolute left-0 -bottom-1 h-px w-0 transition-all;
-    background-color: var(--bbm-green);
-  }
+.nav-link::after {
+  content: "";
+  @apply absolute left-0 -bottom-1 h-px w-0 transition-all;
+  background-color: var(--bbm-green);
+}
 
-  .nav-link:hover::after {
-    @apply w-full;
-  }
+.nav-link:hover::after {
+  @apply w-full;
+}
 
   /* BUTTONS */
   .btn-primary,
