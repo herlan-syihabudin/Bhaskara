@@ -1,162 +1,230 @@
 
 import Link from "next/link";
 
-const items = [
+const services = [
   {
+    number: "01",
     slug: "general-contracting",
     title: "General Contracting",
     subtitle: "Kontraktor Umum",
     desc: "Pelaksanaan proyek secara menyeluruh mulai dari perencanaan pekerjaan, koordinasi tenaga kerja dan material, pengendalian pelaksanaan, hingga penyelesaian dan serah terima proyek.",
-    core: true,
+    featured: true,
   },
   {
+    number: "02",
     slug: "mep-engineering",
     title: "Mechanical, Electrical & Plumbing",
     subtitle: "MEP Works",
     desc: "Pekerjaan mekanikal, elektrikal, dan plumbing meliputi instalasi sistem utilitas, peralatan mekanikal, kelistrikan, serta jaringan perpipaan untuk fasilitas industri dan komersial.",
-    core: true,
   },
   {
+    number: "03",
     slug: "steel-civil-works",
     title: "Steel & Civil Works",
     subtitle: "Pekerjaan Sipil dan Struktur",
     desc: "Pekerjaan konstruksi sipil dan struktur, termasuk pekerjaan beton, pondasi, struktur baja, bangunan, serta infrastruktur pendukung proyek.",
-    core: true,
   },
   {
+    number: "04",
     slug: "interior-fit-out",
     title: "Interior & Fit-Out",
     subtitle: "Pekerjaan Interior",
     desc: "Pekerjaan interior dan fit-out untuk fasilitas industri maupun komersial, mencakup penataan ruang, pekerjaan finishing, dan kebutuhan ruang operasional.",
-    core: false,
   },
 ];
 
 export default function WhatWeDo() {
+  const featured = services[0];
+  const supporting = services.slice(1);
+
   return (
-    <section className="bg-white">
+    <section className="relative overflow-hidden bg-white">
       <div className="container-bbm py-20 sm:py-24 lg:py-28">
 
-        {/* ================= HEADER ================= */}
+        {/* SECTION INTRO */}
+        <div className="grid gap-8 lg:grid-cols-12 lg:gap-12">
 
-        <div className="max-w-3xl">
-          <span className="badge">
-            LAYANAN KAMI • OUR SERVICES
-          </span>
-
-          <h2 className="mt-4">
-            Solusi Konstruksi dan Engineering
-            <span className="block">
-              untuk Proyek Industri dan Komersial
+          <div className="lg:col-span-7">
+            <span className="inline-flex items-center gap-3 text-xs font-semibold uppercase tracking-[0.22em] text-[#1F7A5C]">
+              <span className="h-px w-8 bg-[#1F7A5C]" />
+              Our Services
             </span>
-          </h2>
 
-          <p className="mt-5">
-            PT Bhaskara Buana Mulya menyediakan layanan general
-            contracting dan engineering dengan cakupan pekerjaan
-            sipil, mekanikal, elektrikal, plumbing, serta pekerjaan
-            pendukung konstruksi.
-          </p>
-
-          <p className="mt-3 max-w-2xl text-sm text-gray-500">
-            Kami mendukung pelaksanaan proyek melalui koordinasi
-            teknis, pengelolaan pekerjaan lapangan, pengadaan
-            material, dan pengendalian pelaksanaan sesuai ruang
-            lingkup serta spesifikasi proyek.
-          </p>
-        </div>
-
-        {/* ================= SERVICES GRID ================= */}
-
-        <div className="mt-14 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
-
-          {items.map((x) => (
-            <Link
-              key={x.slug}
-              href={`/capabilities/${x.slug}`}
-              aria-label={`Lihat layanan ${x.title}`}
-              className={`card group flex h-full flex-col p-6 sm:p-7 transition-all
-                hover:-translate-y-1 hover:shadow-md
-                focus-visible:outline focus-visible:outline-2
-                focus-visible:outline-offset-4 focus-visible:outline-[#2F6F55]
-                ${x.core ? "border-gray-300 shadow-sm" : ""}
-              `}
-            >
-              {x.core && (
-                <span className="badge mb-3 block">
-                  CORE SERVICE
-                </span>
-              )}
-
-              <h3 className="text-lg">
-                {x.title}
-              </h3>
-
-              <p className="mt-2 text-xs font-medium text-[#2F6F55]">
-                {x.subtitle}
-              </p>
-
-              <p className="mt-4 flex-grow text-sm leading-relaxed">
-                {x.desc}
-              </p>
-
-              <div className="mt-6 text-sm font-semibold text-gray-900 transition-colors group-hover:text-[#2F6F55]">
-                Pelajari Layanan
-                <span aria-hidden="true"> →</span>
-              </div>
-            </Link>
-          ))}
-
-        </div>
-
-        {/* ================= INDUSTRIAL SUPPLY ================= */}
-
-        <div className="mt-12 rounded-2xl border border-gray-200 bg-gray-50 p-6 sm:p-8">
-
-          <div className="grid items-center gap-6 md:grid-cols-12">
-
-            <div className="md:col-span-9">
-              <span className="badge">
-                PROJECT SUPPORT
+            <h2 className="mt-6 max-w-3xl text-3xl font-semibold leading-tight tracking-tight text-slate-900 sm:text-4xl lg:text-5xl">
+              Solusi Konstruksi & Engineering
+              <span className="block text-[#1F7A5C]">
+                untuk Kebutuhan Proyek Anda.
               </span>
+            </h2>
+          </div>
 
-              <h3 className="mt-3 text-xl">
-                Industrial Supply & Procurement Support
-              </h3>
+          <div className="flex flex-col justify-end lg:col-span-5">
+            <p className="text-base leading-8 text-gray-600">
+              PT Bhaskara Buana Mulya menangani pelaksanaan proyek
+              konstruksi industri dan komersial sebagai General
+              Contractor, dengan cakupan pekerjaan sipil, struktur,
+              mekanikal, elektrikal, plumbing, serta interior.
+            </p>
 
-              <p className="mt-3 text-sm leading-relaxed text-gray-600">
-                Selain pekerjaan konstruksi dan engineering, kami
-                mendukung kebutuhan proyek melalui pengadaan
-                material, peralatan, komponen mekanikal dan elektrikal,
-                serta kebutuhan industri lainnya sesuai spesifikasi
-                dan permintaan proyek.
-              </p>
-            </div>
-
-            <div className="md:col-span-3 md:text-right">
-              <Link
-                href="/services"
-                className="inline-flex min-h-[44px] items-center justify-center rounded-lg border border-[#2F6F55] px-5 py-3 text-sm font-semibold text-[#2F6F55] transition hover:bg-[#2F6F55] hover:text-white"
-              >
-                Lihat Layanan Supply
-              </Link>
-            </div>
-
+            <p className="mt-4 text-sm leading-7 text-gray-500">
+              Setiap lingkup pekerjaan dikelola berdasarkan gambar
+              kerja, spesifikasi teknis, kebutuhan lapangan, dan
+              kesepakatan proyek bersama klien.
+            </p>
           </div>
         </div>
 
-        {/* ================= DELIVERY STATEMENT ================= */}
+        {/* SERVICES CONTENT */}
+        <div className="mt-16 grid gap-10 lg:mt-20 lg:grid-cols-12 lg:gap-12">
 
-        <div className="mt-16 max-w-3xl border-t border-gray-200 pt-8">
+          {/* FEATURED SERVICE */}
+          <div className="relative flex flex-col justify-between overflow-hidden bg-slate-950 p-7 text-white sm:p-10 lg:col-span-5 lg:min-h-[440px]">
 
-          <p className="text-sm leading-relaxed text-gray-500">
-            Setiap pekerjaan dilaksanakan berdasarkan ruang lingkup,
-            gambar kerja, spesifikasi teknis, dan persyaratan proyek
-            yang disepakati bersama klien. Koordinasi lapangan,
-            pengawasan pekerjaan, keselamatan kerja, serta kualitas
-            pelaksanaan menjadi bagian dari proses pengelolaan proyek.
+            <div
+              aria-hidden="true"
+              className="absolute -right-16 -top-16 h-64 w-64 rounded-full border border-white/10"
+            />
+
+            <div
+              aria-hidden="true"
+              className="absolute -right-8 -top-8 h-48 w-48 rounded-full border border-white/10"
+            />
+
+            <div className="relative z-10">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-semibold uppercase tracking-[0.2em] text-emerald-400">
+                  Main Service
+                </span>
+
+                <span className="text-sm font-medium text-white/40">
+                  {featured.number}
+                </span>
+              </div>
+
+              <h3 className="mt-12 max-w-md text-3xl font-semibold leading-tight tracking-tight text-white sm:text-4xl">
+                {featured.title}
+              </h3>
+
+              <p className="mt-3 text-sm font-medium text-emerald-400">
+                {featured.subtitle}
+              </p>
+
+              <p className="mt-6 max-w-md text-sm leading-7 text-slate-300">
+                {featured.desc}
+              </p>
+            </div>
+
+            <div className="relative z-10 mt-12 border-t border-white/15 pt-6">
+              <Link
+                href={`/capabilities/${featured.slug}`}
+                className="inline-flex items-center gap-3 text-sm font-semibold text-white transition-colors hover:text-emerald-400"
+              >
+                Pelajari Layanan
+                <span aria-hidden="true" className="text-lg">→</span>
+              </Link>
+            </div>
+          </div>
+
+          {/* SUPPORTING SERVICES */}
+          <div className="lg:col-span-7">
+
+            <div className="mb-5 flex items-center justify-between border-b border-gray-200 pb-4">
+              <span className="text-xs font-semibold uppercase tracking-[0.18em] text-gray-500">
+                Engineering & Construction Works
+              </span>
+
+              <span className="text-xs text-gray-400">
+                02 — 04
+              </span>
+            </div>
+
+            <div>
+              {supporting.map((item) => (
+                <Link
+                  key={item.slug}
+                  href={`/capabilities/${item.slug}`}
+                  className="group grid gap-3 border-b border-gray-200 py-7 transition-colors hover:border-[#1F7A5C] sm:grid-cols-[48px_1fr_auto] sm:gap-5"
+                >
+                  <span className="pt-1 text-sm font-medium tabular-nums text-[#1F7A5C]">
+                    {item.number}
+                  </span>
+
+                  <div>
+                    <h3 className="text-xl font-semibold tracking-tight text-slate-900 transition-colors group-hover:text-[#1F7A5C] sm:text-2xl">
+                      {item.title}
+                    </h3>
+
+                    <p className="mt-1 text-xs font-medium text-[#1F7A5C]">
+                      {item.subtitle}
+                    </p>
+
+                    <p className="mt-3 max-w-xl text-sm leading-7 text-gray-500">
+                      {item.desc}
+                    </p>
+
+                    <span className="mt-4 inline-flex items-center gap-2 text-xs font-semibold text-slate-800 transition-colors group-hover:text-[#1F7A5C]">
+                      Pelajari Layanan
+                      <span aria-hidden="true">→</span>
+                    </span>
+                  </div>
+
+                  <span
+                    aria-hidden="true"
+                    className="hidden text-xl text-gray-300 transition-all group-hover:translate-x-1 group-hover:text-[#1F7A5C] sm:block"
+                  >
+                    ↗
+                  </span>
+                </Link>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        {/* INDUSTRIAL SUPPLY SUPPORT */}
+        <div className="mt-16 grid gap-6 border-y border-gray-200 py-9 md:grid-cols-12 md:items-center">
+
+          <div className="md:col-span-8">
+            <span className="text-xs font-semibold uppercase tracking-[0.2em] text-[#1F7A5C]">
+              Additional Project Support
+            </span>
+
+            <h3 className="mt-3 text-xl font-semibold tracking-tight text-slate-900 sm:text-2xl">
+              Industrial Supply & Procurement
+            </h3>
+
+            <p className="mt-3 max-w-2xl text-sm leading-7 text-gray-600">
+              Dukungan pengadaan material, peralatan, komponen
+              mekanikal dan elektrikal, serta kebutuhan industri
+              lainnya berdasarkan spesifikasi dan permintaan proyek.
+            </p>
+          </div>
+
+          <div className="md:col-span-4 md:text-right">
+            <Link
+              href="/services"
+              className="inline-flex min-h-[46px] items-center justify-center border border-slate-300 px-6 py-3 text-sm font-semibold text-slate-800 transition-colors hover:border-[#1F7A5C] hover:bg-[#1F7A5C] hover:text-white"
+            >
+              Lihat Layanan Supply
+              <span aria-hidden="true" className="ml-3">→</span>
+            </Link>
+          </div>
+        </div>
+
+        {/* DELIVERY STATEMENT */}
+        <div className="mt-12 grid gap-5 sm:grid-cols-[180px_1fr] sm:gap-10">
+
+          <span className="text-xs font-semibold uppercase tracking-[0.18em] text-gray-400">
+            Project Execution
+          </span>
+
+          <p className="max-w-3xl text-sm leading-7 text-gray-500">
+            Pelaksanaan pekerjaan mengacu pada ruang lingkup,
+            gambar kerja, spesifikasi teknis, dan persyaratan
+            proyek yang disepakati bersama klien. Koordinasi
+            lapangan, pengawasan pekerjaan, keselamatan kerja,
+            serta kualitas pelaksanaan menjadi bagian dari
+            pengelolaan proyek.
           </p>
-
         </div>
 
       </div>
