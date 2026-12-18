@@ -1,81 +1,125 @@
+
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { projects } from "@/lib/projectsData";
 import ProjectClient from "./ProjectClient";
 
 /* ===============================
-   METADATA (SEO + OPEN GRAPH)
+   CONFIGURATION
+================================ */
+const baseUrl = "https://bhaskara-lqtk.vercel.app";
+
+function getProject(slug: string) {
+  return projects.find((project) => project.slug === slug);
+}
+
+function getAbsoluteImageUrl(src: string) {
+  return new URL(src, baseUrl).toString();
+}
+
+/* ===============================
+   SEO METADATA
 ================================ */
 export function generateMetadata({
   params,
 }: {
   params: { slug: string };
 }): Metadata {
-  const project = projects.find((p) => p.slug === params.slug);
+  const project = getProject(params.slug);
 
   if (!project) {
     return {
       title: "Project Not Found | PT Bhaskara Buana Mulya",
-      robots: { index: false },
+      robots: {
+        index: false,
+        follow: false,
+      },
     };
   }
 
-  const url = `https://bhaskara-lqtk.vercel.app/projects/${project.slug}`;
+  const canonicalUrl = `${baseUrl}/projects/${project.slug}`;
+  const firstImage = project.images?.[0];
+
+  const imageUrl = firstImage
+    ? getAbsoluteImageUrl(firstImage.src)
+    : undefined;
+
+  const title = `${project.title} | PT Bhaskara Buana Mulya`;
+
+  const description =
+    project.desc ||
+    `${project.title} - Selected construction and engineering project experience by PT Bhaskara Buana Mulya.`;
 
   return {
-    title: `${project.title} | PT Bhaskara Buana Mulya`,
-    description: project.desc,
+    title,
+    description,
 
     alternates: {
-      canonical: url,
+      canonical: canonicalUrl,
     },
 
     openGraph: {
       type: "article",
-      url,
-      title: project.title,
-      description: project.overview,
-      images: [
-        {
-          url: project.images[0].src,
-          alt: project.images[0].alt || project.title,
-        },
-      ],
+      locale: "id_ID",
+      url: canonicalUrl,
+      siteName: "PT Bhaskara Buana Mulya",
+      title,
+      description,
+      ...(imageUrl && {
+        images: [
+          {
+            url: imageUrl,
+            alt: firstImage?.alt || project.title,
+          },
+        ],
+      }),
     },
 
     twitter: {
-      card: "summary_large_image",
-      title: project.title,
-      description: project.desc,
-      images: [project.images[0].src],
+      card: imageUrl ? "summary_large_image" : "summary",
+      title,
+      description,
+      ...(imageUrl && {
+        images: [imageUrl],
+      }),
     },
   };
 }
 
 /* ===============================
-   PAGE (SERVER COMPONENT)
+   PAGE - SERVER COMPONENT
 ================================ */
 export default function ProjectDetailPage({
   params,
 }: {
   params: { slug: string };
 }) {
-  const project = projects.find((p) => p.slug === params.slug);
+  const project = getProject(params.slug);
 
-  if (!project) return notFound();
+  if (!project) {
+    notFound();
+  }
 
-  const baseUrl = "https://bhaskara-lqtk.vercel.app";
+  const canonicalUrl = `${baseUrl}/projects/${project.slug}`;
 
   /* ===============================
-     JSON-LD SCHEMA (LEVEL 4)
+     PROJECT IMAGES
+  ================================ */
+  const projectImages = (project.images || []).map((img) => ({
+    "@type": "ImageObject",
+    url: getAbsoluteImageUrl(img.src),
+    caption: img.alt || project.title,
+  }));
+
+  /* ===============================
+     JSON-LD SCHEMA
   ================================ */
   const schema = {
     "@context": "https://schema.org",
     "@graph": [
-      /* ========= ORGANIZATION ========= */
       {
         "@type": "Organization",
-        "@id": `${baseUrl}#organization`,
+        "@id": `${baseUrl}/#organization`,
         name: "PT Bhaskara Buana Mulya",
         url: baseUrl,
         address: {
@@ -94,52 +138,69 @@ export default function ProjectDetailPage({
         },
       },
 
-      /* ========= BREADCRUMB ========= */
       {
         "@type": "BreadcrumbList",
+        "@id": `${canonicalUrl}#breadcrumb`,
         itemListElement: [
           {
             "@type": "ListItem",
             position: 1,
+            name: "Home",
+            item: baseUrl,
+          },
+          {
+            "@type": "ListItem",
+            position: 2,
             name: "Projects",
             item: `${baseUrl}/projects`,
           },
           {
             "@type": "ListItem",
-            position: 2,
+            position: 3,
             name: project.title,
-            item: `${baseUrl}/projects/${project.slug}`,
+            item: canonicalUrl,
           },
         ],
       },
 
-      /* ========= PROJECT / CASE STUDY ========= */
       {
         "@type": "CreativeWork",
-        "@id": `${baseUrl}/projects/${project.slug}#project`,
+        "@id": `${canonicalUrl}#project`,
         name: project.title,
-        description: project.overview,
-        url: `${baseUrl}/projects/${project.slug}`,
-        creator: {
-          "@id": `${baseUrl}#organization`,
+        description: project.overview || project.desc,
+        url: canonicalUrl,
+        about: [
+          project.category,
+          "General Contracting",
+          "Engineering",
+        ],
+        image: projectImages,
+        publisher: {
+          "@id": `${baseUrl}/#organization`,
         },
-        about: project.category,
-        image: project.images.map((img) => ({
-          "@type": "ImageObject",
-          url: `${baseUrl}${img.src}`,
-          caption: img.alt,
-        })),
+        keywords: [
+          project.category,
+          project.role,
+          "Main Contractor",
+          "Construction",
+          "Engineering",
+          "PT Bhaskara Buana Mulya",
+        ].filter(Boolean),
       },
     ],
   };
 
+  /* ===============================
+     SAFE JSON-LD
+  ================================ */
+  const safeSchema = JSON.stringify(schema).replace(/</g, "\\u003c");
+
   return (
     <>
-      {/* ===== SCHEMA INJECTION ===== */}
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{
-          __html: JSON.stringify(schema),
+          __html: safeSchema,
         }}
       />
 
