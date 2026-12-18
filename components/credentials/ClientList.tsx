@@ -1,4 +1,5 @@
-export const clients = [
+
+const clients = [
   "PT JX Nippon Oil Indonesia",
   "PT Agel Langgeng",
   "PT Haldin Pacific Indonesia",
@@ -21,7 +22,6 @@ export const clients = [
   "PT Greenland Metal Stamping Indonesia",
   "PT Sinarmas Land",
   "PT Toa Coating Indonesia",
-
   "PT Pacinesia Chemical Industry",
   "PT Bima Bisaloy",
   "PT Summarecon Agung Tbk",
@@ -46,65 +46,66 @@ export const clients = [
 
 export default function ClientList() {
   return (
-    <section className="bg-white border-t border-gray-200">
-      <div className="container-bbm py-28">
+    <section className="border-t border-gray-200 bg-white">
+      <div className="container-bbm py-20 md:py-28">
 
-        {/* ================= HEADER ================= */}
+        {/* HEADER */}
         <div className="max-w-3xl">
-          <span className="badge">CLIENT PORTFOLIO</span>
+          <span className="badge">
+            CLIENTS & BUSINESS PARTNERS
+          </span>
 
           <h1 className="mt-4">
-            Selected Client Engagements
+            Pengalaman Kerja Sama
+            <span className="block">
+              dengan Berbagai Organisasi
+            </span>
           </h1>
 
-          <p className="mt-5 text-gray-600">
-            Below is a selection of organizations we have supported across
-            industrial and commercial sectors in Indonesia.
+          <p className="mt-5 max-w-2xl text-sm leading-relaxed text-gray-600">
+            PT Bhaskara Buana Mulya telah menjalin hubungan kerja
+            dan mendukung berbagai kebutuhan proyek di sektor
+            industri, manufaktur, properti, komersial, dan institusi
+            di Indonesia.
           </p>
 
-          {/* Trust anchor (HALUS tapi KUAT) */}
-          <p className="mt-3 text-sm text-gray-500">
-            Including multinational manufacturers, publicly listed companies,
-            and government institutions.
+          <p className="mt-3 text-sm leading-relaxed text-gray-500">
+            Berikut merupakan pilihan organisasi yang tercantum
+            dalam rekam jejak kerja sama perusahaan.
           </p>
         </div>
 
-        {/* ================= CLIENT GRID ================= */}
-        <div className="mt-20 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-
-          {clients.map((c) => (
+        {/* CLIENT GRID */}
+        <div className="mt-14 grid gap-4 sm:grid-cols-2 lg:mt-20 lg:grid-cols-3">
+          {clients.map((client) => (
             <div
-              key={c}
-              className="
-                group bg-white border border-gray-200 rounded-xl
-                px-6 py-4 text-sm text-gray-700
-                transition-all duration-200
-                hover:border-[color:var(--bbm-green)]
-                hover:shadow-sm hover:-translate-y-0.5
-              "
+              key={client}
+              className="flex min-h-[76px] items-center gap-3
+                         rounded-xl border border-gray-200 bg-white
+                         px-5 py-4 transition-colors duration-200
+                         hover:border-[color:var(--bbm-green)]"
             >
-              <div className="flex items-center gap-3">
-                {/* Accent dot */}
-                <span
-                  className="h-2 w-2 rounded-full flex-shrink-0"
-                  style={{ backgroundColor: "#F4C430" }}
-                />
-                <span className="font-medium text-gray-800">
-                  {c}
-                </span>
-              </div>
+              <span
+                aria-hidden="true"
+                className="h-2 w-2 flex-shrink-0 rounded-full"
+                style={{ backgroundColor: "#F4C430" }}
+              />
+
+              <span className="text-sm font-medium leading-relaxed text-gray-800">
+                {client}
+              </span>
             </div>
           ))}
-
         </div>
 
-        {/* ================= FOOTNOTE ================= */}
-        <div className="mt-16 max-w-3xl border-t border-gray-200 pt-8">
-          <p className="text-xs text-gray-500 leading-relaxed">
-            Client information is presented for reference purposes only.
-            Project scopes, documentation, and site references are subject
-            to confidentiality and may be disclosed during formal tender,
-            pre-qualification, or contractual discussions.
+        {/* CONFIDENTIALITY */}
+        <div className="mt-14 max-w-3xl border-t border-gray-200 pt-8 md:mt-16">
+          <p className="text-xs leading-relaxed text-gray-500">
+            Informasi organisasi ditampilkan sebagai referensi
+            pengalaman kerja sama perusahaan. Detail lingkup
+            pekerjaan, dokumentasi proyek, dan referensi terkait
+            dapat disampaikan sesuai izin pengungkapan serta
+            ketentuan kerahasiaan yang berlaku.
           </p>
         </div>
 
