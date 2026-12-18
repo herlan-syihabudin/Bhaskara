@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useEffect, useState } from "react";
@@ -14,9 +13,18 @@ export default function Header() {
   const isHome = pathname === "/";
   const lightHeader = !isHome || scrolled;
 
+  /* ================= SCROLL (rAF throttled) ================= */
   useEffect(() => {
+    let ticking = false;
+
     const handleScroll = () => {
-      setScrolled(window.scrollY > 80);
+      if (!ticking) {
+        window.requestAnimationFrame(() => {
+          setScrolled(window.scrollY > 80);
+          ticking = false;
+        });
+        ticking = true;
+      }
     };
 
     handleScroll();
@@ -27,10 +35,12 @@ export default function Header() {
     };
   }, []);
 
+  /* ================= CLOSE MENU ON ROUTE CHANGE ================= */
   useEffect(() => {
-    setOpen(false);
-  }, [pathname]);
+    if (open) setOpen(false);
+  }, [pathname, open]);
 
+  /* ================= NAV LINKS ================= */
   const links = [
     { href: "/about", label: "About" },
     { href: "/industries", label: "Industries" },
@@ -84,8 +94,8 @@ export default function Header() {
           <Image
             src="/logo-bbm.png"
             alt="Logo PT Bhaskara Buana Mulya"
-            width={120}
-            height={36}
+            width={133}
+            height={40}
             priority
             className="h-10 w-auto object-contain"
           />
@@ -102,19 +112,27 @@ export default function Header() {
         {/* DESKTOP NAV */}
         <nav className="hidden items-center gap-6 md:flex lg:gap-8">
           {links.map(({ href, label }) => (
-            <Link key={href} href={href} className={navLink(href)}>
+            <Link
+              key={href}
+              href={href}
+              className={navLink(href)}
+              aria-current={isActive(href) ? "page" : undefined}
+            >
               {label}
               {isActive(href) && (
-                <span className="absolute -bottom-2 left-0 h-0.5 w-full bg-emerald-500" />
+                <span
+                  aria-hidden="true"
+                  className="absolute -bottom-2 left-0 h-0.5 w-full bg-emerald-500"
+                />
               )}
             </Link>
           ))}
 
           <Link
             href="/contact"
-            className={`px-6 py-3 text-sm font-semibold tracking-wide transition-all duration-300 ${contactStyle}`}
+            className={`inline-flex min-h-[44px] items-center justify-center px-6 py-3 text-sm font-semibold tracking-wide transition-all duration-300 ${contactStyle}`}
           >
-            Contact <span className="ml-2">→</span>
+            Contact <span className="ml-2" aria-hidden="true">→</span>
           </Link>
         </nav>
 
@@ -137,6 +155,7 @@ export default function Header() {
             viewBox="0 0 24 24"
             stroke="currentColor"
             strokeWidth={1.7}
+            aria-hidden="true"
           >
             {open ? (
               <path
@@ -159,7 +178,7 @@ export default function Header() {
       {open && (
         <nav
           id="mobile-nav"
-          className={`border-t px-4 pb-5 pt-3 backdrop-blur-xl md:hidden ${
+          className={`z-[60] border-t px-4 pb-5 pt-3 backdrop-blur-xl md:hidden ${
             lightHeader
               ? "border-gray-200 bg-white"
               : "border-white/15 bg-slate-950/95"
@@ -171,7 +190,8 @@ export default function Header() {
                 <Link
                   href={href}
                   onClick={() => setOpen(false)}
-                  className={`block px-3 py-3 text-base transition-colors ${
+                  aria-current={isActive(href) ? "page" : undefined}
+                  className={`relative block px-3 py-3 text-base transition-colors ${
                     lightHeader
                       ? isActive(href)
                         ? "font-semibold text-emerald-700"
@@ -182,6 +202,14 @@ export default function Header() {
                   }`}
                 >
                   {label}
+                  {isActive(href) && (
+                    <span
+                      aria-hidden="true"
+                      className={`absolute bottom-0 left-3 right-3 h-0.5 ${
+                        lightHeader ? "bg-emerald-600" : "bg-emerald-400"
+                      }`}
+                    />
+                  )}
                 </Link>
               </li>
             ))}
@@ -190,9 +218,9 @@ export default function Header() {
               <Link
                 href="/contact"
                 onClick={() => setOpen(false)}
-                className={`block px-4 py-3 text-center text-sm font-semibold ${contactStyle}`}
+                className={`inline-flex min-h-[44px] w-full items-center justify-center px-4 py-3 text-center text-sm font-semibold ${contactStyle}`}
               >
-                Contact Us →
+                Contact Us <span className="ml-2" aria-hidden="true">→</span>
               </Link>
             </li>
           </ul>
