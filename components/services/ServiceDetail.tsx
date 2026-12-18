@@ -1,42 +1,47 @@
+
 const details = [
   {
     title: "General Contracting",
-    desc: "End-to-end delivery managed through disciplined planning, site control, and accountable execution.",
+    subtitle: "Kontraktor Umum",
+    desc: "Pengelolaan dan pelaksanaan proyek secara terintegrasi, mulai dari perencanaan pekerjaan, koordinasi sumber daya, pengendalian lapangan, hingga penyelesaian dan serah terima proyek.",
     points: [
-      "Project planning, scheduling, and execution control",
-      "Procurement and subcontractor management",
-      "Site supervision and safety enforcement",
-      "Quality assurance, testing, and handover documentation",
+      "Project planning, scheduling, dan pengendalian pelaksanaan",
+      "Koordinasi procurement material, peralatan, dan subcontractor",
+      "Site supervision dan koordinasi tenaga kerja",
+      "Pengendalian kualitas, progres, dan dokumentasi proyek",
     ],
   },
   {
     title: "MEP Engineering",
-    desc: "MEP systems engineered, coordinated, and commissioned to meet operational and safety requirements.",
+    subtitle: "Mechanical, Electrical & Plumbing",
+    desc: "Pekerjaan mekanikal, elektrikal, dan plumbing untuk mendukung kebutuhan utilitas dan operasional bangunan maupun fasilitas industri.",
     points: [
-      "Electrical and power distribution systems",
-      "Mechanical and HVAC systems",
-      "Plumbing and fire protection systems",
-      "Testing, commissioning, and as-built documentation",
+      "Electrical installation dan power distribution",
+      "Mechanical equipment dan HVAC systems",
+      "Plumbing, water supply, dan drainage systems",
+      "Testing, commissioning, dan as-built documentation sesuai lingkup pekerjaan",
     ],
   },
   {
     title: "Civil & Structural Works",
-    desc: "Structural works executed with engineering review, compliance, and site discipline.",
+    subtitle: "Pekerjaan Sipil dan Struktur",
+    desc: "Pelaksanaan pekerjaan sipil dan struktur untuk bangunan, fasilitas industri, serta infrastruktur pendukung berdasarkan spesifikasi dan kebutuhan proyek.",
     points: [
-      "Concrete works and foundations",
-      "Structural steel fabrication and erection",
-      "Industrial flooring and infrastructure",
-      "Compliance with applicable structural standards",
+      "Pekerjaan pondasi dan struktur beton",
+      "Structural steel fabrication dan erection",
+      "Industrial flooring dan pekerjaan infrastruktur",
+      "Koordinasi pekerjaan berdasarkan gambar dan spesifikasi teknis",
     ],
   },
   {
     title: "Interior Fit-Out",
-    desc: "Functional and durable interior solutions delivered through coordinated execution.",
+    subtitle: "Pekerjaan Interior",
+    desc: "Pekerjaan interior untuk fasilitas perkantoran dan komersial, dengan memperhatikan fungsi ruang, pemilihan material, serta koordinasi instalasi pendukung.",
     points: [
-      "Office and industrial interior works",
-      "MEP coordination and integration",
-      "Material selection for durability and efficiency",
-      "Schedule-driven execution and handover",
+      "Office dan commercial interior works",
+      "Partition, ceiling, dan finishing works",
+      "Koordinasi instalasi elektrikal dan MEP",
+      "Material installation, finishing, dan project handover",
     ],
   },
 ];
@@ -47,24 +52,27 @@ export default function ServiceDetail() {
       <div className="container-bbm py-28">
         {/* SECTION HEADER */}
         <div className="max-w-2xl mb-24">
-          <span className="badge">DELIVERY APPROACH</span>
+          <span className="badge">
+            DELIVERY APPROACH • METODE PELAKSANAAN
+          </span>
 
           <h2 className="mt-4">
-            How we deliver
-            <span className="block">each service</span>
+            Lingkup Pekerjaan dan
+            <span className="block">Pelaksanaan Proyek</span>
           </h2>
 
           <p className="mt-5">
-            Each service is delivered through structured planning,
-            engineering coordination, and site execution aligned
-            with safety, quality, and schedule objectives.
+            Setiap layanan dilaksanakan berdasarkan lingkup
+            pekerjaan, spesifikasi teknis, serta kebutuhan
+            proyek. BBM mengintegrasikan koordinasi engineering,
+            pengadaan, pengawasan, dan pelaksanaan pekerjaan
+            untuk mendukung penyelesaian proyek.
           </p>
 
-          {/* ➕ execution anchor */}
           <p className="mt-3 text-sm text-gray-500 max-w-xl">
-            Our delivery approach emphasizes repeatable processes,
-            documented controls, and accountable supervision across
-            all scopes of work.
+            Project execution disesuaikan dengan karakteristik
+            pekerjaan, kondisi lapangan, dan persyaratan
+            masing-masing proyek.
           </p>
         </div>
 
@@ -81,14 +89,18 @@ export default function ServiceDetail() {
                   {d.title}
                 </h3>
 
+                <p className="mt-1 text-sm text-gray-500">
+                  {d.subtitle}
+                </p>
+
                 <p className="mt-4 max-w-xl">
                   {d.desc}
                 </p>
 
-                {/* ➕ assurance micro copy */}
                 <p className="mt-4 text-sm text-gray-500 max-w-xl">
-                  Executed under defined scope, approved drawings,
-                  and coordinated supervision.
+                  Pelaksanaan pekerjaan mengikuti gambar,
+                  spesifikasi, metode kerja, dan koordinasi
+                  teknis sesuai lingkup kontrak proyek.
                 </p>
               </div>
 
@@ -96,7 +108,7 @@ export default function ServiceDetail() {
               <ul className="grid gap-4 text-sm">
                 {d.points.map((p) => (
                   <li key={p} className="flex gap-3">
-                    <span className="mt-2 block w-1.5 h-1.5 rounded-full bg-gray-900" />
+                    <span className="mt-2 block w-1.5 h-1.5 shrink-0 rounded-full bg-gray-900" />
                     <span>{p}</span>
                   </li>
                 ))}
@@ -105,12 +117,14 @@ export default function ServiceDetail() {
           ))}
         </div>
 
-        {/* CLOSING ASSURANCE */}
+        {/* CLOSING */}
         <div className="mt-24 max-w-3xl border-t border-gray-200 pt-10">
           <p className="text-sm text-gray-500">
-            By applying the same disciplined delivery framework across
-            all services, we ensure consistency, risk control, and
-            predictable outcomes throughout the project lifecycle.
+            Sebagai General Contractor, BBM mengutamakan
+            koordinasi antarbidang pekerjaan, pengendalian
+            pelaksanaan, serta komunikasi proyek untuk mendukung
+            pekerjaan yang terarah dari tahap persiapan hingga
+            penyelesaian.
           </p>
         </div>
       </div>
