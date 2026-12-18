@@ -1,22 +1,27 @@
+
 const services = [
   {
     title: "General Contracting",
-    desc: "End-to-end project delivery from planning, execution, coordination, to final handover.",
+    subtitle: "Kontraktor Umum",
+    desc: "Pelaksanaan proyek secara terintegrasi mulai dari perencanaan pekerjaan, koordinasi tenaga kerja dan material, pengendalian lapangan, hingga penyelesaian dan serah terima proyek.",
     core: true,
   },
   {
     title: "MEP Engineering",
-    desc: "Electrical, mechanical, and plumbing systems engineered for performance, safety, and reliability.",
+    subtitle: "Mechanical, Electrical & Plumbing",
+    desc: "Pekerjaan instalasi mekanikal, elektrikal, dan plumbing untuk mendukung kebutuhan utilitas, operasional, serta infrastruktur bangunan dan fasilitas industri.",
     core: true,
   },
   {
     title: "Civil & Structural Works",
-    desc: "Foundations, concrete, and structural steel works executed with engineering control.",
-    core: false,
+    subtitle: "Pekerjaan Sipil dan Struktur",
+    desc: "Pekerjaan konstruksi sipil dan struktur yang mencakup pondasi, beton, struktur baja, serta pekerjaan pendukung bangunan dan fasilitas industri.",
+    core: true,
   },
   {
     title: "Interior Fit-Out",
-    desc: "Commercial and industrial interior solutions integrated with MEP and schedule discipline.",
+    subtitle: "Pekerjaan Interior",
+    desc: "Pekerjaan interior dan fit-out untuk fasilitas komersial maupun industri, termasuk partisi, plafon, finishing, serta koordinasi instalasi MEP.",
     core: false,
   },
 ];
@@ -27,23 +32,26 @@ export default function ServiceList() {
       <div className="container-bbm py-24">
         {/* HEADER */}
         <div className="max-w-2xl">
-          <span className="badge">SERVICE SCOPE</span>
+          <span className="badge">
+            SERVICE SCOPE • LINGKUP LAYANAN
+          </span>
 
           <h2 className="mt-4">
-            What we deliver
-            <span className="block">across project lifecycle</span>
+            Layanan Konstruksi dan
+            <span className="block">Engineering Terintegrasi</span>
           </h2>
 
           <p className="mt-5">
-            Our services are structured to support projects from
-            early-stage planning through construction, testing,
-            commissioning, and handover.
+            BBM menyediakan layanan konstruksi dan engineering
+            untuk mendukung pelaksanaan proyek industri dan
+            komersial, mulai dari koordinasi teknis hingga
+            penyelesaian pekerjaan di lapangan.
           </p>
 
-          {/* ➕ lifecycle clarification */}
           <p className="mt-3 text-sm text-gray-500 max-w-xl">
-            Each service is executed through defined scope, approved method
-            statements, coordinated supervision, and documented handover.
+            Setiap pekerjaan dilaksanakan berdasarkan lingkup
+            proyek, spesifikasi teknis, kebutuhan lapangan,
+            serta koordinasi antarbidang pekerjaan.
           </p>
         </div>
 
@@ -64,24 +72,28 @@ export default function ServiceList() {
                 {s.title}
               </h3>
 
+              <p className="mt-1 text-xs text-gray-500">
+                {s.subtitle}
+              </p>
+
               <p className="mt-4 text-sm leading-relaxed">
                 {s.desc}
               </p>
 
-              {/* ➕ execution affordance */}
               <p className="mt-6 text-xs text-gray-500">
-                Delivered with engineering coordination and site control
+                Engineering Coordination • Project Execution
               </p>
             </div>
           ))}
         </div>
 
-        {/* DELIVERY ASSURANCE */}
+        {/* DELIVERY APPROACH */}
         <div className="mt-20 max-w-3xl border-t border-gray-200 pt-10">
           <p className="text-sm text-gray-500">
-            All services are delivered under structured project controls,
-            qualified supervision, and safety-first execution to ensure
-            predictable outcomes and compliance with technical requirements.
+            Pelaksanaan proyek didukung koordinasi teknis,
+            pengawasan pekerjaan, pengendalian progres, serta
+            penerapan prosedur keselamatan dan kualitas sesuai
+            kebutuhan dan ketentuan masing-masing proyek.
           </p>
         </div>
       </div>
