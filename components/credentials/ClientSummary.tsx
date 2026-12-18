@@ -1,121 +1,145 @@
+
 import Link from "next/link";
 
 export default function ClientSummary() {
   return (
-    <section className="bg-white border-b border-gray-200">
-      <div className="container-bbm py-24">
+    <section className="border-b border-gray-200 bg-white">
+      <div className="container-bbm py-20 md:py-24">
 
-        {/* ================= HEADER ================= */}
+        {/* HEADER */}
         <div className="max-w-3xl">
-          <span className="badge">CLIENT TRUST</span>
+          <span className="badge">
+            PROJECT EXPERIENCE
+          </span>
 
           <h2 className="mt-4">
-            Trusted by leading industrial
-            <span className="block">and commercial organizations</span>
+            Pengalaman dan Kapabilitas
+            <span className="block">
+              Pelaksanaan Proyek
+            </span>
           </h2>
 
-          <p className="mt-5 text-gray-600 max-w-2xl">
-            PT Bhaskara Buana Mulya has delivered projects for a broad range of
-            industrial and commercial clients across Indonesia, supporting
-            manufacturing, logistics, utilities, and infrastructure operations.
+          <p className="mt-5 max-w-2xl leading-relaxed text-gray-600">
+            PT Bhaskara Buana Mulya melaksanakan pekerjaan sebagai
+            General Contractor untuk kebutuhan konstruksi industri
+            dan komersial. Dengan pendekatan pengelolaan proyek
+            terintegrasi, kami mengoordinasikan pekerjaan sipil,
+            struktur, mekanikal, elektrikal, plumbing, dan interior
+            sesuai lingkup serta kebutuhan setiap proyek.
           </p>
 
-          {/* MICRO PROOF (UPGRADE LEVEL) */}
-          <p className="mt-6 text-xs text-gray-500 max-w-2xl">
-            Engagements include EPC support, brownfield upgrades, operational
-            facilities, and live-plant environments with strict safety,
-            quality, and schedule controls.
+          <p className="mt-5 max-w-2xl text-sm leading-relaxed text-gray-500">
+            Berbasis di Bekasi sejak 2016, BBM juga mendukung
+            kebutuhan proyek melalui koordinasi pengadaan material
+            dan peralatan industri.
           </p>
         </div>
 
-        {/* ================= TRUST STATS ================= */}
-        <div className="mt-16 grid gap-8 sm:grid-cols-2 lg:grid-cols-4">
-          <div className="card p-8">
-            <p className="text-sm text-gray-500">Total Clients Served</p>
-            <p className="mt-2 text-3xl font-semibold text-gray-900">50+</p>
-            <p className="mt-2 text-xs text-gray-500">
-              Across multiple industrial sectors
+        {/* CAPABILITY GRID */}
+        <div className="mt-14 grid gap-6 sm:grid-cols-2 lg:mt-16 lg:grid-cols-4">
+
+          <div className="card p-7">
+            <p className="text-xs font-medium uppercase tracking-wider text-gray-500">
+              Business Position
+            </p>
+
+            <p className="mt-3 text-xl font-semibold text-gray-900">
+              Main Contractor
+            </p>
+
+            <p className="mt-3 text-sm leading-relaxed text-gray-600">
+              Pengelolaan dan koordinasi pelaksanaan proyek
+              berdasarkan ruang lingkup pekerjaan yang disepakati.
             </p>
           </div>
 
-          <div className="card p-8">
-            <p className="text-sm text-gray-500">Project Locations</p>
-            <p className="mt-2 text-3xl font-semibold text-gray-900">10+</p>
-            <p className="mt-2 text-xs text-gray-500">
-              Major industrial regions in Indonesia
+          <div className="card p-7">
+            <p className="text-xs font-medium uppercase tracking-wider text-gray-500">
+              Construction
+            </p>
+
+            <p className="mt-3 text-xl font-semibold text-gray-900">
+              Civil & Structural
+            </p>
+
+            <p className="mt-3 text-sm leading-relaxed text-gray-600">
+              Pekerjaan konstruksi sipil, fondasi, struktur baja,
+              beton, dan pekerjaan pendukung bangunan.
             </p>
           </div>
 
-          <div className="card p-8">
-            <p className="text-sm text-gray-500">Industry Coverage</p>
-            <p className="mt-2 text-lg font-medium text-gray-900">
-              Manufacturing • Logistics • Utilities
+          <div className="card p-7">
+            <p className="text-xs font-medium uppercase tracking-wider text-gray-500">
+              Engineering
             </p>
-            <p className="mt-2 text-xs text-gray-500">
-              Industrial & commercial facilities
+
+            <p className="mt-3 text-xl font-semibold text-gray-900">
+              MEP Works
+            </p>
+
+            <p className="mt-3 text-sm leading-relaxed text-gray-600">
+              Pekerjaan mekanikal, elektrikal, plumbing,
+              instalasi, dan koordinasi teknis proyek.
             </p>
           </div>
 
-          <div className="card p-8">
-            <p className="text-sm text-gray-500">Engagement Model</p>
-            <p className="mt-2 text-lg font-medium text-gray-900">
-              Long-term & repeat clients
+          <div className="card p-7">
+            <p className="text-xs font-medium uppercase tracking-wider text-gray-500">
+              Project Support
             </p>
-            <p className="mt-2 text-xs text-gray-500">
-              Based on performance and trust
+
+            <p className="mt-3 text-xl font-semibold text-gray-900">
+              Industrial Supply
+            </p>
+
+            <p className="mt-3 text-sm leading-relaxed text-gray-600">
+              Dukungan pengadaan material dan peralatan
+              untuk kebutuhan pelaksanaan proyek.
             </p>
           </div>
+
         </div>
 
-        {/* ================= REGIONAL COVERAGE ================= */}
+        {/* PROJECT COVERAGE */}
         <div className="mt-14 max-w-3xl">
-          <p className="text-sm text-gray-600 leading-relaxed">
-            Our client engagements span key industrial regions including
-            Bekasi, Cikarang, Karawang, Jakarta, Semarang, Lampung,
-            and other strategic production hubs across Indonesia.
+          <p className="text-sm leading-relaxed text-gray-600">
+            Dengan basis operasional di Bekasi, BBM mendukung
+            kebutuhan pekerjaan proyek di kawasan industri
+            dan komersial, termasuk Bekasi, Cikarang, Karawang,
+            Jakarta, serta wilayah lainnya sesuai kebutuhan proyek.
           </p>
         </div>
 
-        {/* ================= CLIENT TYPE GROUPING (PSYCHO UPGRADE) ================= */}
+        {/* CLIENT APPROACH */}
         <div className="mt-10 max-w-3xl">
-          <p className="text-sm font-medium text-gray-700">
-            Client engagements include:
+          <p className="text-sm font-medium text-gray-800">
+            Pendekatan kerja sama
           </p>
 
-          <ul className="mt-3 text-sm text-gray-600 list-disc list-inside space-y-1">
-            <li>Multinational manufacturing & automotive suppliers</li>
-            <li>FMCG, food & pharmaceutical production facilities</li>
-            <li>Property developers & industrial estates</li>
-            <li>Government & institutional projects</li>
+          <ul className="mt-3 list-inside list-disc space-y-2 text-sm leading-relaxed text-gray-600">
+            <li>Koordinasi kebutuhan teknis dan lingkup pekerjaan.</li>
+            <li>Perencanaan pelaksanaan dan kebutuhan sumber daya.</li>
+            <li>Koordinasi pengadaan material dan tenaga kerja.</li>
+            <li>Pengawasan progres hingga penyelesaian pekerjaan.</li>
           </ul>
         </div>
 
-        {/* ================= NDA DISCLAIMER ================= */}
-        <div className="mt-8 max-w-3xl">
-          <p className="text-xs text-gray-500">
-            Client details and project references are presented in aggregate
-            to respect confidentiality and non-disclosure obligations.
-            Detailed references may be shared during formal tender
-            or contractual discussions.
-          </p>
-        </div>
-
-        {/* ================= CLIENT PORTFOLIO CTA (TENDER LANGUAGE) ================= */}
+        {/* CREDENTIALS CTA */}
         <div className="mt-10">
           <Link
             href="/credentials"
-            className="inline-flex items-center gap-2
-                       text-sm font-medium text-gray-900
-                       border-b border-gray-900
-                       hover:opacity-80 transition"
+            className="inline-flex items-center gap-2 border-b
+                       border-gray-900 text-sm font-medium text-gray-900
+                       transition hover:opacity-70"
           >
-            View client portfolio, certifications & tender credentials
-            <span aria-hidden>→</span>
+            Lihat Profil dan Dokumen Perusahaan
+            <span aria-hidden="true">→</span>
           </Link>
 
-          <p className="mt-2 text-xs text-gray-500 max-w-md">
-            Available for pre-qualification, procurement review,
-            and formal tender submissions upon request.
+          <p className="mt-2 max-w-md text-xs leading-relaxed text-gray-500">
+            Informasi perusahaan dan dokumen pendukung dapat
+            disampaikan untuk kebutuhan evaluasi vendor,
+            prakualifikasi, dan proses tender.
           </p>
         </div>
 
