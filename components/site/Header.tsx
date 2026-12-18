@@ -23,26 +23,14 @@ export default function Header() {
   const isActive = (href: string) =>
     pathname === href || pathname.startsWith(`${href}/`);
 
-  const headerTheme = isHome
-    ? "bg-slate-950/80 border-white/10 text-white"
-    : "bg-white/95 border-gray-200 text-gray-900";
-
   const navLink = (href: string) => {
     const active = isActive(href);
 
-    if (isHome) {
-      return `text-sm tracking-wide transition-colors duration-200 ${
-        active
-          ? "font-semibold text-emerald-400"
-          : "text-white/80 hover:text-emerald-400"
-      }`;
-    }
-
-    return `text-sm tracking-wide transition-colors duration-200 ${
-      active
-        ? "font-semibold text-emerald-700"
-        : "text-gray-600 hover:text-emerald-700"
-    }`;
+    return isHome
+      ? `relative text-sm tracking-wide transition-colors duration-200
+         ${active ? "font-semibold text-emerald-400" : "text-white/85 hover:text-emerald-400"}`
+      : `relative text-sm tracking-wide transition-colors duration-200
+         ${active ? "font-semibold text-emerald-700" : "text-gray-600 hover:text-emerald-700"}`;
   };
 
   const contactStyle = isHome
@@ -51,16 +39,20 @@ export default function Header() {
 
   return (
     <header
-      className={`sticky top-0 z-50 border-b backdrop-blur-xl transition-colors duration-300 ${headerTheme}`}
+      className={
+        isHome
+          ? "absolute inset-x-0 top-0 z-50 border-b border-white/15 bg-transparent"
+          : "sticky top-0 z-50 border-b border-gray-200 bg-white/95 backdrop-blur-xl"
+      }
     >
-      <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-3 sm:px-6 lg:px-8">
+      <div className="container-bbm flex min-h-[84px] items-center justify-between gap-5">
 
-        {/* LOGO + COMPANY NAME */}
-
+        {/* LOGO */}
         <Link
           href="/"
           aria-label="PT Bhaskara Buana Mulya - Home"
           className="flex shrink-0 items-center gap-3"
+          onClick={() => setOpen(false)}
         >
           <Image
             src="/logo-bbm.png"
@@ -72,7 +64,7 @@ export default function Header() {
           />
 
           <span
-            className={`text-sm font-bold leading-tight tracking-tight sm:text-base ${
+            className={`max-w-[155px] text-sm font-bold leading-tight tracking-tight sm:max-w-none sm:text-base ${
               isHome ? "text-white" : "text-gray-900"
             }`}
           >
@@ -81,48 +73,43 @@ export default function Header() {
         </Link>
 
         {/* DESKTOP NAVIGATION */}
-
-        <nav className="hidden items-center gap-7 md:flex lg:gap-9">
+        <nav className="hidden items-center gap-6 lg:gap-8 md:flex">
           {links.map(({ href, label }) => (
-            <Link
-              key={href}
-              href={href}
-              className={navLink(href)}
-            >
+            <Link key={href} href={href} className={navLink(href)}>
               {label}
+              {isActive(href) && (
+                <span className="absolute -bottom-2 left-0 h-0.5 w-full bg-emerald-500" />
+              )}
             </Link>
           ))}
 
           <Link
             href="/contact"
-            className={`rounded-none px-5 py-3 text-sm font-semibold tracking-wide transition-colors duration-200 ${contactStyle}`}
+            className={`px-6 py-3 text-sm font-semibold tracking-wide transition-colors duration-200 ${contactStyle}`}
           >
-            Contact
-            <span className="ml-2">→</span>
+            Contact <span className="ml-2">→</span>
           </Link>
         </nav>
 
-        {/* MOBILE MENU BUTTON */}
-
+        {/* MOBILE BUTTON */}
         <button
           type="button"
-          onClick={() => setOpen((v) => !v)}
+          onClick={() => setOpen((value) => !value)}
           aria-expanded={open}
           aria-controls="mobile-nav"
           aria-label={open ? "Close navigation menu" : "Open navigation menu"}
-          className={`inline-flex items-center justify-center rounded-md p-2 transition md:hidden ${
+          className={`inline-flex items-center justify-center p-2 transition-colors md:hidden ${
             isHome
               ? "text-white hover:bg-white/10"
-              : "text-gray-700 hover:bg-gray-100"
+              : "text-gray-800 hover:bg-gray-100"
           }`}
         >
           <svg
-            className="h-6 w-6"
+            className="h-7 w-7"
             fill="none"
             viewBox="0 0 24 24"
             stroke="currentColor"
-            strokeWidth={2}
-            aria-hidden="true"
+            strokeWidth={1.7}
           >
             {open ? (
               <path
@@ -142,29 +129,28 @@ export default function Header() {
       </div>
 
       {/* MOBILE NAVIGATION */}
-
       {open && (
         <nav
           id="mobile-nav"
           className={`border-t px-4 pb-5 pt-3 md:hidden ${
             isHome
-              ? "border-white/10 bg-slate-950"
+              ? "border-white/15 bg-slate-950/95 backdrop-blur-xl"
               : "border-gray-200 bg-white"
           }`}
         >
-          <ul className="flex flex-col gap-1">
+          <ul className="container-bbm flex flex-col gap-1">
             {links.map(({ href, label }) => (
               <li key={href}>
                 <Link
                   href={href}
                   onClick={() => setOpen(false)}
-                  className={`block rounded-sm px-3 py-3 text-base transition ${
+                  className={`block px-3 py-3 text-base transition-colors ${
                     isHome
                       ? isActive(href)
-                        ? "bg-white/10 font-semibold text-emerald-400"
-                        : "text-white/80 hover:bg-white/5 hover:text-white"
+                        ? "font-semibold text-emerald-400"
+                        : "text-white/85 hover:bg-white/5 hover:text-emerald-400"
                       : isActive(href)
-                        ? "bg-emerald-50 font-semibold text-emerald-700"
+                        ? "bg-gray-50 font-semibold text-emerald-700"
                         : "text-gray-700 hover:bg-gray-50"
                   }`}
                 >
@@ -177,7 +163,7 @@ export default function Header() {
               <Link
                 href="/contact"
                 onClick={() => setOpen(false)}
-                className={`block px-4 py-3 text-center text-sm font-semibold tracking-wide transition ${contactStyle}`}
+                className={`block px-4 py-3 text-center text-sm font-semibold ${contactStyle}`}
               >
                 Contact Us →
               </Link>
