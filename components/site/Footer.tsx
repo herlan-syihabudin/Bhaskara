@@ -1,114 +1,136 @@
+
 export default function Footer() {
   const mapUrl =
     "https://www.google.com/maps/search/?api=1&query=PT+Bhaskara+Buana+Mulya+Bekasi";
 
   return (
-    <footer className="bg-gray-50 border-t border-gray-200">
-      <div className="container-bbm py-16">
-        <div className="grid gap-12 md:grid-cols-3">
+    <footer className="border-t border-gray-200 bg-gray-50">
+      <div className="container-bbm py-14 md:py-16">
 
-          {/* ================= COMPANY ================= */}
+        <div className="grid gap-10 md:grid-cols-3 md:gap-12">
+
+          {/* COMPANY */}
           <div>
             <strong className="text-gray-900">
               PT Bhaskara Buana Mulya
             </strong>
 
-            <p className="mt-4 text-sm leading-relaxed text-gray-700">
-              Engineering-driven general contractor based in Bekasi,
-              delivering civil, structural, MEP, and interior construction
-              services across Jabodetabek, Java, and Indonesia.
+            <p className="mt-4 max-w-sm text-sm leading-relaxed text-gray-700">
+              Perusahaan General Contractor & Engineering yang
+              berfokus pada pelaksanaan proyek konstruksi industri
+              dan komersial, meliputi pekerjaan sipil, struktur,
+              mekanikal, elektrikal, plumbing, serta pekerjaan interior.
             </p>
 
-            {/* LOCAL SEO CONTEXT */}
-            <p className="mt-4 text-xs text-gray-500 max-w-sm">
-              Trusted general contractor for industrial plants, warehouses,
-              commercial buildings, and infrastructure projects with a
-              safety-first execution culture.
+            <p className="mt-4 max-w-sm text-xs leading-relaxed text-gray-500">
+              Berdiri sejak 2016 dan berbasis di Bekasi, Indonesia.
+              Kami juga mendukung kebutuhan proyek melalui pengadaan
+              material dan peralatan industri.
             </p>
           </div>
 
-          {/* ================= OFFICE ADDRESS ================= */}
+          {/* OFFICE ADDRESS */}
           <div>
-            <p className="font-medium text-gray-900 mb-3">
-              Office Address
+            <p className="mb-3 font-medium text-gray-900">
+              Alamat Kantor
             </p>
 
             <address className="not-italic text-sm leading-relaxed text-gray-700">
-              Jl. Raya Kedaung, RT.002/RW.004<br />
-              Cimuning, Kec. Mustika Jaya<br />
-              Kota Bekasi, Jawa Barat 17155<br />
+              Jl. Raya Kedaung, RT.002/RW.004
+              <br />
+              Cimuning, Kec. Mustika Jaya
+              <br />
+              Kota Bekasi, Jawa Barat 17155
+              <br />
               Indonesia
             </address>
 
-            {/* GOOGLE MAP LINK (MAP SEO BOOST) */}
             <a
               href={mapUrl}
               target="_blank"
               rel="noopener noreferrer"
               className="mt-3 inline-block text-sm font-medium
-                         text-[#2F6F55] hover:underline"
+                         text-[#2F6F55] hover:underline
+                         focus-visible:outline-none focus-visible:underline"
             >
-              View location on Google Maps →
+              Lihat Lokasi di Google Maps →
             </a>
           </div>
 
-          {/* ================= CONTACT ================= */}
+          {/* CONTACT */}
           <div>
-            <p className="font-medium text-gray-900 mb-3">
-              Contact
+            <p className="mb-3 font-medium text-gray-900">
+              Hubungi Kami
             </p>
 
-            <p className="text-sm text-gray-700">
-              <span className="block">
-                Office Phone:
+            <div className="space-y-4 text-sm text-gray-700">
+
+              <div>
+                <span className="block text-xs text-gray-500">
+                  Telepon Kantor
+                </span>
                 <a
                   href="tel:+622138716066"
-                  className="block hover:underline"
+                  className="mt-1 inline-block hover:underline"
                 >
                   +62 21 3871 6066
                 </a>
-              </span>
+              </div>
 
-              <span className="block mt-2">
-                WhatsApp:
+              <div>
+                <span className="block text-xs text-gray-500">
+                  WhatsApp
+                </span>
                 <a
                   href="https://wa.me/6281297396612"
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="block hover:underline"
+                  className="mt-1 inline-block hover:underline"
                 >
                   +62 812 9739 6612
                 </a>
-              </span>
+              </div>
 
-              <span className="block mt-3">
-                Email:
+              <div>
+                <span className="block text-xs text-gray-500">
+                  Email
+                </span>
                 <a
                   href="mailto:adm.buanamulya@gmail.com"
-                  className="block hover:underline"
+                  className="mt-1 inline-block break-all hover:underline"
                 >
                   adm.buanamulya@gmail.com
                 </a>
-              </span>
-            </p>
+              </div>
+
+            </div>
           </div>
 
         </div>
 
-        {/* ================= SERVICE AREA (LOCAL SEO SIGNAL) ================= */}
-        <div className="mt-12 max-w-3xl">
-          <p className="text-xs text-gray-500">
-            Service Areas: Bekasi, Cikarang, Jakarta, Bogor, Depok,
-            Tangerang, Karawang, Purwakarta, Bandung, Semarang,
-            Surabaya, and industrial regions across Indonesia.
+        {/* SERVICE AREA */}
+        <div className="mt-12 border-t border-gray-200 pt-8">
+          <p className="text-xs leading-relaxed text-gray-500">
+            Area Layanan: Bekasi, Cikarang, Jakarta, Bogor, Depok,
+            Tangerang, Karawang, dan wilayah lain di Indonesia
+            sesuai kebutuhan proyek.
           </p>
         </div>
 
-        {/* ================= FOOTNOTE ================= */}
-        <p className="mt-10 text-xs text-gray-500">
-          © {new Date().getFullYear()} PT Bhaskara Buana Mulya.
-          Engineering, Construction & MEP Contractor Indonesia.
-        </p>
+        {/* COPYRIGHT */}
+        <div className="mt-8 flex flex-col gap-2 border-t border-gray-200 pt-6
+                        text-xs text-gray-500 md:flex-row md:items-center
+                        md:justify-between">
+          <p>
+            © {new Date().getFullYear()} PT Bhaskara Buana Mulya.
+            All Rights Reserved.
+          </p>
+
+          <p>
+            General Contractor & Engineering | Indonesia
+          </p>
+        </div>
+
       </div>
     </footer>
   );
