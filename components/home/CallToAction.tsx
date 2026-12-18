@@ -1,51 +1,58 @@
+
 import Link from "next/link";
 
 export default function CallToAction() {
   return (
     <section className="bg-gray-900 text-white">
-      <div className="container-bbm py-28">
-        <div className="flex flex-col gap-12 lg:flex-row lg:items-center lg:justify-between">
+      <div className="container-bbm py-20 md:py-28">
+        <div className="flex flex-col gap-10 lg:flex-row lg:items-center lg:justify-between">
 
-          {/* ================= COPY ================= */}
+          {/* COPY */}
           <div className="max-w-2xl">
-            <h2 className="text-white leading-tight">
-              Let’s discuss your project
+            <p className="text-xs uppercase tracking-[0.3em] text-gray-400">
+              LET'S WORK TOGETHER
+            </p>
+
+            <h2 className="mt-4 leading-tight text-white">
+              Punya Proyek Konstruksi
               <span className="block text-gray-300">
-                with clarity, safety, and execution discipline
+                atau Kebutuhan Engineering?
               </span>
             </h2>
 
-            <p className="mt-6 text-gray-300 leading-relaxed">
-              Engage with our engineering and project team to align
-              scope, technical requirements, execution strategy,
-              and delivery expectations from the outset.
+            <p className="mt-6 leading-relaxed text-gray-300">
+              Diskusikan kebutuhan proyek Anda bersama PT Bhaskara
+              Buana Mulya. Kami siap membahas lingkup pekerjaan,
+              kebutuhan teknis, pengadaan material, serta rencana
+              pelaksanaan proyek industri maupun komersial.
             </p>
 
-            {/* EXPECTATION SETTING */}
-            <p className="mt-4 text-sm text-gray-400 max-w-xl leading-relaxed">
-              Early discussions focus on constructability, risk control,
-              schedule alignment, and coordination approach — ensuring
-              informed decisions before project commitment.
+            <p className="mt-4 max-w-xl text-sm leading-relaxed text-gray-400">
+              Mulai dari tahap perencanaan hingga koordinasi
+              pelaksanaan, kami mengutamakan komunikasi yang jelas
+              untuk memahami kebutuhan dan tujuan setiap proyek.
             </p>
           </div>
 
-          {/* ================= CTA ================= */}
-          <div className="flex flex-col gap-4 items-start lg:items-end">
+          {/* CTA */}
+          <div className="flex flex-col items-start gap-4 lg:items-end">
             <Link
               href="/contact"
-              className="inline-flex items-center justify-center
-                         px-9 py-4 bg-white text-gray-900
-                         text-sm font-semibold rounded-xl
+              className="inline-flex min-h-12 items-center justify-center
+                         rounded-xl bg-white px-8 py-4
+                         text-sm font-semibold text-gray-900
                          transition-all duration-200
-                         hover:bg-gray-100 hover:-translate-y-0.5"
+                         hover:-translate-y-0.5 hover:bg-gray-100
+                         focus-visible:outline-none focus-visible:ring-2
+                         focus-visible:ring-white focus-visible:ring-offset-2
+                         focus-visible:ring-offset-gray-900"
             >
-              Start a project discussion
+              Konsultasikan Proyek Anda →
             </Link>
 
-            {/* TRUST MICROCOPY */}
-            <div className="text-xs text-gray-400 text-left lg:text-right max-w-xs">
-              Initial response handled directly by our engineering
-              and project coordination team.
+            <div className="max-w-xs text-left text-xs leading-relaxed text-gray-400 lg:text-right">
+              Hubungi tim PT Bhaskara Buana Mulya untuk membahas
+              kebutuhan proyek dan peluang kerja sama.
             </div>
           </div>
 
