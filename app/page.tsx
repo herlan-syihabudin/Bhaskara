@@ -85,26 +85,28 @@ export default function HomePage() {
     <>
       {/* ================= HERO SECTION ================= */}
 
-      <section className="relative flex min-h-[85vh] w-full items-end overflow-hidden bg-slate-950 pb-16 pt-32 sm:pb-24">
+      
+<section className="relative flex min-h-[100svh] w-full items-end overflow-hidden bg-slate-950 pb-16 pt-32 sm:pb-24">
 
         {/* BACKGROUND IMAGE */}
 
-        <div className="absolute inset-0 z-0">
-          <Image
-            src="/hero-project.jpg"
-            alt="Industrial construction project by PT Bhaskara Buana Mulya"
-            fill
-            priority
-            sizes="100vw"
-            className="object-cover object-center opacity-70"
-          />
+        
+<div className="absolute inset-0 z-0">
+  <Image
+    src="/hero-project.jpg"
+    alt="Industrial construction project by PT Bhaskara Buana Mulya"
+    fill
+    priority
+    sizes="100vw"
+    className="object-cover object-center"
+  />
 
-          {/* DARK OVERLAY */}
+  <div className="absolute inset-0 bg-slate-950/20" />
 
-          <div className="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/50 to-slate-950/20" />
+  <div className="absolute inset-0 bg-gradient-to-b from-slate-950/65 via-slate-950/10 to-slate-950/75" />
 
-          <div className="absolute inset-0 bg-gradient-to-r from-slate-950/50 via-transparent to-transparent" />
-        </div>
+  <div className="absolute inset-0 bg-gradient-to-r from-slate-950/35 via-transparent to-transparent" />
+</div>
 
         {/* HERO CONTENT */}
 
