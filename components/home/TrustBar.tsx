@@ -1,73 +1,82 @@
+
 const stats = [
   {
-    k: "Health & Safety",
-    v: "HSE management enforced through site induction, toolbox meetings, and permit-to-work systems.",
+    k: "Health, Safety & Environment",
+    subtitle: "Keselamatan dan Lingkungan Kerja",
+    v: "Memperhatikan aspek keselamatan kerja dan kondisi lingkungan proyek melalui pengawasan aktivitas lapangan serta penerapan prosedur keselamatan sesuai kebutuhan dan persyaratan proyek.",
   },
   {
-    k: "Quality Control",
-    v: "Workmanship governed by inspection checklists, ITPs, and controlled documentation.",
+    k: "Quality Management",
+    subtitle: "Pengendalian Mutu Pekerjaan",
+    v: "Menjaga kualitas hasil pekerjaan melalui pemeriksaan pelaksanaan, kesesuaian material, pengawasan teknis, dan evaluasi hasil pekerjaan berdasarkan spesifikasi proyek.",
   },
   {
-    k: "Schedule Discipline",
-    v: "Progress monitored through structured planning, sequencing, and regular reporting.",
+    k: "Project Schedule Control",
+    subtitle: "Pengendalian Jadwal Proyek",
+    v: "Mengatur tahapan pekerjaan, kebutuhan tenaga kerja, material, serta koordinasi lapangan untuk membantu menjaga progres sesuai jadwal yang telah disepakati.",
   },
   {
-    k: "Engineering Control",
-    v: "Execution driven by approved drawings, method statements, and multi-discipline coordination.",
+    k: "Engineering & Coordination",
+    subtitle: "Engineering dan Koordinasi Teknis",
+    v: "Mengintegrasikan kebutuhan teknis, gambar kerja, material, dan berbagai disiplin pekerjaan untuk mendukung pelaksanaan proyek yang terkoordinasi.",
   },
 ];
 
 export default function TrustBar() {
   return (
     <section className="bg-white">
-      <div className="container-bbm pb-24">
+      <div className="container-bbm pb-20 md:pb-24">
 
-        {/* ================= INTRO ================= */}
-        <div className="max-w-2xl mb-12">
-          <p className="text-xs tracking-[0.35em] text-gray-400 uppercase">
-            HOW WE DELIVER
+        {/* INTRO */}
+        <div className="mb-10 max-w-2xl md:mb-12">
+          <p className="text-xs uppercase tracking-[0.35em] text-gray-400">
+            PROJECT DELIVERY APPROACH
           </p>
 
           <h3 className="mt-4 text-lg font-medium text-gray-900">
-            Structured delivery framework
+            Pendekatan Pelaksanaan dan Pengelolaan Proyek
           </h3>
 
-          <p className="mt-4 text-sm text-gray-500 leading-relaxed">
-            Our projects are executed through disciplined engineering,
-            structured site controls, and accountable supervision to
-            ensure safety, quality, and predictable delivery outcomes.
+          <p className="mt-4 text-sm leading-relaxed text-gray-600">
+            Sebagai General Contractor, PT Bhaskara Buana Mulya
+            mengintegrasikan perencanaan teknis, pengadaan material,
+            koordinasi tenaga kerja, dan pengawasan pelaksanaan
+            untuk mendukung penyelesaian proyek secara terstruktur.
           </p>
         </div>
 
-        {/* ================= TRUST GRID ================= */}
-        <div className="border border-gray-200 rounded-2xl bg-gray-50 p-6 md:p-8">
-          <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
+        {/* TRUST GRID */}
+        <div className="rounded-2xl border border-gray-200 bg-gray-50 p-5 md:p-8">
+          <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
             {stats.map((s) => (
               <div
                 key={s.k}
-                className="bg-white rounded-xl p-6
-                           transition-all duration-200
-                           hover:shadow-sm hover:-translate-y-0.5"
+                className="rounded-xl bg-white p-6 transition-all duration-200
+                           hover:-translate-y-0.5 hover:shadow-sm"
               >
-                <div className="text-xs tracking-widest text-gray-500 uppercase">
+                <div className="text-xs font-semibold uppercase tracking-wider text-gray-800">
                   {s.k}
                 </div>
 
-                <div className="mt-3 text-sm font-medium text-gray-900 leading-relaxed">
-                  {s.v}
+                <div className="mt-2 text-xs text-gray-500">
+                  {s.subtitle}
                 </div>
+
+                <p className="mt-4 text-sm leading-relaxed text-gray-600">
+                  {s.v}
+                </p>
               </div>
             ))}
           </div>
         </div>
 
-        {/* ================= DELIVERY ANCHOR ================= */}
-        <div className="mt-12 max-w-3xl border-t border-gray-200 pt-8">
-          <p className="text-sm text-gray-500 leading-relaxed">
-            This delivery framework is applied consistently across all
-            project phases — from engineering and procurement to site
-            execution and final handover — enabling controlled risk,
-            compliance with specifications, and accountable project delivery.
+        {/* DELIVERY ANCHOR */}
+        <div className="mt-10 max-w-3xl border-t border-gray-200 pt-8 md:mt-12">
+          <p className="text-sm leading-relaxed text-gray-500">
+            Pendekatan ini diterapkan dengan menyesuaikan ruang lingkup,
+            karakteristik, dan persyaratan setiap proyek, mulai dari
+            perencanaan dan pengadaan hingga pelaksanaan pekerjaan
+            serta proses penyelesaian dan serah terima.
           </p>
         </div>
 
