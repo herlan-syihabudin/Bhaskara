@@ -1,4 +1,3 @@
-
 import Image from "next/image";
 import Link from "next/link";
 import { projects } from "@/lib/projectsData";
@@ -39,7 +38,7 @@ export default function FeaturedProjects() {
           <div className="lg:col-span-4 lg:flex lg:justify-end">
             <Link
               href="/projects"
-              className="group inline-flex w-fit items-center gap-3 border-b border-slate-900 pb-2 text-sm font-semibold text-slate-900 transition-colors hover:border-emerald-600 hover:text-emerald-600"
+              className="group inline-flex w-fit items-center gap-3 border-b border-slate-700 pb-2 text-sm font-semibold text-slate-900 transition-colors hover:border-emerald-600 hover:text-emerald-600"
             >
               Lihat Semua Proyek
               <span className="transition-transform group-hover:translate-x-1">
@@ -56,7 +55,7 @@ export default function FeaturedProjects() {
           <Link
             href={`/projects/${featured.slug}`}
             aria-label={`Lihat detail proyek ${featured.title}`}
-            className="group relative block aspect-[16/10] overflow-hidden bg-slate-200 lg:col-span-8 lg:aspect-auto lg:min-h-[480px]"
+            className="group relative block aspect-[16/10] overflow-hidden bg-slate-300 lg:col-span-8 lg:aspect-auto lg:min-h-[480px]"
           >
             {featured.images[0] && (
               <Image
@@ -72,7 +71,7 @@ export default function FeaturedProjects() {
             <div className="absolute inset-0 bg-gradient-to-t from-slate-950/35 via-transparent to-transparent" />
 
             <div className="absolute bottom-5 left-5 sm:bottom-8 sm:left-8">
-              <span className="inline-flex border border-white/40 bg-slate-950/40 px-3 py-2 text-[10px] font-semibold uppercase tracking-[0.18em] text-white backdrop-blur-sm">
+              <span className="inline-flex border border-white/40 bg-slate-950/40 px-3 py-2 text-[11px] font-semibold uppercase tracking-[0.18em] text-white backdrop-blur-sm">
                 Featured Project
               </span>
             </div>
@@ -86,7 +85,7 @@ export default function FeaturedProjects() {
                   {featured.category}
                 </span>
 
-                <span className="text-xs tabular-nums text-white/40">
+                <span className="text-sm tabular-nums text-white/60">
                   01 / 03
                 </span>
               </div>
@@ -100,7 +99,7 @@ export default function FeaturedProjects() {
               </p>
 
               <div className="mt-8 border-t border-white/15 pt-6">
-                <span className="text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-400">
+                <span className="text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-400">
                   Project Role
                 </span>
 
@@ -133,7 +132,7 @@ export default function FeaturedProjects() {
                 aria-label={`Lihat detail proyek ${project.title}`}
               >
                 {/* PROJECT IMAGE */}
-                <div className="relative aspect-[16/10] overflow-hidden bg-slate-200">
+                <div className="relative aspect-[16/10] overflow-hidden bg-slate-300">
                   {project.images[0] && (
                     <Image
                       src={project.images[0].src}
@@ -146,19 +145,19 @@ export default function FeaturedProjects() {
 
                   <div className="absolute inset-0 bg-slate-950/0 transition-colors duration-300 group-hover:bg-slate-950/10" />
 
-                  <span className="absolute left-5 top-5 bg-white px-3 py-2 text-[10px] font-semibold uppercase tracking-[0.15em] text-slate-800">
+                  <span className="absolute left-5 top-5 bg-white px-3 py-2 text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-900">
                     0{index + 2} / 03
                   </span>
                 </div>
 
                 {/* PROJECT INFORMATION */}
-                <div className="mt-6 border-b border-slate-200 pb-7 transition-colors group-hover:border-emerald-600">
+                <div className="mt-6 border-b border-slate-300 pb-7 transition-colors group-hover:border-emerald-600">
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <span className="text-xs font-semibold uppercase tracking-[0.16em] text-emerald-600">
                       {project.category}
                     </span>
 
-                    <span className="text-xs text-slate-500">
+                    <span className="text-xs text-slate-600">
                       {project.role}
                     </span>
                   </div>
@@ -183,12 +182,12 @@ export default function FeaturedProjects() {
         )}
 
         {/* FOOTNOTE */}
-        <div className="mt-14 grid gap-5 border-t border-slate-200 pt-8 sm:grid-cols-[180px_1fr] sm:gap-10 lg:mt-20 lg:pt-10">
-          <span className="text-xs font-semibold uppercase tracking-[0.18em] text-slate-500">
+        <div className="mt-14 grid gap-5 border-t border-slate-300 pt-8 sm:grid-cols-[180px_1fr] sm:gap-10 lg:mt-20 lg:pt-10">
+          <span className="text-xs font-semibold uppercase tracking-[0.18em] text-slate-600">
             Project Delivery
           </span>
 
-          <p className="max-w-3xl text-sm leading-7 text-slate-500">
+          <p className="max-w-3xl text-sm leading-7 text-slate-600">
             Setiap proyek memiliki kebutuhan teknis dan lingkup
             pekerjaan yang berbeda. Informasi lebih lanjut mengenai
             pengalaman pelaksanaan dan dokumentasi proyek dapat
