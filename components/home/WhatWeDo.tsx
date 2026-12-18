@@ -1,4 +1,3 @@
-
 import Link from "next/link";
 
 const services = [
@@ -45,14 +44,14 @@ export default function WhatWeDo() {
         <div className="grid gap-8 lg:grid-cols-12 lg:gap-12">
 
           <div className="lg:col-span-7">
-            <span className="inline-flex items-center gap-3 text-xs font-semibold uppercase tracking-[0.22em] text-[#1F7A5C]">
-              <span className="h-px w-8 bg-[#1F7A5C]" />
+            <span className="inline-flex items-center gap-3 text-xs font-semibold uppercase tracking-[0.22em] text-emerald-600">
+              <span className="h-px w-8 bg-emerald-600" />
               Our Services
             </span>
 
-            <h2 className="mt-6 max-w-3xl text-3xl font-semibold leading-tight tracking-tight text-slate-900 sm:text-4xl lg:text-5xl">
+            <h2 className="mt-6 max-w-3xl text-3xl font-medium leading-tight tracking-tight text-slate-900 sm:text-4xl lg:text-5xl">
               Solusi Konstruksi & Engineering
-              <span className="block text-[#1F7A5C]">
+              <span className="block text-emerald-600">
                 untuk Kebutuhan Proyek Anda.
               </span>
             </h2>
@@ -66,7 +65,7 @@ export default function WhatWeDo() {
               mekanikal, elektrikal, plumbing, serta interior.
             </p>
 
-            <p className="mt-4 text-sm leading-7 text-gray-500">
+            <p className="mt-4 text-sm leading-7 text-gray-600">
               Setiap lingkup pekerjaan dikelola berdasarkan gambar
               kerja, spesifikasi teknis, kebutuhan lapangan, dan
               kesepakatan proyek bersama klien.
@@ -78,7 +77,7 @@ export default function WhatWeDo() {
         <div className="mt-16 grid gap-10 lg:mt-20 lg:grid-cols-12 lg:gap-12">
 
           {/* FEATURED SERVICE */}
-          <div className="relative flex flex-col justify-between overflow-hidden bg-slate-950 p-7 text-white sm:p-10 lg:col-span-5 lg:min-h-[440px]">
+          <div className="relative flex flex-col justify-between overflow-hidden border border-emerald-400/20 bg-slate-950 p-7 text-white sm:p-10 lg:col-span-5 lg:min-h-[440px]">
 
             <div
               aria-hidden="true"
@@ -87,7 +86,7 @@ export default function WhatWeDo() {
 
             <div
               aria-hidden="true"
-              className="absolute -right-8 -top-8 h-48 w-48 rounded-full border border-white/10"
+              className="absolute -right-8 -top-8 h-48 w-48 rounded-full border border-emerald-400/20"
             />
 
             <div className="relative z-10">
@@ -96,7 +95,7 @@ export default function WhatWeDo() {
                   Main Service
                 </span>
 
-                <span className="text-sm font-medium text-white/40">
+                <span className="text-sm font-medium text-white/60">
                   {featured.number}
                 </span>
               </div>
@@ -128,12 +127,12 @@ export default function WhatWeDo() {
           {/* SUPPORTING SERVICES */}
           <div className="lg:col-span-7">
 
-            <div className="mb-5 flex items-center justify-between border-b border-gray-200 pb-4">
+            <div className="mb-5 flex items-center justify-between border-b border-slate-200 pb-4">
               <span className="text-xs font-semibold uppercase tracking-[0.18em] text-gray-500">
                 Engineering & Construction Works
               </span>
 
-              <span className="text-xs text-gray-400">
+              <span className="text-xs text-gray-500">
                 02 — 04
               </span>
             </div>
@@ -143,26 +142,26 @@ export default function WhatWeDo() {
                 <Link
                   key={item.slug}
                   href={`/capabilities/${item.slug}`}
-                  className="group grid gap-3 border-b border-gray-200 py-7 transition-colors hover:border-[#1F7A5C] sm:grid-cols-[48px_1fr_auto] sm:gap-5"
+                  className="group grid gap-3 border-b border-slate-200 py-7 transition-colors hover:border-emerald-600 hover:bg-slate-50/50 sm:grid-cols-[48px_1fr_auto] sm:gap-5"
                 >
-                  <span className="pt-1 text-sm font-medium tabular-nums text-[#1F7A5C]">
+                  <span className="pt-1 text-sm font-medium tabular-nums text-emerald-600">
                     {item.number}
                   </span>
 
                   <div>
-                    <h3 className="text-xl font-semibold tracking-tight text-slate-900 transition-colors group-hover:text-[#1F7A5C] sm:text-2xl">
+                    <h3 className="text-xl font-semibold tracking-tight text-slate-900 transition-colors group-hover:text-emerald-600 sm:text-2xl">
                       {item.title}
                     </h3>
 
-                    <p className="mt-1 text-xs font-medium text-[#1F7A5C]">
+                    <p className="mt-1 text-xs font-medium text-emerald-600">
                       {item.subtitle}
                     </p>
 
-                    <p className="mt-3 max-w-xl text-sm leading-7 text-gray-500">
+                    <p className="mt-3 max-w-xl text-sm leading-7 text-gray-600">
                       {item.desc}
                     </p>
 
-                    <span className="mt-4 inline-flex items-center gap-2 text-xs font-semibold text-slate-800 transition-colors group-hover:text-[#1F7A5C]">
+                    <span className="mt-4 inline-flex items-center gap-2 text-xs font-semibold text-slate-800 transition-colors group-hover:text-emerald-600">
                       Pelajari Layanan
                       <span aria-hidden="true">→</span>
                     </span>
@@ -170,7 +169,7 @@ export default function WhatWeDo() {
 
                   <span
                     aria-hidden="true"
-                    className="hidden text-xl text-gray-300 transition-all group-hover:translate-x-1 group-hover:text-[#1F7A5C] sm:block"
+                    className="hidden text-xl text-gray-400 transition-all group-hover:translate-x-1 group-hover:text-emerald-600 sm:block"
                   >
                     ↗
                   </span>
@@ -181,10 +180,10 @@ export default function WhatWeDo() {
         </div>
 
         {/* INDUSTRIAL SUPPLY SUPPORT */}
-        <div className="mt-16 grid gap-6 border-y border-gray-200 py-9 md:grid-cols-12 md:items-center">
+        <div className="mt-16 grid gap-6 border-y border-slate-200 py-9 md:grid-cols-12 md:items-center">
 
           <div className="md:col-span-8">
-            <span className="text-xs font-semibold uppercase tracking-[0.2em] text-[#1F7A5C]">
+            <span className="text-xs font-semibold uppercase tracking-[0.2em] text-emerald-600">
               Additional Project Support
             </span>
 
@@ -202,7 +201,7 @@ export default function WhatWeDo() {
           <div className="md:col-span-4 md:text-right">
             <Link
               href="/services"
-              className="inline-flex min-h-[46px] items-center justify-center border border-slate-300 px-6 py-3 text-sm font-semibold text-slate-800 transition-colors hover:border-[#1F7A5C] hover:bg-[#1F7A5C] hover:text-white"
+              className="inline-flex min-h-[46px] items-center justify-center border border-slate-300 px-6 py-3 text-sm font-semibold text-slate-800 transition-colors hover:border-emerald-600 hover:bg-emerald-600 hover:text-white"
             >
               Lihat Layanan Supply
               <span aria-hidden="true" className="ml-3">→</span>
@@ -213,11 +212,11 @@ export default function WhatWeDo() {
         {/* DELIVERY STATEMENT */}
         <div className="mt-12 grid gap-5 sm:grid-cols-[180px_1fr] sm:gap-10">
 
-          <span className="text-xs font-semibold uppercase tracking-[0.18em] text-gray-400">
+          <span className="text-xs font-semibold uppercase tracking-[0.18em] text-gray-500">
             Project Execution
           </span>
 
-          <p className="max-w-3xl text-sm leading-7 text-gray-500">
+          <p className="max-w-3xl text-sm leading-7 text-gray-600">
             Pelaksanaan pekerjaan mengacu pada ruang lingkup,
             gambar kerja, spesifikasi teknis, dan persyaratan
             proyek yang disepakati bersama klien. Koordinasi
