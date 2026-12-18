@@ -1,3 +1,4 @@
+
 import Link from "next/link";
 import type { Metadata } from "next";
 
@@ -5,9 +6,20 @@ import type { Metadata } from "next";
    SEO METADATA
 ================================ */
 export const metadata: Metadata = {
-  title: "Industries We Serve | PT Bhaskara Buana Mulya",
+  title: "Industries We Serve | General Contractor & Engineering",
   description:
-    "PT Bhaskara Buana Mulya serves industrial, manufacturing, warehouse, commercial, and institutional sectors with engineering-led construction, MEP, and integrated project delivery.",
+    "PT Bhaskara Buana Mulya provides general contracting, civil, structural, MEP, and engineering services for manufacturing, industrial, warehouse, and commercial facilities in Indonesia.",
+  keywords: [
+    "industrial construction Indonesia",
+    "general contractor Indonesia",
+    "industrial contractor Bekasi",
+    "manufacturing facility construction",
+    "warehouse construction",
+    "MEP contractor Indonesia",
+    "commercial building contractor",
+    "industrial engineering services",
+    "PT Bhaskara Buana Mulya",
+  ],
 };
 
 /* ===============================
@@ -16,42 +28,46 @@ export const metadata: Metadata = {
 const industries = [
   {
     title: "Manufacturing & Industrial Plants",
-    desc: "Engineering-led construction and MEP works for active and new manufacturing facilities, executed with strict safety, quality, and operational continuity controls.",
+    subtitle: "Fasilitas Manufaktur dan Industri",
+    desc: "Mendukung kebutuhan konstruksi dan engineering untuk fasilitas manufaktur dan industri, baik pembangunan baru maupun pekerjaan modifikasi pada fasilitas yang sudah beroperasi. Pelaksanaan pekerjaan disesuaikan dengan kondisi lapangan, kebutuhan teknis, dan ruang lingkup proyek.",
     scope: [
-      "Factories & production plants",
+      "Factory & production facilities",
       "Process utilities & support buildings",
       "Plant modification & expansion",
-      "Shutdown and phased execution projects",
+      "Phased construction & shutdown works",
     ],
   },
   {
     title: "Warehouse & Logistics Facilities",
-    desc: "Civil, steel structure, MEP, and interior works for warehouses and logistics hubs supporting distribution and supply chain operations.",
+    subtitle: "Gudang dan Fasilitas Logistik",
+    desc: "Pekerjaan konstruksi dan engineering untuk gudang, pusat distribusi, dan fasilitas logistik yang membutuhkan koordinasi pekerjaan sipil, struktur, instalasi MEP, serta interior sesuai kebutuhan operasional.",
     scope: [
       "Warehouse & distribution centers",
-      "Steel structure & large-span buildings",
-      "Docking areas & material handling zones",
-      "MEP systems for logistics operations",
+      "Steel structure & building works",
+      "Docking areas & loading facilities",
+      "MEP installations for logistics facilities",
     ],
   },
   {
     title: "Commercial & Mixed-Use Buildings",
-    desc: "Commercial facilities delivered with integrated construction, MEP, and interior fit-out for operational readiness and long-term use.",
+    subtitle: "Bangunan Komersial dan Mixed-Use",
+    desc: "Layanan konstruksi, MEP, dan interior untuk bangunan komersial dan fasilitas pendukung kegiatan usaha, mulai dari pekerjaan pembangunan, fit-out, hingga renovasi dan penyesuaian ruang.",
     scope: [
-      "Offices & commercial facilities",
-      "Retail & mixed-use developments",
+      "Office & commercial buildings",
+      "Retail & mixed-use facilities",
       "Interior fit-out & refurbishment",
       "Building services coordination",
     ],
   },
   {
     title: "Institutional & Public Facilities",
-    desc: "Selective institutional projects executed with engineering discipline, regulatory compliance, and structured documentation.",
+    subtitle: "Fasilitas Institusi dan Publik",
+    desc: "Pekerjaan konstruksi dan engineering untuk fasilitas institusi dan publik secara selektif, dengan memperhatikan kebutuhan teknis, ketentuan proyek, administrasi, serta persyaratan yang berlaku.",
     scope: [
       "Educational facilities",
       "Healthcare-related buildings",
-      "Public & institutional projects",
-      "Renovation and system upgrades",
+      "Public & institutional facilities",
+      "Renovation & system upgrades",
     ],
   },
 ];
@@ -62,101 +78,136 @@ const industries = [
 export default function IndustriesPage() {
   return (
     <section className="bg-white">
-      <div className="container-bbm py-28">
+      <div className="container-bbm py-20 lg:py-28">
 
-        {/* ================= HEADER ================= */}
+        {/* HEADER */}
         <div className="max-w-3xl">
-          <span className="badge">INDUSTRIES</span>
+          <span className="badge">
+            INDUSTRIES • SEKTOR INDUSTRI
+          </span>
 
           <h1 className="mt-6">
-            Industries we
-            <span className="block">serve and support</span>
+            Industries We Serve
+            <span className="block">
+              and Support
+            </span>
           </h1>
 
-          <p className="mt-8 text-lg text-gray-800">
-            PT Bhaskara Buana Mulya delivers engineering-driven construction,
-            MEP, and integrated project solutions across key industrial and
-            commercial sectors.
+          <p className="mt-8 text-lg leading-relaxed text-gray-800">
+            PT Bhaskara Buana Mulya menyediakan layanan
+            General Contracting dan Engineering untuk
+            berbagai kebutuhan konstruksi industri dan komersial.
+            Lingkup pekerjaan mencakup Civil & Structural Works,
+            Mechanical, Electrical & Plumbing (MEP), serta
+            Interior Works.
           </p>
 
-          <p className="mt-4 text-sm text-gray-600 max-w-2xl">
-            Our experience is concentrated in industrial and operational
-            environments where safety, coordination, and execution discipline
-            are critical to project success.
+          <p className="mt-4 max-w-2xl text-sm leading-relaxed text-gray-600">
+            Setiap proyek ditangani berdasarkan kebutuhan teknis,
+            kondisi fasilitas, ruang lingkup kontrak, dan
+            kebutuhan operasional masing-masing sektor.
           </p>
         </div>
 
-        {/* ================= INDUSTRY GRID ================= */}
-        <div className="mt-24 grid gap-12 max-w-5xl">
+        {/* INDUSTRY GRID */}
+        <div className="mt-20 grid max-w-5xl gap-8">
           {industries.map((industry) => (
-            <div key={industry.title} className="card p-10">
+            <div
+              key={industry.title}
+              className="card p-7 sm:p-10"
+            >
               <h2 className="text-xl font-semibold text-gray-900">
                 {industry.title}
               </h2>
 
-              <p className="mt-4 text-gray-600 max-w-3xl">
+              <p className="mt-1 text-sm font-medium text-gray-500">
+                {industry.subtitle}
+              </p>
+
+              <p className="mt-5 max-w-3xl leading-relaxed text-gray-600">
                 {industry.desc}
               </p>
 
-              <ul className="mt-6 grid gap-3 md:grid-cols-2 text-sm text-gray-700">
-                {industry.scope.map((item) => (
-                  <li key={item} className="flex gap-2">
-                    <span className="mt-[6px] h-[6px] w-[6px] rounded-full bg-gray-400" />
-                    <span>{item}</span>
-                  </li>
-                ))}
-              </ul>
+              <div className="mt-7">
+                <h3 className="text-xs font-semibold uppercase tracking-widest text-gray-500">
+                  Typical Project Scope
+                </h3>
+
+                <ul className="mt-4 grid gap-3 text-sm text-gray-700 md:grid-cols-2">
+                  {industry.scope.map((item) => (
+                    <li
+                      key={item}
+                      className="flex items-start gap-3"
+                    >
+                      <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-gray-400" />
+                      <span>{item}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
             </div>
           ))}
         </div>
 
-        {/* ================= EXECUTION MODEL ================= */}
-        <div className="mt-28 max-w-4xl border-t border-gray-200 pt-12">
-          <h2 className="text-xl font-semibold text-gray-900">
-            How we deliver across industries
+        {/* EXECUTION MODEL */}
+        <div className="mt-24 max-w-4xl border-t border-gray-200 pt-12">
+          <span className="text-xs font-semibold uppercase tracking-widest text-gray-500">
+            PROJECT EXECUTION
+          </span>
+
+          <h2 className="mt-3 text-xl font-semibold text-gray-900">
+            Pendekatan Pelaksanaan Proyek di Berbagai Sektor
           </h2>
 
-          <p className="mt-6 text-sm text-gray-600 leading-relaxed">
-            Regardless of industry type, our execution model is built on
-            engineering discipline, structured planning, safety-first
-            supervision, and measurable project controls. This approach
-            enables us to deliver projects of varying scale — from small
-            modifications to multi-phase developments — with predictable
-            outcomes and controlled risk.
+          <p className="mt-6 text-sm leading-relaxed text-gray-600">
+            Terlepas dari sektor industrinya, BBM mengutamakan
+            kejelasan ruang lingkup pekerjaan, koordinasi engineering,
+            perencanaan sumber daya, pengadaan material, serta
+            pengawasan pelaksanaan di lapangan.
+          </p>
+
+          <p className="mt-4 text-sm leading-relaxed text-gray-600">
+            Model pelaksanaan dapat disesuaikan untuk pekerjaan
+            pembangunan baru (Greenfield), pengembangan fasilitas
+            yang sudah beroperasi (Brownfield), renovasi,
+            maupun pekerjaan modifikasi berdasarkan kebutuhan
+            dan ruang lingkup kontrak.
           </p>
         </div>
 
-        {/* ================= CROSS LINKS ================= */}
-        <div className="mt-16 flex flex-wrap gap-6">
+        {/* CROSS LINKS */}
+        <div className="mt-16 flex flex-wrap gap-x-8 gap-y-5">
           <Link
             href="/capabilities"
-            className="text-sm font-medium text-gray-900 border-b border-gray-900 hover:opacity-80 transition"
+            className="border-b border-gray-900 pb-1 text-sm font-medium text-gray-900 transition hover:opacity-70"
           >
-            View our capabilities →
+            View Our Capabilities →
           </Link>
 
           <Link
             href="/projects"
-            className="text-sm font-medium text-gray-900 border-b border-gray-900 hover:opacity-80 transition"
+            className="border-b border-gray-900 pb-1 text-sm font-medium text-gray-900 transition hover:opacity-70"
           >
-            View selected projects →
+            View Selected Projects →
           </Link>
 
           <Link
             href="/contact"
-            className="text-sm font-medium text-gray-900 border-b border-gray-900 hover:opacity-80 transition"
+            className="border-b border-gray-900 pb-1 text-sm font-medium text-gray-900 transition hover:opacity-70"
           >
-            Discuss your project →
+            Discuss Your Project →
           </Link>
         </div>
 
-        {/* ================= NDA DISCLAIMER ================= */}
+        {/* CONFIDENTIALITY */}
         <div className="mt-12 max-w-3xl">
-          <p className="text-xs text-gray-500">
-            Industry references and project details are presented at a high
-            level to respect confidentiality and non-disclosure obligations.
-            Detailed references are available during formal tender or
-            procurement discussions.
+          <p className="text-xs leading-relaxed text-gray-500">
+            Informasi sektor industri dan referensi proyek
+            disajikan secara umum dengan memperhatikan
+            kerahasiaan informasi dan ketentuan Non-Disclosure
+            Agreement (NDA), apabila berlaku.
+            Referensi proyek lebih lanjut dapat dibahas
+            dalam proses tender atau komunikasi pengadaan.
           </p>
         </div>
 
