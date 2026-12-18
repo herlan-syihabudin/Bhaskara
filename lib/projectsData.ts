@@ -1,3 +1,4 @@
+
 export type ProjectImage = {
   src: string;
   alt: string;
@@ -7,6 +8,8 @@ export type Project = {
   slug: string;
   title: string;
   category: string;
+  role: string;
+  year?: string;
   overview: string;
   desc: string;
   scope: string[];
@@ -18,38 +21,44 @@ export const projects: Project[] = [
   {
     slug: "industrial-plant-construction",
     title: "Industrial Plant Construction",
-    category: "Industrial",
-    desc:
-      "Construction and coordination works for industrial facilities with strict safety and quality control.",
+    category: "Industrial Construction",
+    role: "Main Contractor",
+
     overview:
-      "Construction and coordination works for active industrial facilities executed with strict safety controls, engineering discipline, and structured project management.",
+      "PT Bhaskara Buana Mulya bertindak sebagai Main Contractor dalam pekerjaan konstruksi fasilitas industri. Pelaksanaan proyek mencakup pekerjaan struktur, konstruksi, serta koordinasi berbagai aktivitas pekerjaan di lingkungan fasilitas industri.",
+
+    desc:
+      "Pekerjaan konstruksi fasilitas industri yang melibatkan koordinasi pekerjaan sipil, struktur, dan aktivitas lapangan dengan memperhatikan kebutuhan operasional fasilitas.",
+
     scope: [
       "Foundation and substructure works",
       "Structural steel fabrication and erection",
       "Concrete slabs and supporting structures",
-      "Coordination with ongoing plant operations",
+      "Coordination of construction activities within industrial facilities",
     ],
+
     execution: [
-      "Phased execution to maintain plant operation continuity",
-      "Strict HSE enforcement and daily toolbox meetings",
-      "Inspection and Test Plans (ITP) for structural works",
-      "Progress tracking and coordination with client representatives",
+      "Perencanaan dan pengaturan tahapan pelaksanaan pekerjaan",
+      "Koordinasi pekerjaan struktur dan konstruksi di lapangan",
+      "Pengaturan aktivitas pekerjaan dengan mempertimbangkan operasional fasilitas",
+      "Pemantauan progres dan koordinasi dengan perwakilan klien",
     ],
+
     images: [
-    {
-      src: "/projects/factory-bekasi/overview-knt21.jpg",
-      alt:
-        "Industrial factory construction in Bekasi – overall site and warehouse view",
-    },
+      {
+        src: "/projects/factory-bekasi/overview-knt21.jpg",
+        alt:
+          "Industrial plant construction in Bekasi - overall factory and warehouse view",
+      },
       {
         src: "/projects/factory-bekasi/industrial-2.jpg",
         alt:
-          "Industrial plant construction – steel structure erection",
+          "Industrial plant construction - steel structure erection",
       },
       {
         src: "/projects/factory-bekasi/industrial-3.jpg",
         alt:
-          "Industrial plant construction – ongoing site execution",
+          "Industrial plant construction - construction activities at project site",
       },
     ],
   },
@@ -57,33 +66,39 @@ export const projects: Project[] = [
   {
     slug: "commercial-office-fit-out",
     title: "Commercial Office Fit-Out",
-    category: "Interior & MEP",
-    desc:
-      "End-to-end interior fit-out integrated with MEP systems and disciplined execution management.",
+    category: "Interior & MEP Works",
+    role: "Main Contractor",
+
     overview:
-      "Interior fit-out works delivered with integrated MEP coordination, quality control, and disciplined execution management.",
+      "PT Bhaskara Buana Mulya bertindak sebagai Main Contractor dalam pekerjaan interior dan fit-out area perkantoran komersial. Proyek ini mencakup koordinasi pekerjaan arsitektural, interior, dan sistem Mechanical, Electrical & Plumbing (MEP).",
+
+    desc:
+      "Pekerjaan fit-out perkantoran yang mengintegrasikan pekerjaan interior dan instalasi MEP melalui koordinasi antarbidang pekerjaan.",
+
     scope: [
-      "Partitioning, ceilings, and architectural finishes",
-      "MEP coordination within interior spaces",
+      "Partitioning, ceiling, and architectural finishing works",
+      "Interior and MEP coordination",
       "Lighting, power, and low-voltage systems",
-      "Final testing and handover",
+      "Final inspection and project handover",
     ],
+
     execution: [
-      "Shop drawing coordination across disciplines",
-      "Interface control between interior and MEP works",
-      "Quality inspections and punch list management",
-      "On-time handover with full documentation",
+      "Koordinasi gambar kerja dan kebutuhan teknis antarbidang",
+      "Pengaturan urutan pekerjaan interior dan MEP",
+      "Pemeriksaan hasil pekerjaan dan penyelesaian pekerjaan akhir",
+      "Koordinasi proses penyelesaian dan serah terima pekerjaan",
     ],
+
     images: [
       {
         src: "/projects/factory-bekasi/office-1.jpg",
         alt:
-          "Commercial office fit-out – interior finishing works",
+          "Commercial office fit-out - interior finishing works",
       },
       {
         src: "/projects/office-2.jpg",
         alt:
-          "Commercial office fit-out – integrated MEP installation",
+          "Commercial office fit-out - MEP installation",
       },
     ],
   },
@@ -91,33 +106,39 @@ export const projects: Project[] = [
   {
     slug: "power-electrical-upgrade",
     title: "Power & Electrical Upgrade",
-    category: "MEP Engineering",
-    desc:
-      "Electrical system upgrade executed with safety-first commissioning and regulatory compliance.",
+    category: "Electrical Engineering",
+    role: "Main Contractor",
+
     overview:
-      "Electrical system upgrade delivered with safety-first commissioning and full regulatory compliance.",
+      "PT Bhaskara Buana Mulya bertindak sebagai Main Contractor dalam pekerjaan peningkatan sistem kelistrikan fasilitas. Lingkup proyek mencakup pekerjaan distribusi daya, instalasi panel, pengelolaan kabel, serta pengujian sistem kelistrikan.",
+
+    desc:
+      "Pekerjaan peningkatan sistem kelistrikan untuk mendukung kebutuhan distribusi daya dan operasional fasilitas melalui pelaksanaan dan koordinasi pekerjaan elektrikal.",
+
     scope: [
       "Power distribution system upgrade",
-      "Panel installation and cable management",
-      "Testing and commissioning",
-      "Regulatory compliance coordination",
+      "Electrical panel installation",
+      "Cable installation and management",
+      "Electrical testing and commissioning",
     ],
+
     execution: [
-      "Permit-to-work and lockout-tagout procedures",
-      "Testing and commissioning protocols",
-      "Coordination with facility operations",
-      "As-built documentation and handover",
+      "Koordinasi pekerjaan instalasi sistem kelistrikan",
+      "Pengaturan pelaksanaan pekerjaan dan aktivitas di area fasilitas",
+      "Pemeriksaan dan pengujian sistem kelistrikan",
+      "Koordinasi dokumentasi teknis dan proses serah terima",
     ],
+
     images: [
       {
         src: "/projects/electrical-1.jpg",
         alt:
-          "Electrical system upgrade – panel installation",
+          "Power and electrical upgrade - electrical panel installation",
       },
       {
         src: "/projects/electrical-2.jpg",
         alt:
-          "Electrical system upgrade – testing and commissioning",
+          "Power and electrical upgrade - electrical system testing",
       },
     ],
   },
