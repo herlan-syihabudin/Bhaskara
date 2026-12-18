@@ -178,17 +178,17 @@ export default function HomePage() {
 
       {/* ================= MAIN CONTENT ================= */}
 
-      <WhatWeDo />
+<WhatWeDo />
 
-      <TrustBar />
+<TrustBar />
 
-      <ClientSummary />
+<WhyBBM />
 
-      <WhyBBM />
+<ClientSummary />
 
-      <FeaturedProjects />
+<FeaturedProjects />
 
-      <CallToAction />
+<CallToAction />
     </>
   );
 }
