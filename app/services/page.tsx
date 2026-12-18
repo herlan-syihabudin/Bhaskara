@@ -1,129 +1,111 @@
+
 import type { Metadata } from "next";
 import ServicesHero from "@/components/services/ServicesHero";
 import ServiceList from "@/components/services/ServiceList";
 import CallToAction from "@/components/home/CallToAction";
 import DeliveryModel from "@/components/services/DeliveryModel";
 
-/* ===============================
-   SEO METADATA
-================================ */
+const baseUrl = "https://bhaskara-lqtk.vercel.app";
+
 export const metadata: Metadata = {
   title:
-    "Construction & MEP Services | PT Bhaskara Buana Mulya",
+    "Layanan Konstruksi & Engineering | PT Bhaskara Buana Mulya",
   description:
-    "PT Bhaskara Buana Mulya provides engineering-led construction services including general contracting, civil & steel works, MEP engineering, and interior fit-out for industrial and commercial projects in Indonesia.",
+    "PT Bhaskara Buana Mulya menyediakan layanan General Contractor, Civil & Structural, Mechanical, Electrical & Plumbing (MEP), serta Interior Works untuk proyek industri dan komersial.",
   alternates: {
-    canonical: "https://bhaskara-lqtk.vercel.app/services",
+    canonical: `${baseUrl}/services`,
   },
   openGraph: {
-    title: "Construction & MEP Services | PT Bhaskara Buana Mulya",
+    title:
+      "Layanan Konstruksi & Engineering | PT Bhaskara Buana Mulya",
     description:
-      "Engineering-driven construction and MEP services delivered with disciplined execution, safety-first culture, and accountable project management.",
-    url: "https://bhaskara-lqtk.vercel.app/services",
+      "Layanan konstruksi dan engineering PT Bhaskara Buana Mulya untuk kebutuhan proyek industri dan komersial.",
+    url: `${baseUrl}/services`,
+    locale: "id_ID",
     type: "website",
   },
 };
 
-/* ===============================
-   PAGE
-================================ */
 export default function ServicesPage() {
-  const baseUrl = "https://bhaskara-lqtk.vercel.app";
+  const organizationId = `${baseUrl}/#organization`;
 
-  /* ===============================
-     JSON-LD SERVICE SCHEMA
-  ================================ */
+  const services = [
+    {
+      id: "general-contracting",
+      name: "General Contracting",
+      description:
+        "Layanan kontraktor umum yang mencakup koordinasi perencanaan, pengadaan, pelaksanaan pekerjaan, pengawasan lapangan, dan penyelesaian proyek sesuai lingkup kontrak.",
+    },
+    {
+      id: "mep-engineering",
+      name: "Mechanical, Electrical & Plumbing (MEP)",
+      description:
+        "Pekerjaan mekanikal, elektrikal, dan plumbing yang meliputi instalasi serta koordinasi sistem sesuai kebutuhan teknis dan lingkup proyek.",
+    },
+    {
+      id: "civil-structural",
+      name: "Civil & Structural Works",
+      description:
+        "Pekerjaan sipil dan struktur yang mencakup pekerjaan pondasi, beton, struktur baja, serta pekerjaan pendukung fasilitas industri dan komersial.",
+    },
+    {
+      id: "interior-fitout",
+      name: "Interior Fit-Out",
+      description:
+        "Pekerjaan interior dan fit-out yang mencakup partisi, plafon, finishing, serta koordinasi instalasi MEP sesuai kebutuhan proyek.",
+    },
+  ];
+
   const schema = {
     "@context": "https://schema.org",
     "@graph": [
       {
-        "@type": "Organization",
-        "@id": `${baseUrl}#organization`,
-        name: "PT Bhaskara Buana Mulya",
-        url: baseUrl,
+        "@type": "WebPage",
+        "@id": `${baseUrl}/services#webpage`,
+        url: `${baseUrl}/services`,
+        name: "Layanan Konstruksi & Engineering | PT Bhaskara Buana Mulya",
+        description:
+          "Informasi layanan konstruksi dan engineering PT Bhaskara Buana Mulya.",
+        inLanguage: "id-ID",
+        isPartOf: {
+          "@id": `${baseUrl}/#website`,
+        },
+        about: {
+          "@id": organizationId,
+        },
       },
-
-      {
+      ...services.map((service) => ({
         "@type": "Service",
-        "@id": `${baseUrl}/services#general-contracting`,
-        serviceType: "General Contracting",
+        "@id": `${baseUrl}/services#${service.id}`,
+        name: service.name,
+        serviceType: service.name,
         provider: {
-          "@id": `${baseUrl}#organization`,
+          "@id": organizationId,
         },
         areaServed: {
           "@type": "Country",
           name: "Indonesia",
         },
-        description:
-          "Engineering-led general contracting services covering planning, coordination, execution, and project delivery across industrial and commercial sectors.",
-      },
-
-      {
-        "@type": "Service",
-        "@id": `${baseUrl}/services#mep-engineering`,
-        serviceType: "MEP Engineering",
-        provider: {
-          "@id": `${baseUrl}#organization`,
-        },
-        areaServed: {
-          "@type": "Country",
-          name: "Indonesia",
-        },
-        description:
-          "Mechanical, Electrical, and Plumbing (MEP) engineering services delivered with safety-first execution, testing, and commissioning.",
-      },
-
-      {
-        "@type": "Service",
-        "@id": `${baseUrl}/services#civil-structural`,
-        serviceType: "Civil & Structural Construction",
-        provider: {
-          "@id": `${baseUrl}#organization`,
-        },
-        areaServed: {
-          "@type": "Country",
-          name: "Indonesia",
-        },
-        description:
-          "Civil works, structural steel, concrete, and foundation construction delivered with engineering discipline and quality control.",
-      },
-
-      {
-        "@type": "Service",
-        "@id": `${baseUrl}/services#interior-fitout`,
-        serviceType: "Interior Fit-Out",
-        provider: {
-          "@id": `${baseUrl}#organization`,
-        },
-        areaServed: {
-          "@type": "Country",
-          name: "Indonesia",
-        },
-        description:
-          "Interior fit-out services integrated with MEP coordination, quality assurance, and disciplined execution management.",
-      },
+        description: service.description,
+      })),
     ],
   };
 
   return (
     <>
-      {/* ===== SCHEMA INJECTION ===== */}
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{
-          __html: JSON.stringify(schema),
+          __html: JSON.stringify(schema).replace(/</g, "\\u003c"),
         }}
       />
 
-      {/* ===== HERO (H1 ADA DI DALAM COMPONENT) ===== */}
       <ServicesHero />
 
-      {/* ===== SERVICES OVERVIEW ===== */}
       <ServiceList />
 
-       <DeliveryModel />
+      <DeliveryModel />
 
-      {/* ===== CTA ===== */}
       <CallToAction />
     </>
   );
