@@ -1,78 +1,70 @@
+
 import "./globals.css";
 import Header from "@/components/site/Header";
 import Footer from "@/components/site/Footer";
 import Script from "next/script";
+
+const baseUrl = "https://bhaskara-lqtk.vercel.app";
+const organizationId = `${baseUrl}#organization`;
+const websiteId = `${baseUrl}#website`;
 
 export default function RootLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
-  const baseUrl = "https://bhaskara-lqtk.vercel.app";
-
   const schema = {
     "@context": "https://schema.org",
     "@graph": [
-      /* ================= ORGANIZATION + LOCAL BUSINESS ================= */
       {
-        "@type": ["Organization", "LocalBusiness"],
-        "@id": `${baseUrl}#organization`,
+        "@type": "GeneralContractor",
+        "@id": organizationId,
         name: "PT Bhaskara Buana Mulya",
         legalName: "PT Bhaskara Buana Mulya",
         url: baseUrl,
-        logo: `${baseUrl}/logo.png`,
+
+        // Pastikan file logo ini benar-benar tersedia di /public.
+        logo: `${baseUrl}/logo-bbm.png`,
+        image: `${baseUrl}/logo-bbm.png`,
+
         description:
-          "Engineering-driven general contractor delivering civil, structural, MEP, and interior works with disciplined execution and safety-first culture.",
+          "PT Bhaskara Buana Mulya adalah perusahaan General Contractor & Engineering yang menangani pekerjaan konstruksi sipil, struktur, Mechanical, Electrical & Plumbing (MEP), serta interior untuk proyek industri dan komersial.",
 
-        /* ===== BUSINESS CATEGORY (MATCH GOOGLE BUSINESS) ===== */
-        additionalType: [
-          "https://schema.org/GeneralContractor",
-          "https://schema.org/ConstructionCompany",
-        ],
-
-        /* ===== ADDRESS (NAP CONSISTENT) ===== */
         address: {
           "@type": "PostalAddress",
-          streetAddress: "Jl. Raya Kedaung, RT.002/RW.004, Cimuning",
+          streetAddress:
+            "Jl. Raya Kedaung, RT.002/RW.004, Cimuning",
           addressLocality: "Bekasi",
           addressRegion: "Jawa Barat",
           postalCode: "17155",
           addressCountry: "ID",
         },
 
-        /* ===== GEO LOCATION ===== */
-        geo: {
-          "@type": "GeoCoordinates",
-          latitude: -6.2735,
-          longitude: 107.0206,
-        },
-
-        /* ===== GOOGLE MAPS SIGNAL (IMPORTANT) ===== */
-        hasMap:
-          "https://www.google.com/maps/search/?api=1&query=PT+Bhaskara+Buana+Mulya+Bekasi",
-
-        /* ===== CONTACT ===== */
         contactPoint: {
           "@type": "ContactPoint",
           telephone: "+62-21-3871-6066",
           contactType: "Project Inquiry",
-          availableLanguage: ["id", "en"],
+          availableLanguage: ["Indonesian", "English"],
         },
 
-        /* ===== LOCAL SEO AREA ===== */
         areaServed: [
-          { "@type": "AdministrativeArea", name: "Bekasi" },
-          { "@type": "AdministrativeArea", name: "Jabodetabek" },
-          { "@type": "AdministrativeArea", name: "Jawa Barat" },
-          { "@type": "AdministrativeArea", name: "Jawa Tengah" },
-          { "@type": "AdministrativeArea", name: "Jawa Timur" },
-          { "@type": "Country", name: "Indonesia" },
+          {
+            "@type": "AdministrativeArea",
+            name: "Bekasi",
+          },
+          {
+            "@type": "AdministrativeArea",
+            name: "Jabodetabek",
+          },
+          {
+            "@type": "Country",
+            name: "Indonesia",
+          },
         ],
 
-        /* ===== SERVICE SIGNAL (CLEAN, NON-SPAM) ===== */
         hasOfferCatalog: {
           "@type": "OfferCatalog",
-          name: "Construction & MEP Services",
+          name: "Construction & Engineering Services",
           itemListElement: [
             {
               "@type": "Offer",
@@ -85,14 +77,14 @@ export default function RootLayout({
               "@type": "Offer",
               itemOffered: {
                 "@type": "Service",
-                name: "MEP Engineering",
+                name: "Mechanical, Electrical & Plumbing (MEP)",
               },
             },
             {
               "@type": "Offer",
               itemOffered: {
                 "@type": "Service",
-                name: "Civil & Structural Construction",
+                name: "Civil & Structural Works",
               },
             },
             {
@@ -105,18 +97,16 @@ export default function RootLayout({
           ],
         },
 
-        /* ===== SOCIAL / GBP LINK (ISI NANTI) ===== */
         sameAs: [],
       },
 
-      /* ================= WEBSITE ================= */
       {
         "@type": "WebSite",
-        "@id": `${baseUrl}#website`,
+        "@id": websiteId,
         url: baseUrl,
         name: "PT Bhaskara Buana Mulya",
         publisher: {
-          "@id": `${baseUrl}#organization`,
+          "@id": organizationId,
         },
         inLanguage: "id-ID",
       },
@@ -126,18 +116,17 @@ export default function RootLayout({
   return (
     <html lang="id">
       <head>
-        {/* ===== GLOBAL SEO + LOCAL BUSINESS SCHEMA ===== */}
         <Script
-          id="global-local-schema"
+          id="global-business-schema"
           type="application/ld+json"
           strategy="beforeInteractive"
           dangerouslySetInnerHTML={{
-            __html: JSON.stringify(schema),
+            __html: JSON.stringify(schema).replace(/</g, "\\u003c"),
           }}
         />
       </head>
 
-      <body className="min-h-screen flex flex-col">
+      <body className="flex min-h-screen flex-col">
         <Header />
         <main className="flex-1">{children}</main>
         <Footer />
