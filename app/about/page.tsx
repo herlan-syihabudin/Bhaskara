@@ -111,50 +111,73 @@ export default function AboutPage() {
   return (
     <main className="overflow-hidden bg-white text-slate-900">
 
-      {/* HERO */}
-      <section className="relative border-b border-slate-300">
-        <div className="container-bbm py-24 sm:py-32 lg:py-36">
-          <div className="grid gap-12 lg:grid-cols-12 lg:gap-10">
+      
+{/* HERO */}
+<section className="relative border-b border-slate-300">
+  <div className="container-bbm py-24 sm:py-32 lg:py-36">
+    <div className="grid gap-12 lg:grid-cols-12 lg:gap-10">
 
-            <div className="lg:col-span-8">
-              <div className="flex items-center gap-3">
-                <span className="h-px w-8 bg-emerald-600" />
-                <p className="text-xs font-semibold uppercase tracking-[0.22em] text-emerald-600">
-                  About Bhaskara
-                </p>
-              </div>
+      <div className="lg:col-span-8">
+        <div className="flex items-center gap-3">
+          <span className="h-px w-8 bg-emerald-600" />
+          <p className="text-xs font-semibold uppercase tracking-[0.22em] text-emerald-600">
+            About Bhaskara
+          </p>
+        </div>
 
-              <h1 className="mt-7 max-w-4xl text-4xl font-semibold leading-[1.1] tracking-tight text-slate-950 sm:text-5xl lg:text-6xl">
-                Engineering & Construction
-                <span className="mt-2 block text-slate-500">
-                  Built Around Project Execution.
-                </span>
-              </h1>
+        <h1 className="mt-7 max-w-4xl text-4xl font-semibold leading-[1.1] tracking-tight text-slate-950 sm:text-5xl lg:text-6xl">
+          Engineering & Construction
+          <span className="mt-2 block text-slate-500">
+            Built Around Project Execution.
+          </span>
+        </h1>
 
-              <p className="mt-8 max-w-2xl text-base leading-8 text-slate-600 sm:text-lg">
-                Berbasis di Bekasi, Jawa Barat, 
-                PT Bhaskara Buana Mulya adalah perusahaan General Contractor & Engineering yang berdiri sejak 2016. 
-                Sebagai Main Contractor, kami fokus mengeksekusi proyek fasilitas industri dan komersial dengan pendekatan yang disiplin—mulai dari ketepatan spesifikasi teknis, 
-                koordinasi pengadaan, hingga kontrol mutu dan keselamatan kerja (K3) di lapangan.
-              </p>
-            </div>
+        <p className="mt-8 max-w-2xl text-base leading-8 text-slate-600 sm:text-lg">
+          Berbasis di Bekasi, Jawa Barat, PT Bhaskara Buana Mulya
+          adalah perusahaan General Contractor & Engineering
+          yang berdiri sejak 2016. Sebagai Main Contractor,
+          kami fokus pada pelaksanaan proyek fasilitas industri
+          dan komersial dengan memperhatikan spesifikasi teknis,
+          koordinasi pengadaan, serta pengendalian mutu dan
+          keselamatan kerja sesuai kebutuhan proyek.
+        </p>
+      </div>
 
-            <div className="flex flex-col justify-end border-t border-slate-300 pt-7 lg:col-span-4 lg:border-l lg:border-t-0 lg:pl-8 lg:pt-0">
-              <p className="text-xs font-semibold uppercase tracking-[0.22em] text-slate-500">
-                Company Profile
-              </p>
+      <div className="flex flex-col justify-end border-t border-slate-300 pt-7 lg:col-span-4 lg:border-l lg:border-t-0 lg:pl-8 lg:pt-0">
 
-              <p className="mt-4 text-sm leading-7 text-slate-600">
-                Mengintegrasikan kemampuan konstruksi,
-                koordinasi engineering, pengadaan, dan
-                pengelolaan pekerjaan untuk mendukung
-                kebutuhan setiap proyek.
-              </p>
-              
-                </span>
-              </div>
-            </div>
-          </div>
+        <p className="text-xs font-semibold uppercase tracking-[0.22em] text-slate-500">
+          Company Profile
+        </p>
+
+        <p className="mt-4 text-sm leading-7 text-slate-600">
+          Mengintegrasikan kemampuan konstruksi,
+          koordinasi engineering, pengadaan, dan
+          pengelolaan pekerjaan untuk mendukung
+          kebutuhan setiap proyek.
+        </p>
+
+        <a
+          href="/documents/bbm-company-profile.pdf"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="mt-6 inline-flex w-fit items-center gap-3 border border-slate-300 px-5 py-3 text-xs font-semibold text-slate-900 transition-colors duration-300 hover:border-emerald-600 hover:bg-emerald-600 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
+        >
+          Download Company Profile
+          <span aria-hidden="true">↓</span>
+        </a>
+
+        <div className="mt-8 flex items-center gap-3">
+          <span className="h-px w-10 bg-emerald-600" />
+          <span className="text-sm font-medium text-slate-900">
+            Bekasi, Indonesia
+          </span>
+        </div>
+
+      </div>
+
+    </div>
+  </div>
+</section>
 
           {/* COMPANY FACTS */}
           <div className="mt-16 grid border-y border-slate-300 sm:mt-20 sm:grid-cols-3">
