@@ -132,11 +132,10 @@ export default function AboutPage() {
               </h1>
 
               <p className="mt-8 max-w-2xl text-base leading-8 text-slate-600 sm:text-lg">
-                PT Bhaskara Buana Mulya merupakan perusahaan
-                General Contractor & Engineering yang berbasis
-                di Bekasi, Indonesia. Sejak 2016, kami berfokus
-                pada pelaksanaan proyek konstruksi industri
-                dan komersial dengan peran sebagai Main Contractor.
+                Berbasis di Bekasi, Jawa Barat, 
+                PT Bhaskara Buana Mulya adalah perusahaan General Contractor & Engineering yang berdiri sejak 2016. 
+                Sebagai Main Contractor, kami fokus mengeksekusi proyek fasilitas industri dan komersial dengan pendekatan yang disiplin—mulai dari ketepatan spesifikasi teknis, 
+                koordinasi pengadaan, hingga kontrol mutu dan keselamatan kerja (K3) di lapangan.
               </p>
             </div>
 
