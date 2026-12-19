@@ -4,16 +4,17 @@ import Link from "next/link";
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
-  title: "Industries We Serve | PT Bhaskara Buana Mulya",
+  title: "Sektor Industri | PT Bhaskara Buana Mulya",
   description:
-    "Engineering, general contracting and construction solutions for industrial, manufacturing, logistics and commercial facilities in Indonesia.",
+    "Solusi konstruksi, engineering dan general contracting untuk fasilitas industri, manufaktur, pergudangan, logistik dan komersial di Indonesia.",
   keywords: [
-    "industrial construction Indonesia",
-    "general contractor Bekasi",
-    "manufacturing construction",
-    "warehouse construction Indonesia",
-    "industrial engineering",
-    "MEP contractor Indonesia",
+    "kontraktor industri Indonesia",
+    "kontraktor umum Bekasi",
+    "konstruksi pabrik",
+    "jasa konstruksi gudang",
+    "industrial engineering Indonesia",
+    "kontraktor MEP",
+    "civil structural contractor",
     "PT Bhaskara Buana Mulya",
   ],
 };
@@ -21,67 +22,67 @@ export const metadata: Metadata = {
 const industries = [
   {
     number: "01",
-    title: "Manufacturing",
+    title: "Manufaktur",
     anchor: "manufacturing-facilities",
     subtitle: "Industrial & Production Facilities",
     description:
-      "Supporting manufacturing environments through coordinated construction, civil and structural works, engineering installations and facility improvements. Our approach considers operational requirements, technical specifications and site conditions.",
+      "Mendukung kebutuhan fasilitas manufaktur melalui pekerjaan konstruksi yang terkoordinasi, meliputi pekerjaan sipil dan struktural, instalasi engineering serta peningkatan fasilitas. Setiap pelaksanaan mempertimbangkan kebutuhan operasional, spesifikasi teknis dan kondisi lapangan.",
     scope: [
-      "Factory & production facilities",
-      "Process support buildings",
-      "Plant modification & expansion",
-      "Industrial utility infrastructure",
+      "Pabrik dan fasilitas produksi",
+      "Bangunan pendukung proses produksi",
+      "Modifikasi dan ekspansi fasilitas",
+      "Infrastruktur utilitas industri",
     ],
     image: "/projects/factory-bekasi/overview-knt21.jpg",
-    alt: "Industrial manufacturing facility construction",
+    alt: "Dokumentasi proyek konstruksi fasilitas manufaktur",
   },
   {
     number: "02",
-    title: "Warehousing & Logistics",
+    title: "Pergudangan & Logistik",
     anchor: "warehousing-logistics",
     subtitle: "Distribution & Storage Infrastructure",
     description:
-      "Construction and engineering works for warehouse, distribution and logistics facilities, integrating building structures, civil infrastructure and supporting mechanical and electrical systems.",
+      "Pekerjaan konstruksi dan engineering untuk fasilitas pergudangan, distribusi dan logistik. Lingkup pekerjaan dapat mencakup struktur bangunan, infrastruktur sipil serta sistem mekanikal dan elektrikal pendukung operasional.",
     scope: [
-      "Warehouse & distribution centers",
-      "Steel structure & building works",
-      "Loading and docking facilities",
-      "Electrical and mechanical installations",
+      "Gudang dan pusat distribusi",
+      "Pekerjaan struktur baja dan bangunan",
+      "Area loading dan docking",
+      "Instalasi mekanikal dan elektrikal",
     ],
     image: "/projects/factory-bekasi/industrial-2.jpg",
-    alt: "Industrial warehouse and structural construction",
+    alt: "Dokumentasi konstruksi gudang dan struktur industri",
   },
   {
     number: "03",
-    title: "Commercial Facilities",
+    title: "Fasilitas Komersial",
     anchor: "commercial-facilities",
     subtitle: "Office & Business Environments",
     description:
-      "Construction, engineering and interior works for commercial environments, with attention to functionality, building services coordination, finishing quality and operational requirements.",
+      "Pekerjaan konstruksi, engineering dan interior untuk lingkungan komersial dengan memperhatikan fungsi bangunan, koordinasi sistem utilitas, kualitas penyelesaian serta kebutuhan operasional pengguna fasilitas.",
     scope: [
-      "Office & commercial buildings",
-      "Retail and business facilities",
-      "Interior fit-out & refurbishment",
-      "Building services coordination",
+      "Gedung perkantoran dan komersial",
+      "Fasilitas retail dan bisnis",
+      "Interior fit-out dan refurbishment",
+      "Koordinasi building services",
     ],
     image: "/projects/factory-bekasi/office-1.jpg",
-    alt: "Commercial office interior construction",
+    alt: "Dokumentasi pekerjaan interior fasilitas komersial",
   },
   {
     number: "04",
-    title: "Institutional Facilities",
+    title: "Fasilitas Institusional",
     anchor: "institutional-facilities",
     subtitle: "Public & Institutional Infrastructure",
     description:
-      "Selected construction and engineering requirements for institutional and public facilities, with consideration for project specifications, administrative requirements and applicable technical standards.",
+      "Mendukung kebutuhan konstruksi dan engineering pada fasilitas institusional dan publik sesuai lingkup pekerjaan yang disepakati, dengan memperhatikan spesifikasi proyek, persyaratan administrasi serta standar teknis yang berlaku.",
     scope: [
-      "Educational facilities",
-      "Healthcare-related buildings",
-      "Institutional infrastructure",
-      "Renovation and system upgrades",
+      "Fasilitas pendidikan",
+      "Bangunan terkait layanan kesehatan",
+      "Infrastruktur institusional",
+      "Renovasi dan peningkatan sistem",
     ],
     image: "/projects/industrial-1.jpg",
-    alt: "Institutional construction and engineering works",
+    alt: "Dokumentasi pekerjaan konstruksi fasilitas institusional",
   },
 ];
 
@@ -90,35 +91,35 @@ const capabilities = [
     number: "01",
     title: "General Contracting",
     description:
-      "Main contractor coordination and construction management.",
+      "Koordinasi kontraktor utama, pengelolaan pekerjaan dan koordinasi pelaksanaan konstruksi.",
     href: "/capabilities/general-contracting",
   },
   {
     number: "02",
     title: "Civil & Structural",
     description:
-      "Civil infrastructure, concrete and structural works.",
+      "Pekerjaan infrastruktur sipil, beton, pondasi dan struktur bangunan.",
     href: "/capabilities/civil-structural-works",
   },
   {
     number: "03",
-    title: "Mechanical & Electrical",
+    title: "Mechanical, Electrical & Plumbing",
     description:
-      "Mechanical, electrical and plumbing installations.",
+      "Pekerjaan instalasi mekanikal, elektrikal dan plumbing untuk kebutuhan fasilitas.",
     href: "/capabilities/mep-engineering",
   },
   {
     number: "04",
     title: "Interior & Fit-Out",
     description:
-      "Interior construction, finishing and facility improvements.",
+      "Pekerjaan interior, finishing dan peningkatan fungsi ruang serta fasilitas.",
     href: "/capabilities/interior-fit-out",
   },
   {
     number: "05",
     title: "Renovation & Brownfield",
     description:
-      "Facility modification and upgrade works.",
+      "Modifikasi, renovasi dan peningkatan fasilitas pada bangunan eksisting.",
     href: "/capabilities/renovation-modification",
   },
 ];
@@ -128,25 +129,25 @@ const delivery = [
     number: "01",
     title: "Engineering & Planning",
     description:
-      "Understanding project requirements, technical drawings, specifications, work packages and execution methodology.",
+      "Memahami kebutuhan proyek, gambar teknis, spesifikasi, pembagian lingkup pekerjaan serta metode pelaksanaan.",
   },
   {
     number: "02",
     title: "Procurement & Coordination",
     description:
-      "Coordinating materials, equipment, subcontractors, workforce and project resources in accordance with project requirements.",
+      "Koordinasi material, peralatan, subkontraktor, tenaga kerja dan sumber daya proyek sesuai kebutuhan pekerjaan.",
   },
   {
     number: "03",
     title: "Construction & Execution",
     description:
-      "Managing site activities, technical coordination, construction progress and field supervision throughout execution.",
+      "Koordinasi aktivitas lapangan, pengendalian pelaksanaan teknis, pemantauan progres konstruksi dan supervisi pekerjaan.",
   },
   {
     number: "04",
     title: "Quality & Handover",
     description:
-      "Supporting inspections, completion activities, documentation and project handover within the agreed scope.",
+      "Dukungan inspeksi, penyelesaian pekerjaan, dokumentasi serta proses serah terima sesuai lingkup dan kesepakatan proyek.",
   },
 ];
 
@@ -164,35 +165,34 @@ export default function IndustriesPage() {
               <div className="flex items-center gap-3">
                 <span className="h-px w-10 bg-emerald-600" />
                 <p className="text-[11px] font-bold uppercase tracking-[0.24em] text-emerald-700">
-                  Industries We Serve
+                  Sektor Industri
                 </p>
               </div>
 
               <h1 className="mt-8 max-w-4xl text-[clamp(3.2rem,7vw,6.5rem)] font-semibold leading-[0.98] tracking-[-0.065em] text-[#101C2B]">
-                Building Across
+                Membangun untuk
                 <span className="mt-2 block text-slate-400">
-                  Industries.
+                  Berbagai Industri.
                 </span>
               </h1>
 
               <p className="mt-8 max-w-2xl text-base leading-8 text-slate-600 sm:text-lg sm:leading-9">
-                Engineering and construction solutions
-                for industrial, manufacturing, logistics
-                and commercial environments.
+                Solusi konstruksi dan engineering untuk
+                fasilitas industri, manufaktur, pergudangan,
+                logistik dan lingkungan komersial.
               </p>
             </div>
 
             <div className="relative border-l-2 border-emerald-600 pl-6 lg:col-span-4 lg:pb-2">
               <p className="text-[11px] font-bold uppercase tracking-[0.22em] text-slate-500">
-                Our Focus
+                Fokus Kami
               </p>
 
               <p className="mt-5 text-sm leading-8 text-slate-600">
-                PT Bhaskara Buana Mulya delivers
-                construction and engineering services
-                through coordinated project execution,
-                technical understanding and disciplined
-                site management.
+                PT Bhaskara Buana Mulya menyediakan layanan
+                konstruksi dan engineering melalui koordinasi
+                pekerjaan, pemahaman teknis serta pengelolaan
+                pelaksanaan proyek di lapangan.
               </p>
 
               <p className="mt-7 text-[11px] font-bold uppercase tracking-[0.18em] text-[#101C2B]">
@@ -206,7 +206,7 @@ export default function IndustriesPage() {
           <div className="group relative mt-14 aspect-[16/8] overflow-hidden bg-slate-200 sm:mt-20">
             <Image
               src="/projects/factory-bekasi/overview-knt21.jpg"
-              alt="Industrial construction project by PT Bhaskara Buana Mulya"
+              alt="Proyek konstruksi industri PT Bhaskara Buana Mulya"
               fill
               priority
               sizes="100vw"
@@ -225,7 +225,7 @@ export default function IndustriesPage() {
               </div>
 
               <p className="mt-4 max-w-2xl text-2xl font-semibold tracking-tight text-white sm:text-3xl lg:text-4xl">
-                Supporting Industrial Development
+                Mendukung Pembangunan Fasilitas Industri
               </p>
             </div>
 
@@ -238,7 +238,7 @@ export default function IndustriesPage() {
 
           <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
             <p className="text-[10px] font-medium uppercase tracking-[0.17em] text-slate-500">
-              Industrial Project Documentation
+              Dokumentasi Proyek Industri
             </p>
             <p className="text-[10px] font-medium uppercase tracking-[0.17em] text-slate-400">
               Engineering / Construction / Execution
@@ -254,11 +254,11 @@ export default function IndustriesPage() {
 
           <div className="lg:col-span-4">
             <p className="text-[11px] font-bold uppercase tracking-[0.23em] text-emerald-700">
-              Our Industry Expertise
+              Keahlian Lintas Industri
             </p>
 
             <h2 className="mt-6 text-3xl font-semibold leading-[1.15] tracking-[-0.04em] text-[#101C2B] sm:text-4xl lg:text-[2.7rem]">
-              Understanding the Environment We Build For.
+              Memahami Setiap Lingkungan Pekerjaan.
             </h2>
 
             <div className="mt-8 h-1 w-14 bg-emerald-600" />
@@ -266,26 +266,26 @@ export default function IndustriesPage() {
 
           <div className="lg:col-span-7 lg:col-start-6">
             <p className="text-lg leading-9 text-slate-700 sm:text-xl sm:leading-10">
-              Every industry operates with different
-              technical requirements, operational
-              priorities and facility characteristics.
-              Successful project delivery begins with
-              understanding these differences.
+              Setiap sektor industri memiliki kebutuhan
+              teknis, prioritas operasional dan karakteristik
+              fasilitas yang berbeda. Pelaksanaan proyek
+              yang baik dimulai dari pemahaman terhadap
+              kebutuhan tersebut.
             </p>
 
             <p className="mt-7 text-sm leading-8 text-slate-600">
-              At PT Bhaskara Buana Mulya, our work
-              encompasses general contracting, civil
-              and structural construction, mechanical,
-              electrical and plumbing installations,
-              as well as interior and fit-out works.
+              PT Bhaskara Buana Mulya menangani berbagai
+              lingkup pekerjaan yang mencakup general
+              contracting, konstruksi sipil dan struktural,
+              instalasi mekanikal, elektrikal dan plumbing,
+              serta pekerjaan interior dan fit-out.
             </p>
 
             <p className="mt-6 text-sm leading-8 text-slate-600">
-              We approach each project according to
-              its contractual scope, engineering
-              requirements, site conditions and
-              operational considerations.
+              Setiap pekerjaan dilaksanakan dengan
+              mempertimbangkan lingkup kontrak, persyaratan
+              engineering, kondisi lapangan serta kebutuhan
+              operasional proyek.
             </p>
           </div>
 
@@ -302,18 +302,18 @@ export default function IndustriesPage() {
           <div className="flex flex-col justify-between gap-7 lg:flex-row lg:items-end">
             <div className="max-w-2xl">
               <p className="text-[11px] font-bold uppercase tracking-[0.23em] text-emerald-700">
-                Sectors & Applications
+                Sektor & Lingkup Pekerjaan
               </p>
 
               <h2 className="mt-6 text-3xl font-semibold leading-tight tracking-[-0.045em] text-[#101C2B] sm:text-5xl">
-                Industries We Work Across.
+                Solusi untuk Berbagai Sektor.
               </h2>
             </div>
 
             <p className="max-w-sm text-sm leading-8 text-slate-600">
-              Our capabilities support a range of
-              construction and engineering requirements
-              across different facility environments.
+              Kapabilitas kami mendukung berbagai kebutuhan
+              konstruksi dan engineering pada beragam
+              lingkungan serta karakteristik fasilitas.
             </p>
           </div>
 
@@ -344,7 +344,7 @@ export default function IndustriesPage() {
 
                   <div className="absolute left-5 top-5 border border-white/60 bg-white/95 px-4 py-3 backdrop-blur-sm sm:left-7 sm:top-7">
                     <span className="text-[10px] font-bold tracking-[0.18em] text-[#101C2B]">
-                      SECTOR {industry.number}
+                      SEKTOR {industry.number}
                     </span>
                   </div>
 
@@ -375,7 +375,7 @@ export default function IndustriesPage() {
 
                   <div className="mt-9 border-t border-slate-300 pt-6">
                     <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-slate-500">
-                      Typical Project Scope
+                      Lingkup Pekerjaan
                     </p>
 
                     <ul className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-1">
@@ -406,32 +406,32 @@ export default function IndustriesPage() {
 
           <div className="lg:col-span-5">
             <p className="text-[11px] font-bold uppercase tracking-[0.23em] text-emerald-700">
-              Integrated Capabilities
+              Kapabilitas Terintegrasi
             </p>
 
             <h2 className="mt-6 text-3xl font-semibold leading-[1.1] tracking-[-0.05em] text-[#101C2B] sm:text-5xl">
-              One Coordinated Approach.
+              Satu Pendekatan Terkoordinasi.
               <span className="mt-2 block text-slate-400">
-                Multiple Disciplines.
+                Berbagai Disiplin Pekerjaan.
               </span>
             </h2>
 
             <div className="mt-8 h-1 w-14 bg-emerald-600" />
 
             <p className="mt-7 text-sm leading-8 text-slate-600">
-              Project requirements often involve
-              multiple construction disciplines.
-              Our contracting approach considers
-              the coordination of engineering,
-              procurement and site execution
-              within the agreed project scope.
+              Kebutuhan proyek sering kali melibatkan
+              beberapa disiplin konstruksi sekaligus.
+              Pendekatan contracting kami memperhatikan
+              koordinasi engineering, procurement dan
+              pelaksanaan pekerjaan sesuai lingkup proyek
+              yang telah disepakati.
             </p>
 
             <Link
               href="/capabilities"
               className="group mt-9 inline-flex items-center border-b border-[#101C2B] pb-3 text-sm font-semibold text-[#101C2B] transition-colors hover:border-emerald-600 hover:text-emerald-700"
             >
-              Explore Our Capabilities
+              Jelajahi Kapabilitas Kami
               <span className="ml-6 transition-transform duration-300 group-hover:translate-x-1">
                 →
               </span>
@@ -489,25 +489,25 @@ export default function IndustriesPage() {
               </p>
 
               <h2 className="mt-6 text-3xl font-semibold leading-[1.1] tracking-[-0.045em] sm:text-5xl">
-                From Engineering
+                Dari Perencanaan
                 <span className="mt-2 block text-slate-400">
-                  to Execution.
+                  hingga Pelaksanaan.
                 </span>
               </h2>
 
               <div className="mt-8 h-1 w-14 bg-emerald-500" />
 
               <p className="mt-7 text-sm leading-8 text-slate-300">
-                A coordinated execution approach
-                designed around project requirements,
-                technical specifications and
-                operational considerations.
+                Pendekatan pelaksanaan proyek yang
+                terkoordinasi dengan memperhatikan
+                kebutuhan pekerjaan, spesifikasi teknis
+                serta kondisi operasional di lapangan.
               </p>
 
               <div className="group relative mt-10 aspect-[5/4] overflow-hidden bg-slate-800">
                 <Image
                   src="/projects/factory-bekasi/industrial-3.jpg"
-                  alt="Industrial construction execution"
+                  alt="Pelaksanaan pekerjaan konstruksi industri"
                   fill
                   sizes="(max-width: 1024px) 100vw, 500px"
                   className="object-cover transition-transform duration-[1000ms] group-hover:scale-[1.04]"
@@ -515,7 +515,7 @@ export default function IndustriesPage() {
                 <div className="absolute inset-0 bg-gradient-to-t from-[#101C2B]/50 to-transparent" />
                 <div className="absolute bottom-5 left-5">
                   <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-white/75">
-                    Project Execution
+                    Pelaksanaan Proyek
                   </p>
                 </div>
               </div>
@@ -555,26 +555,26 @@ export default function IndustriesPage() {
 
           <div className="lg:col-span-7">
             <p className="text-[11px] font-bold uppercase tracking-[0.23em] text-emerald-700">
-              Project Experience
+              Pengalaman Proyek
             </p>
 
             <h2 className="mt-6 text-3xl font-semibold leading-tight tracking-[-0.045em] text-[#101C2B] sm:text-5xl">
-              Built Through Project Execution.
+              Terwujud Melalui Pelaksanaan Proyek.
             </h2>
           </div>
 
           <div className="lg:col-span-5">
             <p className="text-sm leading-8 text-slate-600">
-              Explore selected project documentation
-              and gain further insight into our
-              construction and engineering activities.
+              Lihat dokumentasi proyek pilihan untuk
+              mendapatkan gambaran lebih lanjut mengenai
+              aktivitas konstruksi dan engineering kami.
             </p>
 
             <Link
               href="/projects"
               className="group mt-6 inline-flex items-center border-b border-[#101C2B] pb-3 text-sm font-semibold text-[#101C2B] transition-colors hover:border-emerald-600 hover:text-emerald-700"
             >
-              View Selected Projects
+              Lihat Proyek Kami
               <span className="ml-6 transition-transform duration-300 group-hover:translate-x-1">
                 →
               </span>
@@ -587,7 +587,7 @@ export default function IndustriesPage() {
           <div className="group relative aspect-[5/3] overflow-hidden bg-slate-200">
             <Image
               src="/projects/electrical-1.jpg"
-              alt="Electrical engineering project documentation"
+              alt="Dokumentasi pekerjaan engineering elektrikal"
               fill
               sizes="(max-width: 640px) 100vw, 50vw"
               className="object-cover transition-transform duration-[1000ms] group-hover:scale-[1.045]"
@@ -601,7 +601,7 @@ export default function IndustriesPage() {
           <div className="group relative aspect-[5/3] overflow-hidden bg-slate-200">
             <Image
               src="/projects/factory-bekasi/industrial-2.jpg"
-              alt="Industrial structural construction documentation"
+              alt="Dokumentasi pekerjaan konstruksi struktur industri"
               fill
               sizes="(max-width: 640px) 100vw, 50vw"
               className="object-cover transition-transform duration-[1000ms] group-hover:scale-[1.045]"
@@ -614,9 +614,9 @@ export default function IndustriesPage() {
         </div>
 
         <p className="mt-5 text-xs leading-6 text-slate-500">
-          Project references and documentation are presented
-          subject to applicable confidentiality obligations
-          and client permissions.
+          Dokumentasi dan referensi proyek ditampilkan
+          dengan memperhatikan ketentuan kerahasiaan
+          serta izin dari pihak terkait.
         </p>
       </section>
 
@@ -633,19 +633,18 @@ export default function IndustriesPage() {
               <div className="flex items-center gap-3">
                 <span className="h-px w-9 bg-emerald-400" />
                 <p className="text-[11px] font-bold uppercase tracking-[0.23em] text-emerald-400">
-                  Start a Conversation
+                  Mari Berkolaborasi
                 </p>
               </div>
 
               <h2 className="mt-7 max-w-3xl text-4xl font-semibold leading-[1.08] tracking-[-0.05em] sm:text-5xl lg:text-6xl">
-                Let&apos;s Discuss Your Next Project.
+                Mari Diskusikan Proyek Anda.
               </h2>
 
               <p className="mt-7 max-w-xl text-sm leading-8 text-slate-300">
-                Connect with PT Bhaskara Buana Mulya
-                to discuss your construction,
-                engineering and industrial
-                procurement requirements.
+                Hubungi PT Bhaskara Buana Mulya untuk
+                membahas kebutuhan konstruksi, engineering
+                dan pengadaan industri Anda.
               </p>
             </div>
 
@@ -654,7 +653,7 @@ export default function IndustriesPage() {
                 href="/contact"
                 className="group inline-flex min-h-14 w-full items-center justify-center bg-emerald-600 px-8 py-5 text-sm font-semibold text-white transition-all duration-300 hover:bg-emerald-500 hover:shadow-[0_12px_35px_rgba(31,122,95,0.2)] sm:w-auto"
               >
-                Discuss Your Project
+                Diskusikan Proyek Anda
                 <span className="ml-6 transition-transform duration-300 group-hover:translate-x-1">
                   →
                 </span>
