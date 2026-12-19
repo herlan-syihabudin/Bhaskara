@@ -1,3 +1,4 @@
+import Image from "next/image";
 import Link from "next/link";
 
 const capabilities = [
@@ -168,6 +169,29 @@ export default function AboutPage() {
         </div>
       </section>
 
+      {/* HERO PROJECT IMAGE */}
+      <section className="container-bbm pb-16 pt-12 sm:pb-20 sm:pt-16">
+        <div className="relative aspect-[16/9] overflow-hidden bg-slate-200">
+          <Image
+            src="/projects/factory-bekasi/overview-knt21.jpg"
+            alt="Industrial construction project by PT Bhaskara Buana Mulya"
+            fill
+            priority
+            sizes="(max-width: 768px) 100vw, 1200px"
+            className="object-cover"
+          />
+        </div>
+
+        <div className="mt-3 flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
+          <p className="text-xs text-slate-500">
+            Industrial Construction Project
+          </p>
+          <p className="text-xs uppercase tracking-[0.16em] text-slate-500">
+            PT Bhaskara Buana Mulya
+          </p>
+        </div>
+      </section>
+
       {/* COMPANY OVERVIEW */}
       <section className="container-bbm py-20 sm:py-28">
         <div className="grid gap-12 lg:grid-cols-12 lg:gap-16">
@@ -266,6 +290,58 @@ export default function AboutPage() {
               Industrial Supply & Procurement untuk mendukung
               kebutuhan material, peralatan, dan pengadaan
               proyek sesuai spesifikasi.
+            </p>
+          </div>
+
+        </div>
+      </section>
+
+      {/* CAPABILITY PHOTOGRAPHY */}
+      <section className="container-bbm py-20 sm:py-28">
+        <div className="grid gap-5 md:grid-cols-3">
+
+          <div className="group">
+            <div className="relative aspect-[4/3] overflow-hidden bg-slate-200">
+              <Image
+                src="/projects/factory-bekasi/industrial-2.jpg"
+                alt="Structural steel construction works"
+                fill
+                sizes="(max-width: 768px) 100vw, 400px"
+                className="object-cover transition-transform duration-700 group-hover:scale-[1.03]"
+              />
+            </div>
+            <p className="mt-3 text-sm font-medium text-slate-800">
+              Civil & Structural Works
+            </p>
+          </div>
+
+          <div className="group">
+            <div className="relative aspect-[4/3] overflow-hidden bg-slate-200">
+              <Image
+                src="/projects/electrical-1.jpg"
+                alt="Electrical installation works"
+                fill
+                sizes="(max-width: 768px) 100vw, 400px"
+                className="object-cover transition-transform duration-700 group-hover:scale-[1.03]"
+              />
+            </div>
+            <p className="mt-3 text-sm font-medium text-slate-800">
+              Electrical Engineering
+            </p>
+          </div>
+
+          <div className="group">
+            <div className="relative aspect-[4/3] overflow-hidden bg-slate-200">
+              <Image
+                src="/projects/factory-bekasi/office-1.jpg"
+                alt="Commercial office interior fit-out works"
+                fill
+                sizes="(max-width: 768px) 100vw, 400px"
+                className="object-cover transition-transform duration-700 group-hover:scale-[1.03]"
+              />
+            </div>
+            <p className="mt-3 text-sm font-medium text-slate-800">
+              Interior & Fit-Out
             </p>
           </div>
 
