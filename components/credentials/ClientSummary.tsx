@@ -1,146 +1,120 @@
 
 import Link from "next/link";
 
+const credentials = [
+  {
+    label: "Established",
+    value: "2016",
+    description: "Berpengalaman sejak 2016 dalam bidang konstruksi dan engineering.",
+  },
+  {
+    label: "Head Office",
+    value: "Bekasi",
+    description: "Berbasis di Bekasi, Jawa Barat, Indonesia.",
+  },
+  {
+    label: "Business Focus",
+    value: "Industrial & Commercial",
+    description: "Berfokus pada kebutuhan proyek industri dan fasilitas komersial.",
+  },
+];
+
 export default function ClientSummary() {
   return (
-    <section className="border-b border-gray-200 bg-white">
-      <div className="container-bbm py-20 md:py-24">
+    <section className="border-y border-gray-200 bg-gray-50">
+      <div className="container-bbm py-16 md:py-20">
 
-        {/* HEADER */}
-        <div className="max-w-3xl">
-          <span className="badge">
-            PROJECT EXPERIENCE
-          </span>
+        <div className="grid gap-10 lg:grid-cols-12 lg:items-end">
 
-          <h2 className="mt-4">
-            Pengalaman dan Kapabilitas
-            <span className="block">
-              Pelaksanaan Proyek
+          {/* INTRODUCTION */}
+          <div className="lg:col-span-7">
+            <span className="badge">
+              COMPANY PROFILE
             </span>
-          </h2>
 
-          <p className="mt-5 max-w-2xl leading-relaxed text-gray-600">
-            PT Bhaskara Buana Mulya melaksanakan pekerjaan sebagai
-            General Contractor untuk kebutuhan konstruksi industri
-            dan komersial. Dengan pendekatan pengelolaan proyek
-            terintegrasi, kami mengoordinasikan pekerjaan sipil,
-            struktur, mekanikal, elektrikal, plumbing, dan interior
-            sesuai lingkup serta kebutuhan setiap proyek.
-          </p>
+            <h2 className="mt-4 max-w-2xl">
+              Mengenal PT Bhaskara
+              <span className="block">
+                Buana Mulya
+              </span>
+            </h2>
 
-          <p className="mt-5 max-w-2xl text-sm leading-relaxed text-gray-500">
-            Berbasis di Bekasi sejak 2016, BBM juga mendukung
-            kebutuhan proyek melalui koordinasi pengadaan material
-            dan peralatan industri.
-          </p>
-        </div>
-
-        {/* CAPABILITY GRID */}
-        <div className="mt-14 grid gap-6 sm:grid-cols-2 lg:mt-16 lg:grid-cols-4">
-
-          <div className="card p-7">
-            <p className="text-xs font-medium uppercase tracking-wider text-gray-500">
-              Business Position
+            <p className="mt-5 max-w-2xl text-base leading-relaxed text-gray-600">
+              PT Bhaskara Buana Mulya merupakan perusahaan
+              General Contractor & Engineering yang berbasis
+              di Bekasi. Sejak 2016, kami berfokus mendukung
+              kebutuhan pelaksanaan proyek konstruksi
+              industri dan komersial melalui koordinasi
+              pekerjaan yang terintegrasi.
             </p>
 
-            <p className="mt-3 text-xl font-semibold text-gray-900">
-              Main Contractor
-            </p>
+            <div className="mt-7 flex flex-wrap gap-5">
+              <Link
+                href="/about"
+                className="inline-flex items-center gap-2 border-b border-gray-900
+                           pb-1 text-sm font-medium text-gray-900 transition
+                           hover:opacity-60"
+              >
+                Tentang Perusahaan
+                <span aria-hidden="true">→</span>
+              </Link>
 
-            <p className="mt-3 text-sm leading-relaxed text-gray-600">
-              Pengelolaan dan koordinasi pelaksanaan proyek
-              berdasarkan ruang lingkup pekerjaan yang disepakati.
-            </p>
+              <Link
+                href="/credentials"
+                className="inline-flex items-center gap-2 border-b border-gray-300
+                           pb-1 text-sm font-medium text-gray-600 transition
+                           hover:border-gray-900 hover:text-gray-900"
+              >
+                Profil dan Dokumen Perusahaan
+                <span aria-hidden="true">→</span>
+              </Link>
+            </div>
           </div>
 
-          <div className="card p-7">
-            <p className="text-xs font-medium uppercase tracking-wider text-gray-500">
-              Construction
-            </p>
+          {/* COMPANY FACTS */}
+          <div className="lg:col-span-5">
+            <div className="divide-y divide-gray-200 border-y border-gray-200">
+              {credentials.map((item) => (
+                <div
+                  key={item.label}
+                  className="grid grid-cols-[120px_1fr] gap-4 py-5"
+                >
+                  <p className="pt-1 text-xs font-medium uppercase tracking-wider text-gray-500">
+                    {item.label}
+                  </p>
 
-            <p className="mt-3 text-xl font-semibold text-gray-900">
-              Civil & Structural
-            </p>
+                  <div>
+                    <p className="text-lg font-semibold tracking-tight text-gray-900">
+                      {item.value}
+                    </p>
 
-            <p className="mt-3 text-sm leading-relaxed text-gray-600">
-              Pekerjaan konstruksi sipil, fondasi, struktur baja,
-              beton, dan pekerjaan pendukung bangunan.
-            </p>
-          </div>
-
-          <div className="card p-7">
-            <p className="text-xs font-medium uppercase tracking-wider text-gray-500">
-              Engineering
-            </p>
-
-            <p className="mt-3 text-xl font-semibold text-gray-900">
-              MEP Works
-            </p>
-
-            <p className="mt-3 text-sm leading-relaxed text-gray-600">
-              Pekerjaan mekanikal, elektrikal, plumbing,
-              instalasi, dan koordinasi teknis proyek.
-            </p>
-          </div>
-
-          <div className="card p-7">
-            <p className="text-xs font-medium uppercase tracking-wider text-gray-500">
-              Project Support
-            </p>
-
-            <p className="mt-3 text-xl font-semibold text-gray-900">
-              Industrial Supply
-            </p>
-
-            <p className="mt-3 text-sm leading-relaxed text-gray-600">
-              Dukungan pengadaan material dan peralatan
-              untuk kebutuhan pelaksanaan proyek.
-            </p>
+                    <p className="mt-1 text-sm leading-relaxed text-gray-500">
+                      {item.description}
+                    </p>
+                  </div>
+                </div>
+              ))}
+            </div>
           </div>
 
         </div>
 
-        {/* PROJECT COVERAGE */}
-        <div className="mt-14 max-w-3xl">
-          <p className="text-sm leading-relaxed text-gray-600">
-            Dengan basis operasional di Bekasi, BBM mendukung
-            kebutuhan pekerjaan proyek di kawasan industri
-            dan komersial, termasuk Bekasi, Cikarang, Karawang,
-            Jakarta, serta wilayah lainnya sesuai kebutuhan proyek.
-          </p>
-        </div>
-
-        {/* CLIENT APPROACH */}
-        <div className="mt-10 max-w-3xl">
-          <p className="text-sm font-medium text-gray-800">
-            Pendekatan kerja sama
+        {/* BOTTOM NOTE */}
+        <div className="mt-12 flex flex-col gap-4 border-t border-gray-200 pt-6 sm:flex-row sm:items-center sm:justify-between">
+          <p className="max-w-2xl text-sm leading-relaxed text-gray-500">
+            Informasi perusahaan dan dokumen pendukung tersedia
+            untuk kebutuhan evaluasi vendor, prakualifikasi,
+            dan proses tender.
           </p>
 
-          <ul className="mt-3 list-inside list-disc space-y-2 text-sm leading-relaxed text-gray-600">
-            <li>Koordinasi kebutuhan teknis dan lingkup pekerjaan.</li>
-            <li>Perencanaan pelaksanaan dan kebutuhan sumber daya.</li>
-            <li>Koordinasi pengadaan material dan tenaga kerja.</li>
-            <li>Pengawasan progres hingga penyelesaian pekerjaan.</li>
-          </ul>
-        </div>
-
-        {/* CREDENTIALS CTA */}
-        <div className="mt-10">
           <Link
             href="/credentials"
-            className="inline-flex items-center gap-2 border-b
-                       border-gray-900 text-sm font-medium text-gray-900
-                       transition hover:opacity-70"
+            className="inline-flex shrink-0 items-center gap-2 text-sm font-semibold
+                       text-gray-900 transition hover:opacity-60"
           >
-            Lihat Profil dan Dokumen Perusahaan
+            Lihat Dokumen Perusahaan
             <span aria-hidden="true">→</span>
           </Link>
-
-          <p className="mt-2 max-w-md text-xs leading-relaxed text-gray-500">
-            Informasi perusahaan dan dokumen pendukung dapat
-            disampaikan untuk kebutuhan evaluasi vendor,
-            prakualifikasi, dan proses tender.
-          </p>
         </div>
 
       </div>
