@@ -186,46 +186,46 @@ export default function Header() {
         </nav>
 
         {/* MOBILE MENU BUTTON */}
-        <button
-          ref={menuButtonRef}
-          type="button"
-          onClick={() => setOpen((value) => !value)}
-          aria-expanded={open}
-          aria-controls="mobile-nav"
-          aria-label={
-            open
-              ? "Close navigation menu"
-              : "Open navigation menu"
-          }
-          className={`relative z-[110] inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-md transition-colors duration-300 md:hidden ${
-            lightHeader
-              ? "text-slate-800 hover:bg-slate-100"
-              : "text-white hover:bg-white/10"
-          }`}
-        >
-          <svg
-            className="h-6 w-6"
-            fill="none"
-            viewBox="0 0 24 24"
-            stroke="currentColor"
-            strokeWidth={1.7}
-            aria-hidden="true"
-          >
-            {open ? (
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                d="M6 18L18 6M6 6l12 12"
-              />
-            ) : (
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                d="M4 6h16M4 12h16M4 18h16"
-              />
-            )}
-          </svg>
-        </button>
+<button
+  ref={menuButtonRef}
+  type="button"
+  onClick={() => setOpen((value) => !value)}
+  aria-expanded={open}
+  aria-controls="mobile-nav"
+  aria-label={
+    open ? "Close navigation menu" : "Open navigation menu"
+  }
+  className={`relative z-[110] inline-flex h-11 w-11 shrink-0
+    items-center justify-center rounded-md border
+    transition-all duration-300 md:hidden ${
+      lightHeader
+        ? "border-slate-200 bg-white text-slate-800 hover:bg-slate-100"
+        : "border-white/20 bg-[#101C2B]/75 text-white backdrop-blur-md hover:bg-[#101C2B]/90"
+    }`}
+>
+  <svg
+    className="h-6 w-6"
+    fill="none"
+    viewBox="0 0 24 24"
+    stroke="currentColor"
+    strokeWidth={1.7}
+    aria-hidden="true"
+  >
+    {open ? (
+      <path
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        d="M6 18L18 6M6 6l12 12"
+      />
+    ) : (
+      <path
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        d="M4 6h16M4 12h16M4 18h16"
+      />
+    )}
+  </svg>
+</button>
       </div>
 
       {/* MOBILE NAVIGATION */}
