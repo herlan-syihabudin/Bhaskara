@@ -21,6 +21,7 @@ const industries = [
   {
     number: "01",
     title: "Manufacturing",
+    anchor: "manufacturing-facilities",
     subtitle: "Industrial & Production Facilities",
     description:
       "Supporting manufacturing environments through coordinated construction, civil and structural works, engineering installations and facility improvements. Our approach considers operational requirements, technical specifications and site conditions.",
@@ -36,6 +37,7 @@ const industries = [
   {
     number: "02",
     title: "Warehousing & Logistics",
+    anchor: "warehousing-logistics",
     subtitle: "Distribution & Storage Infrastructure",
     description:
       "Construction and engineering works for warehouse, distribution and logistics facilities, integrating building structures, civil infrastructure and supporting mechanical and electrical systems.",
@@ -51,6 +53,7 @@ const industries = [
   {
     number: "03",
     title: "Commercial Facilities",
+    anchor: "commercial-facilities",
     subtitle: "Office & Business Environments",
     description:
       "Construction, engineering and interior works for commercial environments, with attention to functionality, building services coordination, finishing quality and operational requirements.",
@@ -66,6 +69,7 @@ const industries = [
   {
     number: "04",
     title: "Institutional Facilities",
+    anchor: "institutional-facilities",
     subtitle: "Public & Institutional Infrastructure",
     description:
       "Selected construction and engineering requirements for institutional and public facilities, with consideration for project specifications, administrative requirements and applicable technical standards.",
@@ -237,8 +241,10 @@ export default function IndustriesPage() {
       </section>
 
       {/* INDUSTRY PORTFOLIO */}
-      <section className="border-y border-slate-300 bg-slate-50">
-
+      <section
+        id="industry-portfolio"
+        className="scroll-mt-24 border-y border-slate-300 bg-slate-50"
+      >
         <div className="container-bbm py-20 sm:py-28 lg:py-32">
 
           <div className="flex flex-col justify-between gap-7 lg:flex-row lg:items-end">
@@ -266,7 +272,8 @@ export default function IndustriesPage() {
             {industries.map((industry, index) => (
               <article
                 key={industry.number}
-                className="grid gap-8 lg:grid-cols-12 lg:items-center lg:gap-14"
+                id={industry.anchor}
+                className="grid scroll-mt-28 gap-8 lg:grid-cols-12 lg:items-center lg:gap-14"
               >
 
                 {/* IMAGE */}
@@ -377,30 +384,65 @@ export default function IndustriesPage() {
           <div className="lg:col-span-6 lg:col-start-7">
 
             {[
-              ["01", "General Contracting", "Main contractor coordination and construction management."],
-              ["02", "Civil & Structural", "Civil infrastructure, concrete and structural works."],
-              ["03", "Mechanical & Electrical", "Mechanical, electrical and plumbing installations."],
-              ["04", "Interior & Fit-Out", "Interior construction, finishing and facility improvements."],
-              ["05", "Industrial Procurement", "Supporting material and equipment procurement."],
-            ].map(([number, title, description]) => (
-              <div
-                key={number}
-                className="grid grid-cols-[48px_1fr] gap-4 border-t border-slate-300 py-7"
+              {
+                number: "01",
+                title: "General Contracting",
+                description: "Main contractor coordination and construction management.",
+                href: "/capabilities/general-contracting",
+              },
+              {
+                number: "02",
+                title: "Civil & Structural",
+                description: "Civil infrastructure, concrete and structural works.",
+                href: "/capabilities/civil-structural-works",
+              },
+              {
+                number: "03",
+                title: "Mechanical & Electrical",
+                description: "Mechanical, electrical and plumbing installations.",
+                href: "/capabilities/mep-engineering",
+              },
+              {
+                number: "04",
+                title: "Interior & Fit-Out",
+                description: "Interior construction, finishing and facility improvements.",
+                href: "/capabilities/interior-fit-out",
+              },
+              {
+                number: "05",
+                title: "Renovation & Brownfield",
+                description: "Facility modification and upgrade works.",
+                href: "/capabilities/renovation-modification",
+              },
+            ].map((item) => (
+              <Link
+                key={item.number}
+                href={item.href}
+                className="group grid grid-cols-[48px_1fr] gap-4 border-t border-slate-300 py-7 transition-colors hover:border-emerald-600"
               >
                 <span className="text-sm font-semibold text-emerald-600">
-                  {number}
+                  {item.number}
                 </span>
 
                 <div>
-                  <h3 className="text-lg font-semibold text-slate-950">
-                    {title}
-                  </h3>
+                  <div className="flex items-start justify-between gap-4">
+                    <h3 className="text-lg font-semibold text-slate-950 transition-colors group-hover:text-emerald-600">
+                      {item.title}
+                    </h3>
+
+                    <span
+                      aria-hidden="true"
+                      className="mt-1 shrink-0 text-lg text-slate-400 transition-all group-hover:translate-x-1 group-hover:text-emerald-600"
+                    >
+                      →
+                    </span>
+                  </div>
 
                   <p className="mt-3 text-sm leading-7 text-slate-600">
-                    {description}
+                    {item.description}
                   </p>
                 </div>
-              </div>
+              </Link>
             ))}
 
           </div>
