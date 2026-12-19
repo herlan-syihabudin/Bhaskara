@@ -168,64 +168,67 @@ export default function AboutPage() {
           </div>
 
           {/* COMPANY FACTS */}
-<div className="mt-16 grid border-y border-slate-300 sm:mt-20 sm:grid-cols-3">
-  <div className="border-b border-slate-300 py-6 sm:border-b-0 sm:pr-8">
-    <p className="text-2xl font-semibold tracking-tight text-slate-950">
-      Multi-Discipline
-    </p>
-    <p className="mt-2 text-[11px] font-medium uppercase tracking-[0.14em] text-slate-500">
-      Construction Capabilities
-    </p>
-  </div>
+          <div className="mt-16 grid border-y border-slate-300 sm:mt-20 sm:grid-cols-3">
+            <div className="border-b border-slate-300 py-6 sm:border-b-0 sm:pr-8">
+              <p className="text-2xl font-semibold tracking-tight text-slate-950">
+                Multi-Discipline
+              </p>
+              <p className="mt-2 text-[11px] font-medium uppercase tracking-[0.16em] text-slate-500">
+                Construction Capabilities
+              </p>
+            </div>
 
-  <div className="border-b border-slate-300 py-6 sm:border-b-0 sm:border-l sm:px-8">
-    <p className="text-2xl font-semibold tracking-tight text-slate-950">
-      Main Contractor
-    </p>
-    <p className="mt-2 text-[11px] font-medium uppercase tracking-[0.14em] text-slate-500">
-      Project Delivery Role
-    </p>
-  </div>
+            <div className="border-b border-slate-300 py-6 sm:border-b-0 sm:border-l sm:px-8">
+              <p className="text-2xl font-semibold tracking-tight text-slate-950">
+                Main Contractor
+              </p>
+              <p className="mt-2 text-[11px] font-medium uppercase tracking-[0.16em] text-slate-500">
+                Project Delivery Role
+              </p>
+            </div>
 
-  <div className="py-6 sm:border-l sm:border-slate-300 sm:pl-8">
-    <p className="text-2xl font-semibold tracking-tight text-slate-950">
-      Integrated
-    </p>
-    <p className="mt-2 text-[11px] font-medium uppercase tracking-[0.14em] text-slate-500">
-      Engineering & Construction
-    </p>
-  </div>
-</div>
+            <div className="py-6 sm:border-l sm:border-slate-300 sm:pl-8">
+              <p className="text-2xl font-semibold tracking-tight text-slate-950">
+                Integrated
+              </p>
+              <p className="mt-2 text-[11px] font-medium uppercase tracking-[0.16em] text-slate-500">
+                Engineering & Construction
+              </p>
+            </div>
+          </div>
+
+        </div>
+      </section>
 
       {/* COMPANY BUILDING */}
-<section className="container-bbm border-b border-slate-300 pb-16 pt-10 sm:pb-20 sm:pt-14">
-  <div className="group relative aspect-[4/3] overflow-hidden bg-slate-200 sm:aspect-[16/8]">
-    <Image
-      src="/images/bbm-office-building.jpg"
-      alt="Gedung kantor PT Bhaskara Buana Mulya"
-      fill
-      sizes="(max-width: 768px) 100vw, 1200px"
-      className="object-cover transition-transform duration-700 group-hover:scale-[1.02]"
-    />
+      <section className="container-bbm pb-16 pt-10 sm:pb-20 sm:pt-14">
+        <div className="group relative aspect-[4/3] overflow-hidden bg-slate-200 sm:aspect-[16/8]">
+          <Image
+            src="/images/bbm-office-building.jpg"
+            alt="Gedung kantor PT Bhaskara Buana Mulya"
+            fill
+            sizes="(max-width: 768px) 100vw, 1200px"
+            className="object-cover transition-transform duration-700 group-hover:scale-[1.02]"
+          />
 
-    <div className="absolute inset-0 bg-gradient-to-t from-slate-950/60 via-slate-950/10 to-transparent" />
+          <div className="absolute inset-0 bg-gradient-to-t from-slate-950/60 via-slate-950/10 to-transparent" />
 
-    <div className="absolute bottom-5 left-5 sm:bottom-8 sm:left-8">
-      <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-white/80">
-        Corporate Headquarters
-      </p>
-      <p className="mt-2 text-lg font-medium text-white sm:text-xl">
-        PT Bhaskara Buana Mulya
-      </p>
-    </div>
-  </div>
+          <div className="absolute bottom-5 left-5 sm:bottom-8 sm:left-8">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-white/80">
+              Corporate Headquarters
+            </p>
+            <p className="mt-2 text-lg font-medium text-white sm:text-xl">
+              PT Bhaskara Buana Mulya
+            </p>
+          </div>
+        </div>
 
-  <div className="mt-4">
-  <p className="text-[11px] font-medium uppercase tracking-[0.16em] text-slate-500">
-    Company Building & Corporate Identity
-  </p>
-</div>
-</section>
+        <div className="mt-4">
+          <p className="text-[11px] font-medium uppercase tracking-[0.16em] text-slate-500">
+            Company Building & Corporate Identity
+          </p>
+        </div>
+      </section>
 
       {/* COMPANY OVERVIEW */}
       <section className="container-bbm py-20 sm:py-24 lg:py-28">
