@@ -1,84 +1,103 @@
 
 import type { Metadata } from "next";
+
 import ServicesHero from "@/components/services/ServicesHero";
 import ServiceList from "@/components/services/ServiceList";
 import CallToAction from "@/components/home/CallToAction";
 import DeliveryModel from "@/components/services/DeliveryModel";
 
-const baseUrl = "https://bhaskara-lqtk.vercel.app";
+const baseUrl = (
+  process.env.NEXT_PUBLIC_SITE_URL ||
+  "https://bhaskara-lqtk.vercel.app"
+).replace(/\/$/, "");
+
+const pageUrl = `${baseUrl}/services`;
+const organizationId = `${baseUrl}/#organization`;
+const websiteId = `${baseUrl}/#website`;
+
+const services = [
+  {
+    id: "general-contracting",
+    name: "General Contracting",
+    description:
+      "Layanan kontraktor umum yang mencakup koordinasi perencanaan, pengadaan, pelaksanaan pekerjaan, pengawasan lapangan, dan penyelesaian proyek sesuai lingkup kontrak.",
+  },
+  {
+    id: "mep-engineering",
+    name: "Mechanical, Electrical & Plumbing (MEP)",
+    description:
+      "Pekerjaan mekanikal, elektrikal, dan plumbing yang meliputi instalasi serta koordinasi sistem sesuai kebutuhan teknis dan lingkup proyek.",
+  },
+  {
+    id: "civil-structural",
+    name: "Civil & Structural Works",
+    description:
+      "Pekerjaan sipil dan struktur yang mencakup pondasi, beton, struktur baja, serta pekerjaan pendukung fasilitas industri dan komersial.",
+  },
+  {
+    id: "interior-fitout",
+    name: "Interior Fit-Out",
+    description:
+      "Pekerjaan interior dan fit-out yang mencakup partisi, plafon, finishing, serta koordinasi instalasi MEP sesuai kebutuhan proyek.",
+  },
+];
 
 export const metadata: Metadata = {
-  title:
-    "Layanan Konstruksi & Engineering | PT Bhaskara Buana Mulya",
+  title: "Layanan Konstruksi & Engineering | PT Bhaskara Buana Mulya",
   description:
-    "PT Bhaskara Buana Mulya menyediakan layanan General Contractor, Civil & Structural, Mechanical, Electrical & Plumbing (MEP), serta Interior Works untuk proyek industri dan komersial.",
+    "PT Bhaskara Buana Mulya menyediakan layanan General Contracting, Civil & Structural, Mechanical, Electrical & Plumbing (MEP), serta Interior Fit-Out untuk proyek industri dan komersial.",
+
   alternates: {
-    canonical: `${baseUrl}/services`,
+    canonical: pageUrl,
   },
+
   openGraph: {
-    title:
-      "Layanan Konstruksi & Engineering | PT Bhaskara Buana Mulya",
+    title: "Layanan Konstruksi & Engineering | PT Bhaskara Buana Mulya",
     description:
-      "Layanan konstruksi dan engineering PT Bhaskara Buana Mulya untuk kebutuhan proyek industri dan komersial.",
-    url: `${baseUrl}/services`,
+      "Layanan konstruksi dan engineering untuk kebutuhan proyek industri dan komersial oleh PT Bhaskara Buana Mulya.",
+    url: pageUrl,
+    siteName: "PT Bhaskara Buana Mulya",
     locale: "id_ID",
     type: "website",
+  },
+
+  twitter: {
+    card: "summary_large_image",
+    title: "Layanan Konstruksi & Engineering | PT Bhaskara Buana Mulya",
+    description:
+      "Layanan konstruksi dan engineering untuk proyek industri dan komersial.",
   },
 };
 
 export default function ServicesPage() {
-  const organizationId = `${baseUrl}/#organization`;
-
-  const services = [
-    {
-      id: "general-contracting",
-      name: "General Contracting",
-      description:
-        "Layanan kontraktor umum yang mencakup koordinasi perencanaan, pengadaan, pelaksanaan pekerjaan, pengawasan lapangan, dan penyelesaian proyek sesuai lingkup kontrak.",
-    },
-    {
-      id: "mep-engineering",
-      name: "Mechanical, Electrical & Plumbing (MEP)",
-      description:
-        "Pekerjaan mekanikal, elektrikal, dan plumbing yang meliputi instalasi serta koordinasi sistem sesuai kebutuhan teknis dan lingkup proyek.",
-    },
-    {
-      id: "civil-structural",
-      name: "Civil & Structural Works",
-      description:
-        "Pekerjaan sipil dan struktur yang mencakup pekerjaan pondasi, beton, struktur baja, serta pekerjaan pendukung fasilitas industri dan komersial.",
-    },
-    {
-      id: "interior-fitout",
-      name: "Interior Fit-Out",
-      description:
-        "Pekerjaan interior dan fit-out yang mencakup partisi, plafon, finishing, serta koordinasi instalasi MEP sesuai kebutuhan proyek.",
-    },
-  ];
-
   const schema = {
     "@context": "https://schema.org",
     "@graph": [
       {
         "@type": "WebPage",
-        "@id": `${baseUrl}/services#webpage`,
-        url: `${baseUrl}/services`,
+        "@id": `${pageUrl}#webpage`,
+        url: pageUrl,
         name: "Layanan Konstruksi & Engineering | PT Bhaskara Buana Mulya",
         description:
           "Informasi layanan konstruksi dan engineering PT Bhaskara Buana Mulya.",
         inLanguage: "id-ID",
         isPartOf: {
-          "@id": `${baseUrl}/#website`,
+          "@id": websiteId,
         },
         about: {
           "@id": organizationId,
         },
+        mainEntity: services.map((service) => ({
+          "@id": `${pageUrl}#${service.id}`,
+        })),
       },
+
       ...services.map((service) => ({
         "@type": "Service",
-        "@id": `${baseUrl}/services#${service.id}`,
+        "@id": `${pageUrl}#${service.id}`,
         name: service.name,
         serviceType: service.name,
+        description: service.description,
         provider: {
           "@id": organizationId,
         },
@@ -86,7 +105,6 @@ export default function ServicesPage() {
           "@type": "Country",
           name: "Indonesia",
         },
-        description: service.description,
       })),
     ],
   };
