@@ -150,11 +150,7 @@ export default function AboutPage() {
                 pengelolaan pekerjaan untuk mendukung
                 kebutuhan setiap proyek.
               </p>
-
-              <div className="mt-8 flex items-center gap-3">
-                <span className="h-px w-10 bg-emerald-600" />
-                <span className="text-sm font-medium text-slate-900">
-                  Bekasi, Indonesia
+              
                 </span>
               </div>
             </div>
