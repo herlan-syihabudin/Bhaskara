@@ -151,26 +151,58 @@ export default function HomePage() {
           lingkup dan kebutuhan setiap proyek.
         </p>
 
-        {/* SERVICE TAGS */}
+        
+{/* SERVICE TAGS */}
 
-        <div className="mt-8 flex flex-wrap gap-2">
+<div className="mt-8 flex flex-wrap gap-2">
+  {[
+    {
+      label: "Industrial",
+      href: "/industries#industry-portfolio",
+    },
+    {
+      label: "Commercial",
+      href: "/industries#commercial-facilities",
+    },
+    {
+      label: "Civil & Structural",
+      href: "/capabilities/civil-structural-works",
+    },
+    {
+      label: "MEP",
+      href: "/capabilities/mep-engineering",
+    },
+    {
+      label: "Interior Works",
+      href: "/capabilities/interior-fit-out",
+    },
+  ].map((item) => (
+    <Link
+      key={item.label}
+      href={item.href}
+      className="group inline-flex min-h-10 items-center gap-2
+        border border-white/25 bg-white/[0.05]
+        px-4 py-2 text-[10px] font-semibold uppercase
+        tracking-[0.13em] text-white/85 backdrop-blur-md
+        transition-all duration-300
+        hover:border-emerald-400
+        hover:bg-emerald-600 hover:text-white
+        focus-visible:outline-none
+        focus-visible:ring-2 focus-visible:ring-emerald-400
+        sm:text-xs"
+    >
+      {item.label}
 
-          {[
-            "Industrial",
-            "Commercial",
-            "Civil & Structural",
-            "MEP",
-            "Interior Works",
-          ].map((tag) => (
-            <span
-              key={tag}
-              className="border border-white/25 bg-white/[0.04] px-3 py-2 text-[10px] font-medium uppercase tracking-[0.13em] text-white/80 backdrop-blur-sm sm:text-xs"
-            >
-              {tag}
-            </span>
-          ))}
-
-        </div>
+      <span
+        aria-hidden="true"
+        className="transition-transform duration-300
+          group-hover:translate-x-1"
+      >
+        ↗
+      </span>
+    </Link>
+  ))}
+</div>
 
         {/* EXECUTION POSITIONING */}
 
