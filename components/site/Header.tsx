@@ -196,12 +196,14 @@ export default function Header() {
     open ? "Close navigation menu" : "Open navigation menu"
   }
   className={`relative z-[110] inline-flex h-11 w-11 shrink-0
-    items-center justify-center rounded-md border
-    transition-all duration-300 md:hidden ${
-      lightHeader
+  items-center justify-center rounded-md border
+  backdrop-blur-xl transition-all duration-300 md:hidden ${
+    open
+      ? "border-white/25 bg-[#101C2B]/95 text-white shadow-lg"
+      : lightHeader
         ? "border-slate-200 bg-white text-slate-800 hover:bg-slate-100"
-        : "border-white/20 bg-[#101C2B]/75 text-white backdrop-blur-md hover:bg-[#101C2B]/90"
-    }`}
+        : "border-white/25 bg-[#101C2B]/80 text-white hover:bg-[#101C2B]/95"
+  }`}
 >
   <svg
     className="h-6 w-6"
