@@ -111,73 +111,68 @@ export default function AboutPage() {
   return (
     <main className="overflow-hidden bg-white text-slate-900">
 
-      
-{/* HERO */}
-<section className="relative border-b border-slate-300">
-  <div className="container-bbm py-24 sm:py-32 lg:py-36">
-    <div className="grid gap-12 lg:grid-cols-12 lg:gap-10">
+      {/* HERO */}
+      <section className="relative border-b border-slate-300">
+        <div className="container-bbm py-24 sm:py-32 lg:py-36">
+          <div className="grid gap-12 lg:grid-cols-12 lg:gap-10">
 
-      <div className="lg:col-span-8">
-        <div className="flex items-center gap-3">
-          <span className="h-px w-8 bg-emerald-600" />
-          <p className="text-xs font-semibold uppercase tracking-[0.22em] text-emerald-600">
-            About Bhaskara
-          </p>
-        </div>
+            <div className="lg:col-span-8">
+              <div className="flex items-center gap-3">
+                <span className="h-px w-8 bg-emerald-600" />
+                <p className="text-xs font-semibold uppercase tracking-[0.22em] text-emerald-600">
+                  About Bhaskara
+                </p>
+              </div>
 
-        <h1 className="mt-7 max-w-4xl text-4xl font-semibold leading-[1.1] tracking-tight text-slate-950 sm:text-5xl lg:text-6xl">
-          Engineering & Construction
-          <span className="mt-2 block text-slate-500">
-            Built Around Project Execution.
-          </span>
-        </h1>
+              <h1 className="mt-7 max-w-4xl text-4xl font-semibold leading-[1.1] tracking-tight text-slate-950 sm:text-5xl lg:text-6xl">
+                Engineering & Construction
+                <span className="mt-2 block text-slate-500">
+                  Built Around Project Execution.
+                </span>
+              </h1>
 
-        <p className="mt-8 max-w-2xl text-base leading-8 text-slate-600 sm:text-lg">
-          Berbasis di Bekasi, Jawa Barat, PT Bhaskara Buana Mulya
-          adalah perusahaan General Contractor & Engineering
-          yang berdiri sejak 2016. Sebagai Main Contractor,
-          kami fokus pada pelaksanaan proyek fasilitas industri
-          dan komersial dengan memperhatikan spesifikasi teknis,
-          koordinasi pengadaan, serta pengendalian mutu dan
-          keselamatan kerja sesuai kebutuhan proyek.
-        </p>
-      </div>
+              <p className="mt-8 max-w-2xl text-base leading-8 text-slate-600 sm:text-lg">
+                Berbasis di Bekasi, Jawa Barat, PT Bhaskara Buana Mulya
+                adalah perusahaan General Contractor & Engineering
+                yang berdiri sejak 2016. Sebagai Main Contractor,
+                kami fokus pada pelaksanaan proyek fasilitas industri
+                dan komersial dengan memperhatikan spesifikasi teknis,
+                koordinasi pengadaan, serta pengendalian mutu dan
+                keselamatan kerja sesuai kebutuhan proyek.
+              </p>
+            </div>
 
-      <div className="flex flex-col justify-end border-t border-slate-300 pt-7 lg:col-span-4 lg:border-l lg:border-t-0 lg:pl-8 lg:pt-0">
+            <div className="flex flex-col justify-end border-t border-slate-300 pt-7 lg:col-span-4 lg:border-l lg:border-t-0 lg:pl-8 lg:pt-0">
+              <p className="text-xs font-semibold uppercase tracking-[0.22em] text-slate-500">
+                Company Profile
+              </p>
 
-        <p className="text-xs font-semibold uppercase tracking-[0.22em] text-slate-500">
-          Company Profile
-        </p>
+              <p className="mt-4 text-sm leading-7 text-slate-600">
+                Mengintegrasikan kemampuan konstruksi,
+                koordinasi engineering, pengadaan, dan
+                pengelolaan pekerjaan untuk mendukung
+                kebutuhan setiap proyek.
+              </p>
 
-        <p className="mt-4 text-sm leading-7 text-slate-600">
-          Mengintegrasikan kemampuan konstruksi,
-          koordinasi engineering, pengadaan, dan
-          pengelolaan pekerjaan untuk mendukung
-          kebutuhan setiap proyek.
-        </p>
+              <a
+                href="/documents/bbm-company-profile.pdf"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="mt-6 inline-flex w-fit items-center gap-3 border border-slate-300 px-5 py-3 text-xs font-semibold text-slate-900 transition-colors duration-300 hover:border-emerald-600 hover:bg-emerald-600 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
+              >
+                Download Company Profile
+                <span aria-hidden="true">↓</span>
+              </a>
 
-        <a
-          href="/documents/bbm-company-profile.pdf"
-          target="_blank"
-          rel="noopener noreferrer"
-          className="mt-6 inline-flex w-fit items-center gap-3 border border-slate-300 px-5 py-3 text-xs font-semibold text-slate-900 transition-colors duration-300 hover:border-emerald-600 hover:bg-emerald-600 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
-        >
-          Download Company Profile
-          <span aria-hidden="true">↓</span>
-        </a>
+              <div className="mt-8 flex items-center gap-3">
+                <span className="h-px w-10 bg-emerald-600" />
+                <span className="text-sm font-medium text-slate-900">
+                  Bekasi, Indonesia
+                </span>
+              </div>
+            </div>
 
-        <div className="mt-8 flex items-center gap-3">
-          <span className="h-px w-10 bg-emerald-600" />
-          <span className="text-sm font-medium text-slate-900">
-            Bekasi, Indonesia
-          </span>
-        </div>
-
-      </div>
-
-    </div>
-  </div>
-</section>
+          </div>
 
           {/* COMPANY FACTS */}
           <div className="mt-16 grid border-y border-slate-300 sm:mt-20 sm:grid-cols-3">
@@ -211,43 +206,42 @@ export default function AboutPage() {
         </div>
       </section>
 
-      
-{/* COMPANY BUILDING */}
-<section className="container-bbm pb-16 pt-10 sm:pb-20 sm:pt-14">
-  <div className="group relative aspect-[16/8] overflow-hidden bg-slate-200">
-    <Image
-      src="/images/bbm-office-building.jpg"
-      alt="Gedung kantor PT Bhaskara Buana Mulya"
-      fill
-      priority
-      sizes="(max-width: 768px) 100vw, 1200px"
-      className="object-cover transition-transform duration-700 group-hover:scale-[1.02]"
-    />
+      {/* COMPANY BUILDING */}
+      <section className="container-bbm pb-16 pt-10 sm:pb-20 sm:pt-14">
+        <div className="group relative aspect-[16/8] overflow-hidden bg-slate-200">
+          <Image
+            src="/images/bbm-office-building.jpg"
+            alt="Gedung kantor PT Bhaskara Buana Mulya"
+            fill
+            priority
+            sizes="(max-width: 768px) 100vw, 1200px"
+            className="object-cover transition-transform duration-700 group-hover:scale-[1.02]"
+          />
 
-    <div className="absolute inset-0 bg-gradient-to-t from-slate-950/50 via-transparent to-transparent" />
+          <div className="absolute inset-0 bg-gradient-to-t from-slate-950/50 via-transparent to-transparent" />
 
-    <div className="absolute bottom-5 left-5 sm:bottom-8 sm:left-8">
-      <p className="text-xs font-semibold uppercase tracking-[0.2em] text-white/80">
-        Corporate Headquarters
-      </p>
-      <p className="mt-2 text-lg font-medium text-white sm:text-xl">
-        PT Bhaskara Buana Mulya
-      </p>
-      <p className="mt-1 text-sm text-white/80">
-        Bekasi, Indonesia
-      </p>
-    </div>
-  </div>
+          <div className="absolute bottom-5 left-5 sm:bottom-8 sm:left-8">
+            <p className="text-xs font-semibold uppercase tracking-[0.2em] text-white/80">
+              Corporate Headquarters
+            </p>
+            <p className="mt-2 text-lg font-medium text-white sm:text-xl">
+              PT Bhaskara Buana Mulya
+            </p>
+            <p className="mt-1 text-sm text-white/80">
+              Bekasi, Indonesia
+            </p>
+          </div>
+        </div>
 
-  <div className="mt-3 flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
-    <p className="text-xs text-slate-500">
-      Company Building & Corporate Identity
-    </p>
-    <p className="text-xs uppercase tracking-[0.16em] text-slate-500">
-      Established 2016
-    </p>
-  </div>
-</section>
+        <div className="mt-3 flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
+          <p className="text-xs text-slate-500">
+            Company Building & Corporate Identity
+          </p>
+          <p className="text-xs uppercase tracking-[0.16em] text-slate-500">
+            Established 2016
+          </p>
+        </div>
+      </section>
 
       {/* COMPANY OVERVIEW */}
       <section className="container-bbm py-20 sm:py-24 lg:py-28">
@@ -617,8 +611,8 @@ export default function AboutPage() {
 
       {/* CLOSING CTA */}
       <section className="relative overflow-hidden bg-slate-950 text-white">
-        <div className="absolute -right-32 -top-40 h-96 w-96 rounded-full border border-white/5" />
-        <div className="absolute -right-16 -top-24 h-64 w-64 rounded-full border border-white/5" />
+        <div className="absolute -right-32 -top-40 h-96 w-96 rounded-full border border-white/10" />
+        <div className="absolute -right-16 -top-24 h-64 w-64 rounded-full border border-white/10" />
 
         <div className="container-bbm relative py-20 sm:py-24">
           <div className="grid gap-10 lg:grid-cols-12 lg:items-end">
@@ -631,7 +625,7 @@ export default function AboutPage() {
                 </p>
               </div>
 
-              <h2 className="mt-6 max-w-3xl text-3xl font-semibold leading-tight tracking-tight sm:text-4xl">
+              <h2 className="mt-6 max-w-3xl text-3xl font-semibold leading-tight tracking-tight text-white sm:text-4xl">
                 Let&apos;s Build the Next Project Together.
               </h2>
 
@@ -645,7 +639,7 @@ export default function AboutPage() {
             <div className="lg:col-span-4 lg:flex lg:justify-end">
               <Link
                 href="/contact"
-                className="inline-flex w-full items-center justify-center border border-white/40 px-7 py-4 text-sm font-semibold text-white transition-colors duration-300 hover:border-emerald-400 hover:bg-emerald-400 hover:text-slate-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 sm:w-auto"
+                className="inline-flex w-full items-center justify-center border border-white/60 px-7 py-4 text-sm font-semibold text-white transition-colors duration-300 hover:border-emerald-400 hover:bg-emerald-400 hover:text-slate-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 sm:w-auto"
               >
                 Discuss Your Project
                 <span className="ml-4" aria-hidden="true">
