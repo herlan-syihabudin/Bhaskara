@@ -22,7 +22,8 @@ export default function Header() {
   const menuButtonRef = useRef<HTMLButtonElement>(null);
 
   const isHome = pathname === "/";
-  const lightHeader = !isHome || scrolled;
+  const isHeroTop = isHome && !scrolled;
+  const lightHeader = !isHeroTop;
 
   const isActive = (href: string) =>
     pathname === href || pathname.startsWith(`${href}/`);
@@ -79,9 +80,9 @@ export default function Header() {
   }, [open]);
 
   // HEADER COLORS
-  const headerStyle = lightHeader
-    ? "border-gray-200/80 bg-white/95 text-slate-900 shadow-sm backdrop-blur-xl"
-    : "border-white/20 bg-[#101C2B]/40 text-white backdrop-blur-xl";
+  const headerStyle = isHeroTop
+    ? "border-transparent bg-transparent text-white"
+    : "border-gray-200/80 bg-white/95 text-slate-900 shadow-sm backdrop-blur-xl";
 
   const contactStyle =
     "bg-emerald-600 text-white hover:bg-emerald-500";
@@ -233,20 +234,20 @@ export default function Header() {
       </div>
 
       {/* MOBILE NAVIGATION */}
-<nav
-  id="mobile-nav"
-  aria-label="Mobile navigation"
-  aria-hidden={!open}
-  className={`absolute inset-x-0 top-full z-[105] border-t px-4 pb-5 pt-3 shadow-xl backdrop-blur-xl transition-all duration-300 motion-reduce:transition-none md:hidden ${
-    lightHeader
-      ? "border-gray-200 bg-white"
-      : "border-white/20 bg-[#101C2B]"
-  } ${
-    open
-      ? "visible translate-y-0 opacity-100"
-      : "invisible pointer-events-none -translate-y-2 opacity-0"
-  }`}
->
+      <nav
+        id="mobile-nav"
+        aria-label="Mobile navigation"
+        aria-hidden={!open}
+        className={`absolute inset-x-0 top-full z-[105] border-t px-4 pb-5 pt-3 shadow-xl backdrop-blur-xl transition-all duration-300 motion-reduce:transition-none md:hidden ${
+          lightHeader
+            ? "border-gray-200 bg-white"
+            : "border-white/20 bg-[#101C2B]"
+        } ${
+          open
+            ? "visible translate-y-0 opacity-100"
+            : "invisible pointer-events-none -translate-y-2 opacity-0"
+        }`}
+      >
         <ul className="container-bbm flex flex-col gap-1">
           {links.map(({ href, label }) => {
             const active = isActive(href);
