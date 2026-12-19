@@ -193,37 +193,43 @@ export default function AboutPage() {
         </div>
       </section>
 
-      {/* FEATURED PROJECT IMAGE */}
-      <section className="container-bbm pb-16 pt-10 sm:pb-20 sm:pt-14">
-        <div className="group relative aspect-[16/8] overflow-hidden bg-slate-200">
-          <Image
-            src="/projects/factory-bekasi/overview-knt21.jpg"
-            alt="Industrial construction project by PT Bhaskara Buana Mulya"
-            fill
-            priority
-            sizes="(max-width: 768px) 100vw, 1200px"
-            className="object-cover transition-transform duration-700 group-hover:scale-[1.02]"
-          />
-          <div className="absolute inset-0 bg-gradient-to-t from-slate-950/40 via-transparent to-transparent" />
-          <div className="absolute bottom-5 left-5 sm:bottom-8 sm:left-8">
-            <p className="text-xs font-semibold uppercase tracking-[0.2em] text-white/80">
-              Project Documentation
-            </p>
-            <p className="mt-2 text-lg font-medium text-white sm:text-xl">
-              Industrial Construction
-            </p>
-          </div>
-        </div>
+      
+{/* COMPANY BUILDING */}
+<section className="container-bbm pb-16 pt-10 sm:pb-20 sm:pt-14">
+  <div className="group relative aspect-[16/8] overflow-hidden bg-slate-200">
+    <Image
+      src="/images/bbm-office-building.jpg"
+      alt="Gedung kantor PT Bhaskara Buana Mulya"
+      fill
+      priority
+      sizes="(max-width: 768px) 100vw, 1200px"
+      className="object-cover transition-transform duration-700 group-hover:scale-[1.02]"
+    />
 
-        <div className="mt-3 flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
-          <p className="text-xs text-slate-500">
-            Industrial Construction Project
-          </p>
-          <p className="text-xs uppercase tracking-[0.16em] text-slate-500">
-            PT Bhaskara Buana Mulya
-          </p>
-        </div>
-      </section>
+    <div className="absolute inset-0 bg-gradient-to-t from-slate-950/50 via-transparent to-transparent" />
+
+    <div className="absolute bottom-5 left-5 sm:bottom-8 sm:left-8">
+      <p className="text-xs font-semibold uppercase tracking-[0.2em] text-white/80">
+        Corporate Headquarters
+      </p>
+      <p className="mt-2 text-lg font-medium text-white sm:text-xl">
+        PT Bhaskara Buana Mulya
+      </p>
+      <p className="mt-1 text-sm text-white/80">
+        Bekasi, Indonesia
+      </p>
+    </div>
+  </div>
+
+  <div className="mt-3 flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
+    <p className="text-xs text-slate-500">
+      Company Building & Corporate Identity
+    </p>
+    <p className="text-xs uppercase tracking-[0.16em] text-slate-500">
+      Established 2016
+    </p>
+  </div>
+</section>
 
       {/* COMPANY OVERVIEW */}
       <section className="container-bbm py-20 sm:py-24 lg:py-28">
