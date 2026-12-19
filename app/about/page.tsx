@@ -593,4 +593,46 @@ export default function AboutPage() {
 
       {/* CLOSING CTA */}
       <section className="relative overflow-hidden bg-slate-950 text-white">
-        <div className="absolute -right-32 -
+        <div className="absolute -right-32 -top-40 h-96 w-96 rounded-full border border-white/5" />
+        <div className="absolute -right-16 -top-24 h-64 w-64 rounded-full border border-white/5" />
+
+        <div className="container-bbm relative py-20 sm:py-24">
+          <div className="grid gap-10 lg:grid-cols-12 lg:items-end">
+
+            <div className="lg:col-span-8">
+              <div className="flex items-center gap-3">
+                <span className="h-px w-8 bg-emerald-400" />
+                <p className="text-xs font-semibold uppercase tracking-[0.22em] text-emerald-400">
+                  Working Together
+                </p>
+              </div>
+
+              <h2 className="mt-6 max-w-3xl text-3xl font-semibold leading-tight tracking-tight sm:text-4xl">
+                Let&apos;s Build the Next Project Together.
+              </h2>
+
+              <p className="mt-6 max-w-2xl text-sm leading-7 text-slate-300">
+                Kami terbuka untuk diskusi mengenai kebutuhan
+                konstruksi, engineering, dan pengadaan proyek
+                industri maupun komersial.
+              </p>
+            </div>
+
+            <div className="lg:col-span-4 lg:flex lg:justify-end">
+              <Link
+                href="/contact"
+                className="inline-flex w-full items-center justify-center border border-white/40 px-7 py-4 text-sm font-semibold text-white transition-colors duration-300 hover:border-emerald-400 hover:bg-emerald-400 hover:text-slate-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 sm:w-auto"
+              >
+                Discuss Your Project
+                <span className="ml-4" aria-hidden="true">
+                  →
+                </span>
+              </Link>
+            </div>
+          </div>
+        </div>
+      </section>
+
+    </main>
+  );
+}
