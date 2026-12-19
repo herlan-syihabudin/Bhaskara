@@ -4,10 +4,9 @@ import Image from "next/image";
 import Link from "next/link";
 
 import WhatWeDo from "@/components/home/WhatWeDo";
-import TrustBar from "@/components/home/TrustBar";
+import WhyBBM from "@/components/home/WhyBBM";
 import FeaturedProjects from "@/components/home/FeaturedProjects";
 import CallToAction from "@/components/home/CallToAction";
-import WhyBBM from "@/components/home/WhyBBM";
 import ClientSummary from "@/components/credentials/ClientSummary";
 
 /* ================= SEO METADATA ================= */
@@ -322,15 +321,13 @@ export default function HomePage() {
 
 <WhatWeDo />
 
-<TrustBar />
+      <WhyBBM />
 
-<WhyBBM />
+      <FeaturedProjects />
 
-<ClientSummary />
+      <ClientSummary />
 
-<FeaturedProjects />
-
-<CallToAction />
+      <CallToAction />
     </>
   );
 }
