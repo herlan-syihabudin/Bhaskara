@@ -1,22 +1,34 @@
-
-import { notFound } from "next/navigation";
-import type { Metadata } from "next";
+import Image from "next/image";
 import Link from "next/link";
-import Script from "next/script";
+import { notFound, permanentRedirect } from "next/navigation";
+import type { Metadata } from "next";
 
-/* ===============================
-   DATA SOURCE
-================================ */
+/* =================================
+   SITE CONFIGURATION
+================================= */
 
-const baseUrl = "https://bhaskara-lqtk.vercel.app";
+const baseUrl = (
+  process.env.NEXT_PUBLIC_SITE_URL ||
+  "https://bhaskara-lqtk.vercel.app"
+).replace(/\/$/, "");
+
+/* =================================
+   CAPABILITY DATA
+================================= */
 
 const capabilities = {
   "general-contracting": {
+    number: "01",
     title: "General Contracting",
     subtitle: "Kontraktor Umum",
-    seoTitle: "General Contractor Indonesia | Industrial & Commercial Projects",
+    category: "Main Contractor",
+    headline: "Integrated Construction. Coordinated Execution.",
+    seoTitle:
+      "General Contractor Indonesia | Industrial & Commercial Projects",
     seoDesc:
       "General contracting services for industrial and commercial projects in Indonesia, supported by project planning, engineering coordination, procurement, and site execution.",
+    image: "/projects/factory-bekasi/overview-knt21.jpg",
+    imageAlt: "Industrial construction project by Bhaskara Buana Mulya",
     intro:
       "BBM menangani pelaksanaan proyek konstruksi industri dan komersial sebagai Main Contractor, dengan mengintegrasikan perencanaan, koordinasi teknis, pengadaan, dan pengendalian pekerjaan di lapangan.",
     summary:
@@ -38,11 +50,17 @@ const capabilities = {
   },
 
   "civil-structural-works": {
+    number: "02",
     title: "Civil & Structural Works",
     subtitle: "Pekerjaan Sipil dan Struktur",
-    seoTitle: "Civil & Structural Contractor | Industrial Construction",
+    category: "Civil Engineering",
+    headline: "Building the Foundation for Industrial Development.",
+    seoTitle:
+      "Civil & Structural Contractor | Industrial Construction",
     seoDesc:
       "Civil and structural construction services for industrial and commercial facilities, including foundations, concrete works, and structural steel.",
+    image: "/projects/factory-bekasi/industrial-2.jpg",
+    imageAlt: "Industrial civil and structural construction",
     intro:
       "BBM menangani pekerjaan konstruksi sipil dan struktur untuk mendukung pembangunan serta pengembangan fasilitas industri dan komersial.",
     summary:
@@ -64,11 +82,17 @@ const capabilities = {
   },
 
   "mep-engineering": {
+    number: "03",
     title: "MEP Engineering",
     subtitle: "Mechanical, Electrical & Plumbing",
-    seoTitle: "MEP Engineering Contractor | Industrial & Commercial Facilities",
+    category: "Building & Industrial Systems",
+    headline: "Supporting Facilities Through Integrated Building Systems.",
+    seoTitle:
+      "MEP Engineering Contractor | Industrial & Commercial Facilities",
     seoDesc:
       "Mechanical, electrical, and plumbing installation services for industrial and commercial facilities, based on project specifications and requirements.",
+    image: "/projects/electrical-1.jpg",
+    imageAlt: "Electrical installation and engineering works",
     intro:
       "BBM menangani pekerjaan Mechanical, Electrical & Plumbing (MEP) untuk mendukung kebutuhan utilitas dan operasional bangunan maupun fasilitas industri.",
     summary:
@@ -90,11 +114,17 @@ const capabilities = {
   },
 
   "interior-fit-out": {
+    number: "04",
     title: "Interior Fit-Out",
     subtitle: "Pekerjaan Interior",
-    seoTitle: "Interior Fit-Out Contractor | Commercial & Industrial",
+    category: "Interior & Facility Improvement",
+    headline: "Functional Spaces. Considered Finishing.",
+    seoTitle:
+      "Interior Fit-Out Contractor | Commercial & Industrial",
     seoDesc:
       "Interior fit-out and facility improvement services for commercial and industrial environments, including partitions, ceilings, finishes, and MEP coordination.",
+    image: "/projects/factory-bekasi/office-1.jpg",
+    imageAlt: "Office interior and facility fit-out",
     intro:
       "BBM menangani pekerjaan interior dan fit-out untuk kebutuhan fasilitas perkantoran, komersial, maupun area pendukung industri.",
     summary:
@@ -116,11 +146,17 @@ const capabilities = {
   },
 
   "renovation-modification": {
+    number: "05",
     title: "Renovation & Brownfield Works",
     subtitle: "Renovasi dan Modifikasi Fasilitas",
-    seoTitle: "Industrial Renovation & Brownfield Contractor Indonesia",
+    category: "Facility Upgrade",
+    headline: "Improving Existing Facilities with Careful Coordination.",
+    seoTitle:
+      "Industrial Renovation & Brownfield Contractor Indonesia",
     seoDesc:
       "Renovation, modification, and facility upgrade services for existing industrial and commercial buildings, subject to project scope and site conditions.",
+    image: "/projects/factory-bekasi/industrial-3.jpg",
+    imageAlt: "Industrial facility renovation and modification",
     intro:
       "BBM mendukung pekerjaan renovasi, modifikasi, dan peningkatan fasilitas eksisting untuk memenuhi kebutuhan perubahan fungsi, kapasitas, maupun kondisi operasional.",
     summary:
@@ -140,24 +176,29 @@ const capabilities = {
       "Pemeriksaan hasil dan dokumentasi pekerjaan",
     ],
   },
-};
+} as const;
 
-/* ===============================
+type CapabilitySlug = keyof typeof capabilities;
+
+/* =================================
    SLUG COMPATIBILITY
-================================ */
+================================= */
 
-// Menjaga URL lama tetap dapat diakses.
-const slugAliases: Record<string, string> = {
+const slugAliases: Record<string, CapabilitySlug> = {
   "steel-civil-works": "civil-structural-works",
 };
 
-function resolveSlug(slug: string) {
+function resolveSlug(slug: string): string {
   return slugAliases[slug] || slug;
 }
 
-/* ===============================
+function isCapabilitySlug(slug: string): slug is CapabilitySlug {
+  return Object.prototype.hasOwnProperty.call(capabilities, slug);
+}
+
+/* =================================
    SEO METADATA
-================================ */
+================================= */
 
 export function generateMetadata({
   params,
@@ -165,34 +206,46 @@ export function generateMetadata({
   params: { slug: string };
 }): Metadata {
   const canonicalSlug = resolveSlug(params.slug);
-  const capability =
-    capabilities[canonicalSlug as keyof typeof capabilities];
 
-  if (!capability) {
+  if (!isCapabilitySlug(canonicalSlug)) {
     return {
       title: "Capability Not Found | PT Bhaskara Buana Mulya",
+      robots: {
+        index: false,
+        follow: false,
+      },
     };
   }
+
+  const capability = capabilities[canonicalSlug];
+  const pageUrl = `${baseUrl}/capabilities/${canonicalSlug}`;
 
   return {
     title: `${capability.seoTitle} | PT Bhaskara Buana Mulya`,
     description: capability.seoDesc,
     alternates: {
-      canonical: `${baseUrl}/capabilities/${canonicalSlug}`,
+      canonical: pageUrl,
     },
     openGraph: {
       title: `${capability.seoTitle} | PT Bhaskara Buana Mulya`,
       description: capability.seoDesc,
-      url: `${baseUrl}/capabilities/${canonicalSlug}`,
+      url: pageUrl,
+      siteName: "PT Bhaskara Buana Mulya",
       type: "website",
       locale: "id_ID",
+      images: [
+        {
+          url: capability.image,
+          alt: capability.imageAlt,
+        },
+      ],
     },
   };
 }
 
-/* ===============================
+/* =================================
    PAGE
-================================ */
+================================= */
 
 export default function CapabilityPage({
   params,
@@ -201,138 +254,348 @@ export default function CapabilityPage({
 }) {
   const canonicalSlug = resolveSlug(params.slug);
 
-  const capability =
-    capabilities[canonicalSlug as keyof typeof capabilities];
+  if (!isCapabilitySlug(canonicalSlug)) {
+    notFound();
+  }
 
-  if (!capability) return notFound();
+  // Redirect URL lama ke URL canonical.
+  if (params.slug !== canonicalSlug) {
+    permanentRedirect(`/capabilities/${canonicalSlug}`);
+  }
 
-  const capabilityLinks = Object.entries(capabilities).filter(
-    ([key]) => key !== canonicalSlug
+  const capability = capabilities[canonicalSlug];
+
+  const relatedCapabilities = Object.entries(capabilities).filter(
+    ([slug]) => slug !== canonicalSlug
   );
 
   const pageUrl = `${baseUrl}/capabilities/${canonicalSlug}`;
 
+  const breadcrumbSchema = {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    itemListElement: [
+      {
+        "@type": "ListItem",
+        position: 1,
+        name: "Home",
+        item: baseUrl,
+      },
+      {
+        "@type": "ListItem",
+        position: 2,
+        name: "Capabilities",
+        item: `${baseUrl}/capabilities`,
+      },
+      {
+        "@type": "ListItem",
+        position: 3,
+        name: capability.title,
+        item: pageUrl,
+      },
+    ],
+  };
+
   return (
-    <>
-      {/* BREADCRUMB SCHEMA */}
-      <Script
-        id="breadcrumb-schema"
+    <main className="bg-white">
+
+      {/* STRUCTURED DATA */}
+      <script
         type="application/ld+json"
-        strategy="afterInteractive"
         dangerouslySetInnerHTML={{
-          __html: JSON.stringify({
-            "@context": "https://schema.org",
-            "@type": "BreadcrumbList",
-            itemListElement: [
-              {
-                "@type": "ListItem",
-                position: 1,
-                name: "Capabilities",
-                item: `${baseUrl}/capabilities`,
-              },
-              {
-                "@type": "ListItem",
-                position: 2,
-                name: capability.title,
-                item: pageUrl,
-              },
-            ],
-          }),
+          __html: JSON.stringify(breadcrumbSchema).replace(/</g, "\\u003c"),
         }}
       />
 
-      <section className="bg-white">
-        <div className="container-bbm py-28">
+      {/* HERO */}
+      <section className="relative overflow-hidden bg-slate-950 text-white">
+        <div className="absolute inset-0">
+          <Image
+            src={capability.image}
+            alt={capability.imageAlt}
+            fill
+            priority
+            sizes="100vw"
+            className="object-cover opacity-35"
+          />
+
+          <div className="absolute inset-0 bg-gradient-to-r from-slate-950 via-slate-950/85 to-slate-950/40" />
+          <div className="absolute inset-0 bg-gradient-to-t from-slate-950/70 to-transparent" />
+        </div>
+
+        <div className="container-bbm relative z-10 py-24 md:py-32 lg:py-36">
 
           {/* BREADCRUMB */}
-          <div className="text-sm text-gray-500">
+          <div className="flex flex-wrap items-center gap-2 text-xs text-slate-300">
+            <Link href="/" className="transition hover:text-white">
+              Home
+            </Link>
+            <span>/</span>
             <Link
               href="/capabilities"
-              className="hover:underline"
+              className="transition hover:text-white"
             >
               Capabilities
             </Link>
-
-            <span className="mx-2">/</span>
-
-            <span className="text-gray-700">
-              {capability.title}
-            </span>
+            <span>/</span>
+            <span className="text-white">{capability.title}</span>
           </div>
 
-          {/* HEADER */}
-          <div className="mt-6 max-w-3xl">
-            <span className="badge">
-              CAPABILITY • KAPABILITAS
-            </span>
+          <div className="mt-12 max-w-4xl">
+            <div className="flex items-center gap-3">
+              <span className="h-px w-10 bg-emerald-400" />
+              <span className="text-xs font-semibold uppercase tracking-[0.22em] text-emerald-400">
+                Capability / {capability.number}
+              </span>
+            </div>
 
-            <h1 className="mt-4">
+            <p className="mt-7 text-xs font-semibold uppercase tracking-[0.22em] text-slate-400">
+              {capability.category}
+            </p>
+
+            <h1 className="mt-5 text-4xl font-semibold leading-[1.12] tracking-tight md:text-6xl lg:text-7xl">
               {capability.title}
             </h1>
 
-            <p className="mt-2 text-sm text-gray-500">
+            <p className="mt-5 text-sm text-slate-300 md:text-base">
               {capability.subtitle}
             </p>
 
-            <p className="mt-6 text-lg text-gray-800 leading-relaxed">
+            <p className="mt-8 max-w-2xl text-xl font-medium leading-relaxed text-white md:text-2xl">
+              {capability.headline}
+            </p>
+
+            <p className="mt-6 max-w-2xl text-sm leading-8 text-slate-300 md:text-base">
               {capability.intro}
             </p>
 
-            <p className="mt-4 text-sm text-gray-600 leading-relaxed">
+            <div className="mt-10 flex flex-wrap gap-5">
+              <Link
+                href="/contact"
+                className="inline-flex items-center gap-4 bg-emerald-600 px-7 py-4 text-sm font-semibold text-white transition hover:bg-emerald-500"
+              >
+                Discuss Your Project
+                <span aria-hidden="true">↗</span>
+              </Link>
+
+              <Link
+                href="#scope"
+                className="inline-flex items-center text-sm font-medium text-white transition hover:text-emerald-400"
+              >
+                Explore Scope ↓
+              </Link>
+            </div>
+          </div>
+
+          <div className="mt-20 grid max-w-3xl grid-cols-2 gap-8 border-t border-white/20 pt-7 md:grid-cols-3">
+            <div>
+              <p className="text-xs uppercase tracking-[0.16em] text-slate-400">
+                Service
+              </p>
+              <p className="mt-2 text-sm font-medium text-white">
+                {capability.title}
+              </p>
+            </div>
+
+            <div>
+              <p className="text-xs uppercase tracking-[0.16em] text-slate-400">
+                Project Focus
+              </p>
+              <p className="mt-2 text-sm font-medium text-white">
+                Industrial & Commercial
+              </p>
+            </div>
+
+            <div className="col-span-2 md:col-span-1">
+              <p className="text-xs uppercase tracking-[0.16em] text-slate-400">
+                Approach
+              </p>
+              <p className="mt-2 text-sm font-medium text-white">
+                Coordinated Execution
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* INTRODUCTION */}
+      <section className="container-bbm py-24 md:py-28">
+        <div className="grid gap-12 lg:grid-cols-12 lg:gap-16">
+          <div className="lg:col-span-5">
+            <span className="text-xs font-semibold uppercase tracking-[0.22em] text-emerald-600">
+              Service Overview
+            </span>
+
+            <h2 className="mt-5 text-3xl font-semibold leading-tight tracking-tight text-slate-900 md:text-4xl">
+              {capability.title}
+              <span className="mt-2 block text-slate-400">
+                {capability.subtitle}
+              </span>
+            </h2>
+          </div>
+
+          <div className="lg:col-span-7">
+            <p className="text-lg leading-8 text-slate-700">
+              {capability.intro}
+            </p>
+
+            <p className="mt-6 text-sm leading-8 text-slate-600">
               {capability.summary}
             </p>
           </div>
+        </div>
+      </section>
 
-          {/* OVERVIEW MATRIX */}
-          <div className="mt-16 grid gap-10 md:grid-cols-2 max-w-5xl">
+      {/* IMAGE FEATURE */}
+      <section className="container-bbm pb-24">
+        <div className="relative aspect-[16/9] overflow-hidden bg-slate-200 md:aspect-[21/9]">
+          <Image
+            src={capability.image}
+            alt={capability.imageAlt}
+            fill
+            sizes="100vw"
+            className="object-cover"
+          />
 
-            <div className="card p-8">
-              <h2 className="text-lg font-semibold">
-                Typical Scope of Work
-              </h2>
+          <div className="absolute inset-0 bg-gradient-to-t from-slate-950/75 via-transparent to-transparent" />
 
-              <p className="mt-2 text-xs text-gray-500">
-                Lingkup Pekerjaan
-              </p>
-
-              <ul className="mt-5 space-y-3 text-sm text-gray-700">
-                {capability.scope.map((item) => (
-                  <li key={item} className="flex gap-3">
-                    <span className="mt-[6px] h-1.5 w-1.5 shrink-0 rounded-full bg-gray-400" />
-                    <span>{item}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-
-            <div className="card p-8">
-              <h2 className="text-lg font-semibold">
-                Project Controls
-              </h2>
-
-              <p className="mt-2 text-xs text-gray-500">
-                Pengendalian Pelaksanaan
-              </p>
-
-              <ul className="mt-5 space-y-3 text-sm text-gray-700">
-                {capability.controls.map((item) => (
-                  <li key={item} className="flex gap-3">
-                    <span className="mt-[6px] h-1.5 w-1.5 shrink-0 rounded-full bg-gray-400" />
-                    <span>{item}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-
+          <div className="absolute bottom-7 left-7 right-7 md:bottom-10 md:left-12">
+            <span className="text-xs font-semibold uppercase tracking-[0.22em] text-emerald-400">
+              PT Bhaskara Buana Mulya
+            </span>
+            <p className="mt-3 max-w-2xl text-xl font-semibold text-white md:text-3xl">
+              {capability.headline}
+            </p>
           </div>
+        </div>
+      </section>
 
-          {/* PROJECT DOCUMENTATION */}
-          <div className="mt-16 card p-8 max-w-5xl">
-            <h2 className="text-lg font-semibold">
-              Project Documentation & Compliance
+      {/* SCOPE AND CONTROLS */}
+      <section id="scope" className="bg-slate-50 py-24 md:py-28">
+        <div className="container-bbm">
+
+          <div className="max-w-2xl">
+            <span className="text-xs font-semibold uppercase tracking-[0.22em] text-emerald-600">
+              Scope & Execution
+            </span>
+
+            <h2 className="mt-5 text-3xl font-semibold tracking-tight text-slate-900 md:text-4xl">
+              Scope of Work
+              <span className="block text-slate-400">
+                & Project Controls.
+              </span>
             </h2>
 
-            <p className="mt-4 text-sm text-gray-600 leading-relaxed">
+            <p className="mt-5 text-sm leading-7 text-slate-600">
+              Setiap pekerjaan dilaksanakan berdasarkan lingkup
+              kontrak, gambar, spesifikasi teknis, serta kebutuhan
+              masing-masing proyek.
+            </p>
+          </div>
+
+          <div className="mt-14 grid gap-6 lg:grid-cols-2">
+
+            {/* SCOPE */}
+            <div className="border border-slate-300 bg-white p-8 md:p-10">
+              <div className="flex items-start justify-between">
+                <div>
+                  <span className="text-xs font-semibold uppercase tracking-[0.16em] text-emerald-600">
+                    Work Package
+                  </span>
+
+                  <h3 className="mt-4 text-2xl font-semibold text-slate-900">
+                    Typical Scope of Work
+                  </h3>
+
+                  <p className="mt-2 text-xs text-slate-500">
+                    Lingkup Pekerjaan
+                  </p>
+                </div>
+
+                <span className="text-3xl font-light text-slate-200">
+                  01
+                </span>
+              </div>
+
+              <div className="mt-8 border-t border-slate-300">
+                {capability.scope.map((item, index) => (
+                  <div
+                    key={item}
+                    className="flex gap-5 border-b border-slate-200 py-5"
+                  >
+                    <span className="pt-0.5 text-xs font-semibold text-emerald-600">
+                      {String(index + 1).padStart(2, "0")}
+                    </span>
+
+                    <p className="text-sm leading-7 text-slate-700">
+                      {item}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* CONTROLS */}
+            <div className="border border-slate-300 bg-white p-8 md:p-10">
+              <div className="flex items-start justify-between">
+                <div>
+                  <span className="text-xs font-semibold uppercase tracking-[0.16em] text-emerald-600">
+                    Project Management
+                  </span>
+
+                  <h3 className="mt-4 text-2xl font-semibold text-slate-900">
+                    Project Controls
+                  </h3>
+
+                  <p className="mt-2 text-xs text-slate-500">
+                    Pengendalian Pelaksanaan
+                  </p>
+                </div>
+
+                <span className="text-3xl font-light text-slate-200">
+                  02
+                </span>
+              </div>
+
+              <div className="mt-8 border-t border-slate-300">
+                {capability.controls.map((item, index) => (
+                  <div
+                    key={item}
+                    className="flex gap-5 border-b border-slate-200 py-5"
+                  >
+                    <span className="pt-0.5 text-xs font-semibold text-emerald-600">
+                      {String(index + 1).padStart(2, "0")}
+                    </span>
+
+                    <p className="text-sm leading-7 text-slate-700">
+                      {item}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* DOCUMENTATION */}
+      <section className="container-bbm py-24 md:py-28">
+        <div className="grid gap-12 lg:grid-cols-12 lg:gap-16">
+          <div className="lg:col-span-5">
+            <span className="text-xs font-semibold uppercase tracking-[0.22em] text-emerald-600">
+              Quality & Documentation
+            </span>
+
+            <h2 className="mt-5 text-3xl font-semibold leading-tight tracking-tight text-slate-900 md:text-4xl">
+              Project Documentation
+              <span className="block text-slate-400">
+                & Compliance.
+              </span>
+            </h2>
+          </div>
+
+          <div className="lg:col-span-7">
+            <p className="text-sm leading-8 text-slate-600">
               Dokumentasi teknis dan administrasi proyek
               disiapkan sesuai lingkup kontrak, spesifikasi,
               serta persyaratan klien. Dokumen legalitas dan
@@ -340,70 +603,136 @@ export default function CapabilityPage({
               status dan dokumen yang berlaku.
             </p>
 
-            <ul className="mt-5 grid gap-3 text-sm text-gray-700 md:grid-cols-2">
-              <li>• Dokumen legalitas perusahaan</li>
-              <li>• Dokumen teknis sesuai lingkup proyek</li>
-              <li>• Dokumentasi pemeriksaan pekerjaan</li>
-              <li>• Dokumen penyelesaian dan serah terima</li>
-            </ul>
-          </div>
-
-          {/* RELATED CAPABILITIES */}
-          <div className="mt-20 max-w-5xl">
-            <h2 className="text-lg font-semibold">
-              Related Capabilities
-            </h2>
-
-            <p className="mt-2 text-sm text-gray-500">
-              Kapabilitas lain yang mendukung pelaksanaan proyek.
-            </p>
-
-            <div className="mt-6 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-              {capabilityLinks.map(([slug, cap]) => (
-                <Link
-                  key={slug}
-                  href={`/capabilities/${slug}`}
-                  className="card p-6 hover:shadow-md hover:-translate-y-0.5 transition"
+            <div className="mt-8 grid gap-0 border-t border-slate-300 sm:grid-cols-2">
+              {[
+                "Dokumen legalitas perusahaan",
+                "Dokumen teknis sesuai lingkup proyek",
+                "Dokumentasi pemeriksaan pekerjaan",
+                "Dokumen penyelesaian dan serah terima",
+              ].map((item, index) => (
+                <div
+                  key={item}
+                  className="flex gap-4 border-b border-slate-300 py-6"
                 >
-                  <h3 className="text-sm font-semibold">
-                    {cap.title}
-                  </h3>
-
-                  <p className="mt-2 text-xs text-gray-600">
-                    {cap.intro}
-                  </p>
-
-                  <span className="mt-4 inline-block text-xs font-medium">
-                    View details →
+                  <span className="text-xs font-semibold text-emerald-600">
+                    0{index + 1}
                   </span>
-                </Link>
+                  <p className="text-sm font-medium text-slate-800">
+                    {item}
+                  </p>
+                </div>
               ))}
             </div>
           </div>
+        </div>
+      </section>
 
-          {/* CTA */}
-          <div className="mt-20 max-w-3xl border-t border-gray-200 pt-10">
-            <h2 className="text-xl font-semibold">
-              Discuss Your Project
-            </h2>
+      {/* RELATED CAPABILITIES */}
+      <section className="bg-slate-50 py-24 md:py-28">
+        <div className="container-bbm">
+          <div className="flex flex-col justify-between gap-6 md:flex-row md:items-end">
+            <div>
+              <span className="text-xs font-semibold uppercase tracking-[0.22em] text-emerald-600">
+                Explore More
+              </span>
 
-            <p className="mt-4 text-sm text-gray-600 leading-relaxed">
-              Memiliki kebutuhan pekerjaan konstruksi atau
-              engineering? Diskusikan lingkup pekerjaan,
-              kebutuhan teknis, dan rencana pelaksanaan
-              bersama tim BBM.
-            </p>
+              <h2 className="mt-5 text-3xl font-semibold tracking-tight text-slate-900 md:text-4xl">
+                Related Capabilities
+              </h2>
+
+              <p className="mt-4 max-w-xl text-sm leading-7 text-slate-600">
+                Jelajahi kapabilitas lainnya yang dapat mendukung
+                kebutuhan konstruksi dan pengembangan fasilitas.
+              </p>
+            </div>
 
             <Link
-              href="/contact"
-              className="inline-block mt-5 text-sm font-medium text-gray-900 border-b border-gray-900 hover:opacity-80 transition"
+              href="/capabilities"
+              className="inline-flex w-fit items-center gap-3 border-b border-slate-900 pb-2 text-sm font-semibold text-slate-900 transition hover:border-emerald-600 hover:text-emerald-600"
             >
-              Konsultasikan Proyek Anda →
+              All Capabilities
+              <span aria-hidden="true">↗</span>
             </Link>
           </div>
 
+          <div className="mt-12 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+            {relatedCapabilities.map(([slug, cap]) => (
+              <Link
+                key={slug}
+                href={`/capabilities/${slug}`}
+                className="group flex min-h-[210px] flex-col border border-slate-300 bg-white p-7 transition duration-300 hover:-translate-y-1 hover:border-emerald-600 hover:shadow-lg"
+              >
+                <span className="text-xs font-semibold tracking-[0.16em] text-emerald-600">
+                  {cap.number}
+                </span>
+
+                <h3 className="mt-7 text-lg font-semibold leading-snug text-slate-900">
+                  {cap.title}
+                </h3>
+
+                <p className="mt-2 text-xs leading-6 text-slate-500">
+                  {cap.subtitle}
+                </p>
+
+                <div className="mt-auto flex items-center justify-between pt-7">
+                  <span className="text-xs font-medium text-slate-700">
+                    Explore Service
+                  </span>
+
+                  <span className="text-lg text-slate-400 transition group-hover:translate-x-1 group-hover:text-emerald-600">
+                    →
+                  </span>
+                </div>
+              </Link>
+            ))}
+          </div>
         </div>
       </section>
-    </>
+
+      {/* CTA */}
+      <section className="bg-slate-950 text-white">
+        <div className="container-bbm py-20 md:py-28">
+          <div className="flex flex-col justify-between gap-10 md:flex-row md:items-end">
+            <div className="max-w-2xl">
+              <span className="text-xs font-semibold uppercase tracking-[0.22em] text-emerald-400">
+                Start a Conversation
+              </span>
+
+              <h2 className="mt-6 text-3xl font-semibold leading-tight tracking-tight md:text-5xl">
+                Discuss Your
+                <span className="block text-slate-400">
+                  Next Project.
+                </span>
+              </h2>
+
+              <p className="mt-6 max-w-xl text-sm leading-8 text-slate-300">
+                Memiliki kebutuhan pekerjaan konstruksi atau
+                engineering? Diskusikan lingkup pekerjaan,
+                kebutuhan teknis, dan rencana pelaksanaan
+                bersama tim PT Bhaskara Buana Mulya.
+              </p>
+            </div>
+
+            <Link
+              href="/contact"
+              className="inline-flex w-fit shrink-0 items-center gap-5 bg-emerald-600 px-8 py-5 text-sm font-semibold text-white transition hover:bg-emerald-500"
+            >
+              Konsultasikan Proyek Anda
+              <span aria-hidden="true">↗</span>
+            </Link>
+          </div>
+
+          <div className="mt-16 border-t border-white/15 pt-7">
+            <Link
+              href="/capabilities"
+              className="text-xs font-medium text-slate-400 transition hover:text-emerald-400"
+            >
+              ← Back to All Capabilities
+            </Link>
+          </div>
+        </div>
+      </section>
+
+    </main>
   );
 }
