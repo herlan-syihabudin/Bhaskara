@@ -233,20 +233,20 @@ export default function Header() {
       </div>
 
       {/* MOBILE NAVIGATION */}
-      <nav
-        id="mobile-nav"
-        aria-label="Mobile navigation"
-        aria-hidden={!open}
-        className={`absolute inset-x-0 top-full z-[105] border-t px-4 pb-5 pt-3 shadow-xl backdrop-blur-xl transition-all duration-300 motion-reduce:transition-none md:hidden ${
-          lightHeader
-            ? "border-gray-200 bg-white"
-            : "border-white/20 bg-[#101C2B]/98"
-        } ${
-          open
-            ? "visible translate-y-0 opacity-100"
-            : "invisible pointer-events-none -translate-y-2 opacity-0"
-        }`}
-      >
+<nav
+  id="mobile-nav"
+  aria-label="Mobile navigation"
+  aria-hidden={!open}
+  className={`absolute inset-x-0 top-full z-[105] border-t px-4 pb-5 pt-3 shadow-xl backdrop-blur-xl transition-all duration-300 motion-reduce:transition-none md:hidden ${
+    lightHeader
+      ? "border-gray-200 bg-white"
+      : "border-white/20 bg-[#101C2B]"
+  } ${
+    open
+      ? "visible translate-y-0 opacity-100"
+      : "invisible pointer-events-none -translate-y-2 opacity-0"
+  }`}
+>
         <ul className="container-bbm flex flex-col gap-1">
           {links.map(({ href, label }) => {
             const active = isActive(href);
