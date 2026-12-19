@@ -14,7 +14,7 @@ const capabilities = [
     title: "Civil & Structural",
     subtitle: "Construction Works",
     description:
-      "Pekerjaan sipil dan struktur yang mencakup pekerjaan pondasi, struktur beton, struktur baja, serta pekerjaan konstruksi pendukung fasilitas.",
+      "Pekerjaan sipil dan struktur yang mencakup pondasi, struktur beton, struktur baja, serta pekerjaan konstruksi pendukung fasilitas.",
   },
   {
     number: "03",
@@ -86,23 +86,47 @@ const principles = [
   },
 ];
 
+const gallery = [
+  {
+    src: "/projects/factory-bekasi/industrial-2.jpg",
+    alt: "Structural steel construction works",
+    title: "Civil & Structural Works",
+    category: "Construction",
+  },
+  {
+    src: "/projects/electrical-1.jpg",
+    alt: "Electrical installation works",
+    title: "Electrical Engineering",
+    category: "MEP Works",
+  },
+  {
+    src: "/projects/factory-bekasi/office-1.jpg",
+    alt: "Commercial office interior fit-out works",
+    title: "Interior & Fit-Out",
+    category: "Commercial",
+  },
+];
+
 export default function AboutPage() {
   return (
-    <main className="bg-white text-slate-900">
+    <main className="overflow-hidden bg-white text-slate-900">
 
       {/* HERO */}
-      <section className="relative overflow-hidden border-b border-slate-300">
+      <section className="relative border-b border-slate-300">
         <div className="container-bbm py-24 sm:py-32 lg:py-36">
           <div className="grid gap-12 lg:grid-cols-12 lg:gap-10">
 
             <div className="lg:col-span-8">
-              <p className="text-xs font-semibold uppercase tracking-[0.22em] text-emerald-600">
-                About Bhaskara
-              </p>
+              <div className="flex items-center gap-3">
+                <span className="h-px w-8 bg-emerald-600" />
+                <p className="text-xs font-semibold uppercase tracking-[0.22em] text-emerald-600">
+                  About Bhaskara
+                </p>
+              </div>
 
-              <h1 className="mt-7 max-w-4xl text-4xl font-semibold leading-[1.12] tracking-tight text-slate-950 sm:text-5xl lg:text-6xl">
+              <h1 className="mt-7 max-w-4xl text-4xl font-semibold leading-[1.1] tracking-tight text-slate-950 sm:text-5xl lg:text-6xl">
                 Engineering & Construction
-                <span className="block text-slate-500">
+                <span className="mt-2 block text-slate-500">
                   Built Around Project Execution.
                 </span>
               </h1>
@@ -135,10 +159,10 @@ export default function AboutPage() {
                 </span>
               </div>
             </div>
-
           </div>
 
-          <div className="mt-20 grid border-y border-slate-300 sm:grid-cols-3">
+          {/* COMPANY FACTS */}
+          <div className="mt-16 grid border-y border-slate-300 sm:mt-20 sm:grid-cols-3">
             <div className="border-b border-slate-300 py-6 sm:border-b-0 sm:pr-8">
               <p className="text-3xl font-semibold tracking-tight text-slate-950">
                 2016
@@ -150,10 +174,10 @@ export default function AboutPage() {
 
             <div className="border-b border-slate-300 py-6 sm:border-b-0 sm:border-l sm:px-8">
               <p className="text-3xl font-semibold tracking-tight text-slate-950">
-                Main
+                Main Contractor
               </p>
               <p className="mt-2 text-xs uppercase tracking-[0.16em] text-slate-500">
-                Contractor Role
+                Project Delivery Role
               </p>
             </div>
 
@@ -169,17 +193,26 @@ export default function AboutPage() {
         </div>
       </section>
 
-      {/* HERO PROJECT IMAGE */}
-      <section className="container-bbm pb-16 pt-12 sm:pb-20 sm:pt-16">
-        <div className="relative aspect-[16/9] overflow-hidden bg-slate-200">
+      {/* FEATURED PROJECT IMAGE */}
+      <section className="container-bbm pb-16 pt-10 sm:pb-20 sm:pt-14">
+        <div className="group relative aspect-[16/8] overflow-hidden bg-slate-200">
           <Image
             src="/projects/factory-bekasi/overview-knt21.jpg"
             alt="Industrial construction project by PT Bhaskara Buana Mulya"
             fill
             priority
             sizes="(max-width: 768px) 100vw, 1200px"
-            className="object-cover"
+            className="object-cover transition-transform duration-700 group-hover:scale-[1.02]"
           />
+          <div className="absolute inset-0 bg-gradient-to-t from-slate-950/40 via-transparent to-transparent" />
+          <div className="absolute bottom-5 left-5 sm:bottom-8 sm:left-8">
+            <p className="text-xs font-semibold uppercase tracking-[0.2em] text-white/80">
+              Project Documentation
+            </p>
+            <p className="mt-2 text-lg font-medium text-white sm:text-xl">
+              Industrial Construction
+            </p>
+          </div>
         </div>
 
         <div className="mt-3 flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
@@ -193,13 +226,16 @@ export default function AboutPage() {
       </section>
 
       {/* COMPANY OVERVIEW */}
-      <section className="container-bbm py-20 sm:py-28">
-        <div className="grid gap-12 lg:grid-cols-12 lg:gap-16">
+      <section className="container-bbm py-20 sm:py-24 lg:py-28">
+        <div className="grid items-center gap-12 lg:grid-cols-12 lg:gap-16">
 
           <div className="lg:col-span-4">
-            <p className="text-xs font-semibold uppercase tracking-[0.22em] text-emerald-600">
-              Who We Are
-            </p>
+            <div className="flex items-center gap-3">
+              <span className="h-px w-8 bg-emerald-600" />
+              <p className="text-xs font-semibold uppercase tracking-[0.22em] text-emerald-600">
+                Who We Are
+              </p>
+            </div>
 
             <h2 className="mt-5 text-3xl font-semibold leading-tight tracking-tight text-slate-950 sm:text-4xl">
               A Construction Partner for Industrial & Commercial Projects.
@@ -231,18 +267,52 @@ export default function AboutPage() {
               bagian pendukung dalam pelaksanaan proyek.
             </p>
           </div>
+        </div>
 
+        {/* OVERVIEW SUPPORTING IMAGE */}
+        <div className="mt-14 grid gap-5 sm:grid-cols-2">
+          <div className="relative aspect-[5/3] overflow-hidden bg-slate-200">
+            <Image
+              src="/projects/factory-bekasi/industrial-3.jpg"
+              alt="Construction activities at an industrial project site"
+              fill
+              sizes="(max-width: 768px) 100vw, 50vw"
+              className="object-cover"
+            />
+          </div>
+
+          <div className="flex flex-col justify-between border-l-2 border-emerald-600 bg-slate-50 p-7 sm:p-9">
+            <p className="text-xs font-semibold uppercase tracking-[0.2em] text-emerald-600">
+              Our Approach
+            </p>
+            <div>
+              <p className="text-2xl font-semibold leading-snug tracking-tight text-slate-950 sm:text-3xl">
+                Coordinated execution.
+                <span className="block text-slate-500">
+                  From planning to completion.
+                </span>
+              </p>
+              <p className="mt-5 max-w-md text-sm leading-7 text-slate-600">
+                Setiap lingkup pekerjaan dikelola dengan
+                memperhatikan kebutuhan teknis, koordinasi
+                pelaksanaan, dan kondisi aktual di lapangan.
+              </p>
+            </div>
+          </div>
         </div>
       </section>
 
-      {/* CAPABILITIES */}
+      {/* CORE CAPABILITIES */}
       <section className="border-y border-slate-300 bg-slate-50">
-        <div className="container-bbm py-20 sm:py-28">
+        <div className="container-bbm py-20 sm:py-24 lg:py-28">
 
           <div className="max-w-3xl">
-            <p className="text-xs font-semibold uppercase tracking-[0.22em] text-emerald-600">
-              Core Capabilities
-            </p>
+            <div className="flex items-center gap-3">
+              <span className="h-px w-8 bg-emerald-600" />
+              <p className="text-xs font-semibold uppercase tracking-[0.22em] text-emerald-600">
+                Core Capabilities
+              </p>
+            </div>
 
             <h2 className="mt-5 text-3xl font-semibold tracking-tight text-slate-950 sm:text-4xl">
               Construction Capabilities Across Key Project Disciplines.
@@ -255,7 +325,7 @@ export default function AboutPage() {
             </p>
           </div>
 
-          <div className="mt-14 grid gap-x-10 md:grid-cols-2">
+          <div className="mt-12 grid gap-x-10 md:grid-cols-2">
             {capabilities.map((item) => (
               <div
                 key={item.number}
@@ -282,7 +352,7 @@ export default function AboutPage() {
             ))}
           </div>
 
-          <div className="mt-8 border-t border-slate-300 pt-7">
+          <div className="mt-6 border-t border-slate-300 pt-7">
             <p className="text-sm leading-7 text-slate-600">
               <span className="font-semibold text-slate-900">
                 Supporting Capability —{" "}
@@ -292,117 +362,132 @@ export default function AboutPage() {
               proyek sesuai spesifikasi.
             </p>
           </div>
-
         </div>
       </section>
 
       {/* CAPABILITY PHOTOGRAPHY */}
-      <section className="container-bbm py-20 sm:py-28">
-        <div className="grid gap-5 md:grid-cols-3">
-
-          <div className="group">
-            <div className="relative aspect-[4/3] overflow-hidden bg-slate-200">
-              <Image
-                src="/projects/factory-bekasi/industrial-2.jpg"
-                alt="Structural steel construction works"
-                fill
-                sizes="(max-width: 768px) 100vw, 400px"
-                className="object-cover transition-transform duration-700 group-hover:scale-[1.03]"
-              />
-            </div>
-            <p className="mt-3 text-sm font-medium text-slate-800">
-              Civil & Structural Works
+      <section className="container-bbm py-16 sm:py-20 lg:py-24">
+        <div className="mb-9 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-[0.22em] text-emerald-600">
+              Selected Work
             </p>
+            <h2 className="mt-3 text-2xl font-semibold tracking-tight text-slate-950 sm:text-3xl">
+              Work Across Project Disciplines.
+            </h2>
           </div>
+          <p className="max-w-sm text-sm leading-7 text-slate-500">
+            Dokumentasi pekerjaan yang merepresentasikan
+            lingkup konstruksi dan engineering perusahaan.
+          </p>
+        </div>
 
-          <div className="group">
-            <div className="relative aspect-[4/3] overflow-hidden bg-slate-200">
-              <Image
-                src="/projects/electrical-1.jpg"
-                alt="Electrical installation works"
-                fill
-                sizes="(max-width: 768px) 100vw, 400px"
-                className="object-cover transition-transform duration-700 group-hover:scale-[1.03]"
-              />
+        <div className="grid gap-6 md:grid-cols-3">
+          {gallery.map((item) => (
+            <div key={item.title} className="group">
+              <div className="relative aspect-[4/3] overflow-hidden bg-slate-200">
+                <Image
+                  src={item.src}
+                  alt={item.alt}
+                  fill
+                  sizes="(max-width: 768px) 100vw, 400px"
+                  className="object-cover transition-transform duration-700 group-hover:scale-[1.04]"
+                />
+              </div>
+
+              <div className="mt-4 flex items-center justify-between gap-3 border-b border-slate-300 pb-4">
+                <div>
+                  <h3 className="text-sm font-semibold text-slate-900">
+                    {item.title}
+                  </h3>
+                  <p className="mt-1 text-xs text-slate-500">
+                    {item.category}
+                  </p>
+                </div>
+                <span className="text-sm text-emerald-600" aria-hidden="true">
+                  ↗
+                </span>
+              </div>
             </div>
-            <p className="mt-3 text-sm font-medium text-slate-800">
-              Electrical Engineering
-            </p>
-          </div>
-
-          <div className="group">
-            <div className="relative aspect-[4/3] overflow-hidden bg-slate-200">
-              <Image
-                src="/projects/factory-bekasi/office-1.jpg"
-                alt="Commercial office interior fit-out works"
-                fill
-                sizes="(max-width: 768px) 100vw, 400px"
-                className="object-cover transition-transform duration-700 group-hover:scale-[1.03]"
-              />
-            </div>
-            <p className="mt-3 text-sm font-medium text-slate-800">
-              Interior & Fit-Out
-            </p>
-          </div>
-
+          ))}
         </div>
       </section>
 
       {/* PROJECT EXECUTION */}
-      <section className="container-bbm py-20 sm:py-28">
-        <div className="grid gap-12 lg:grid-cols-12 lg:gap-16">
+      <section className="border-y border-slate-300 bg-slate-50">
+        <div className="container-bbm py-20 sm:py-24 lg:py-28">
+          <div className="grid gap-12 lg:grid-cols-12 lg:gap-16">
 
-          <div className="lg:col-span-4">
-            <p className="text-xs font-semibold uppercase tracking-[0.22em] text-emerald-600">
-              Project Execution
-            </p>
-
-            <h2 className="mt-5 text-3xl font-semibold leading-tight tracking-tight text-slate-950 sm:text-4xl">
-              From Technical Planning to Project Handover.
-            </h2>
-
-            <p className="mt-6 text-sm leading-7 text-slate-600">
-              Setiap proyek memiliki karakteristik dan
-              kebutuhan yang berbeda. Pelaksanaan pekerjaan
-              disesuaikan dengan lingkup kontrak, spesifikasi,
-              serta kondisi lapangan.
-            </p>
-          </div>
-
-          <div className="lg:col-span-7 lg:col-start-6">
-            {execution.map((item) => (
-              <div
-                key={item.number}
-                className="grid gap-4 border-t border-slate-300 py-7 sm:grid-cols-[64px_1fr]"
-              >
-                <span className="text-sm font-semibold tabular-nums text-emerald-600">
-                  {item.number}
-                </span>
-
-                <div>
-                  <h3 className="text-lg font-semibold text-slate-950">
-                    {item.title}
-                  </h3>
-
-                  <p className="mt-3 text-sm leading-7 text-slate-600">
-                    {item.description}
-                  </p>
-                </div>
+            <div className="lg:col-span-5">
+              <div className="flex items-center gap-3">
+                <span className="h-px w-8 bg-emerald-600" />
+                <p className="text-xs font-semibold uppercase tracking-[0.22em] text-emerald-600">
+                  Project Execution
+                </p>
               </div>
-            ))}
-          </div>
 
+              <h2 className="mt-5 text-3xl font-semibold leading-tight tracking-tight text-slate-950 sm:text-4xl">
+                From Technical Planning to Project Handover.
+              </h2>
+
+              <p className="mt-6 text-sm leading-7 text-slate-600">
+                Setiap proyek memiliki karakteristik dan
+                kebutuhan yang berbeda. Pelaksanaan pekerjaan
+                disesuaikan dengan lingkup kontrak, spesifikasi,
+                serta kondisi lapangan.
+              </p>
+
+              <div className="relative mt-9 aspect-[5/4] overflow-hidden bg-slate-200">
+                <Image
+                  src="/projects/factory-bekasi/industrial-3.jpg"
+                  alt="Industrial construction project execution"
+                  fill
+                  sizes="(max-width: 1024px) 100vw, 500px"
+                  className="object-cover"
+                />
+              </div>
+              <p className="mt-3 text-xs text-slate-500">
+                Project execution and site coordination
+              </p>
+            </div>
+
+            <div className="lg:col-span-6 lg:col-start-7">
+              {execution.map((item) => (
+                <div
+                  key={item.number}
+                  className="grid gap-4 border-t border-slate-300 py-7 sm:grid-cols-[64px_1fr]"
+                >
+                  <span className="text-sm font-semibold tabular-nums text-emerald-600">
+                    {item.number}
+                  </span>
+
+                  <div>
+                    <h3 className="text-lg font-semibold text-slate-950">
+                      {item.title}
+                    </h3>
+
+                    <p className="mt-3 text-sm leading-7 text-slate-600">
+                      {item.description}
+                    </p>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
         </div>
       </section>
 
       {/* OPERATING PRINCIPLES */}
-      <section className="border-y border-slate-300 bg-slate-50">
-        <div className="container-bbm py-20 sm:py-28">
+      <section className="border-b border-slate-300 bg-white">
+        <div className="container-bbm py-20 sm:py-24 lg:py-28">
 
           <div className="max-w-3xl">
-            <p className="text-xs font-semibold uppercase tracking-[0.22em] text-emerald-600">
-              Operating Principles
-            </p>
+            <div className="flex items-center gap-3">
+              <span className="h-px w-8 bg-emerald-600" />
+              <p className="text-xs font-semibold uppercase tracking-[0.22em] text-emerald-600">
+                Operating Principles
+              </p>
+            </div>
 
             <h2 className="mt-5 text-3xl font-semibold tracking-tight text-slate-950 sm:text-4xl">
               Principles That Guide Our Project Delivery.
@@ -415,15 +500,18 @@ export default function AboutPage() {
             </p>
           </div>
 
-          <div className="mt-14 grid gap-x-10 md:grid-cols-2">
+          <div className="mt-14 grid gap-x-12 md:grid-cols-2">
             {principles.map((item) => (
               <div
                 key={item.number}
                 className="border-t border-slate-300 py-8"
               >
-                <span className="text-sm font-semibold tabular-nums text-emerald-600">
-                  {item.number}
-                </span>
+                <div className="flex items-center gap-4">
+                  <span className="text-sm font-semibold tabular-nums text-emerald-600">
+                    {item.number}
+                  </span>
+                  <span className="h-px w-10 bg-slate-300" />
+                </div>
 
                 <h3 className="mt-5 text-lg font-semibold text-slate-950">
                   {item.title}
@@ -435,18 +523,20 @@ export default function AboutPage() {
               </div>
             ))}
           </div>
-
         </div>
       </section>
 
       {/* CORPORATE INFORMATION */}
-      <section className="container-bbm py-20 sm:py-28">
+      <section className="container-bbm py-20 sm:py-24 lg:py-28">
         <div className="grid gap-12 lg:grid-cols-12 lg:gap-16">
 
           <div className="lg:col-span-4">
-            <p className="text-xs font-semibold uppercase tracking-[0.22em] text-emerald-600">
-              Corporate Information
-            </p>
+            <div className="flex items-center gap-3">
+              <span className="h-px w-8 bg-emerald-600" />
+              <p className="text-xs font-semibold uppercase tracking-[0.22em] text-emerald-600">
+                Corporate Information
+              </p>
+            </div>
 
             <h2 className="mt-5 text-3xl font-semibold leading-tight tracking-tight text-slate-950 sm:text-4xl">
               Corporate Identity & Legal Information.
@@ -498,47 +588,9 @@ export default function AboutPage() {
               dapat diberikan melalui proses verifikasi resmi.
             </p>
           </div>
-
         </div>
       </section>
 
-      {/* CLOSING */}
-      <section className="bg-slate-950 text-white">
-        <div className="container-bbm py-20 sm:py-24">
-          <div className="grid gap-10 lg:grid-cols-12 lg:items-end">
-
-            <div className="lg:col-span-8">
-              <p className="text-xs font-semibold uppercase tracking-[0.22em] text-emerald-400">
-                Working Together
-              </p>
-
-              <h2 className="mt-6 max-w-3xl text-3xl font-semibold leading-tight tracking-tight sm:text-4xl">
-                Let&apos;s Build the Next Project Together.
-              </h2>
-
-              <p className="mt-6 max-w-2xl text-sm leading-7 text-slate-300">
-                Kami terbuka untuk diskusi mengenai kebutuhan
-                konstruksi, engineering, dan pengadaan proyek
-                industri maupun komersial.
-              </p>
-            </div>
-
-            <div className="lg:col-span-4 lg:flex lg:justify-end">
-              <Link
-                href="/contact"
-                className="inline-flex w-full items-center justify-center border border-white/40 px-7 py-4 text-sm font-semibold text-white transition-colors hover:border-emerald-400 hover:bg-emerald-400 hover:text-slate-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 sm:w-auto"
-              >
-                Discuss Your Project
-                <span className="ml-4" aria-hidden="true">
-                  →
-                </span>
-              </Link>
-            </div>
-
-          </div>
-        </div>
-      </section>
-
-    </main>
-  );
-}
+      {/* CLOSING CTA */}
+      <section className="relative overflow-hidden bg-slate-950 text-white">
+        <div className="absolute -right-32 -
