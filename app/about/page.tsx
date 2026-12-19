@@ -168,36 +168,34 @@ export default function AboutPage() {
           </div>
 
           {/* COMPANY FACTS */}
-          <div className="mt-16 grid border-y border-slate-300 sm:mt-20 sm:grid-cols-3">
-            <div className="border-b border-slate-300 py-6 sm:border-b-0 sm:pr-8">
-              <p className="text-3xl font-semibold tracking-tight text-slate-950">
-                2016
-              </p>
-              <p className="mt-2 text-xs uppercase tracking-[0.16em] text-slate-500">
-                Established
-              </p>
-            </div>
+<div className="mt-16 grid border-y border-slate-300 sm:mt-20 sm:grid-cols-3">
+  <div className="border-b border-slate-300 py-6 sm:border-b-0 sm:pr-8">
+    <p className="text-2xl font-semibold tracking-tight text-slate-950">
+      Multi-Discipline
+    </p>
+    <p className="mt-2 text-[11px] font-medium uppercase tracking-[0.14em] text-slate-500">
+      Construction Capabilities
+    </p>
+  </div>
 
-            <div className="border-b border-slate-300 py-6 sm:border-b-0 sm:border-l sm:px-8">
-              <p className="text-3xl font-semibold tracking-tight text-slate-950">
-                Main Contractor
-              </p>
-              <p className="mt-2 text-xs uppercase tracking-[0.16em] text-slate-500">
-                Project Delivery Role
-              </p>
-            </div>
+  <div className="border-b border-slate-300 py-6 sm:border-b-0 sm:border-l sm:px-8">
+    <p className="text-2xl font-semibold tracking-tight text-slate-950">
+      Main Contractor
+    </p>
+    <p className="mt-2 text-[11px] font-medium uppercase tracking-[0.14em] text-slate-500">
+      Project Delivery Role
+    </p>
+  </div>
 
-            <div className="py-6 sm:border-l sm:border-slate-300 sm:pl-8">
-              <p className="text-3xl font-semibold tracking-tight text-slate-950">
-                Integrated
-              </p>
-              <p className="mt-2 text-xs uppercase tracking-[0.16em] text-slate-500">
-                Engineering & Construction
-              </p>
-            </div>
-          </div>
-        </div>
-      </section>
+  <div className="py-6 sm:border-l sm:border-slate-300 sm:pl-8">
+    <p className="text-2xl font-semibold tracking-tight text-slate-950">
+      Integrated
+    </p>
+    <p className="mt-2 text-[11px] font-medium uppercase tracking-[0.14em] text-slate-500">
+      Engineering & Construction
+    </p>
+  </div>
+</div>
 
       {/* COMPANY BUILDING */}
 <section className="container-bbm border-b border-slate-300 pb-16 pt-10 sm:pb-20 sm:pt-14">
@@ -222,14 +220,11 @@ export default function AboutPage() {
     </div>
   </div>
 
-  <div className="mt-4 flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
-    <p className="text-[11px] font-medium uppercase tracking-[0.16em] text-slate-500">
-      Company Building & Corporate Identity
-    </p>
-    <p className="text-[11px] font-medium uppercase tracking-[0.16em] text-slate-500">
-      Established 2016
-    </p>
-  </div>
+  <div className="mt-4">
+  <p className="text-[11px] font-medium uppercase tracking-[0.16em] text-slate-500">
+    Company Building & Corporate Identity
+  </p>
+</div>
 </section>
 
       {/* COMPANY OVERVIEW */}
