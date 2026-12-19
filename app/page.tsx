@@ -83,98 +83,226 @@ export const metadata: Metadata = {
 export default function HomePage() {
   return (
     <>
-      {/* ================= HERO SECTION ================= */}
-
       
-<section className="relative flex min-h-[100svh] w-full items-end overflow-hidden bg-slate-950 pb-16 pt-32 sm:pb-24">
+{/* ================= GLOBAL CORPORATE HERO ================= */}
 
-        {/* BACKGROUND IMAGE */}
+<section
+  id="hero"
+  aria-labelledby="hero-heading"
+  className="relative isolate flex min-h-[100svh] w-full flex-col justify-end overflow-hidden bg-[#101C2B]"
+>
+  {/* BACKGROUND IMAGE */}
 
-        
-<div className="absolute inset-0 z-0">
-  <Image
-    src="/hero-project.jpg"
-    alt="Industrial construction project by PT Bhaskara Buana Mulya"
-    fill
-    priority
-    sizes="100vw"
-    className="object-cover object-center"
-  />
+  <div className="absolute inset-0 -z-10">
+    <Image
+      src="/hero-project.jpg"
+      alt="Industrial construction and engineering by PT Bhaskara Buana Mulya"
+      fill
+      priority
+      sizes="100vw"
+      quality={90}
+      className="object-cover object-center"
+    />
 
-  <div className="absolute inset-0 bg-slate-950/20" />
+    {/* CINEMATIC OVERLAY */}
 
-  <div className="absolute inset-0 bg-gradient-to-b from-slate-950/65 via-slate-950/10 to-slate-950/75" />
+    <div className="absolute inset-0 bg-[#101C2B]/20" />
 
-  <div className="absolute inset-0 bg-gradient-to-r from-slate-950/35 via-transparent to-transparent" />
-</div>
+    <div className="absolute inset-0 bg-gradient-to-r from-[#101C2B]/90 via-[#101C2B]/55 to-[#101C2B]/10" />
 
-        {/* HERO CONTENT */}
+    <div className="absolute inset-0 bg-gradient-to-t from-[#101C2B]/95 via-[#101C2B]/15 to-[#101C2B]/40" />
+  </div>
 
-        <div className="container-bbm relative z-10 grid w-full items-end gap-10 lg:grid-cols-12">
+  {/* HERO CONTENT */}
 
-          {/* MAIN HEADLINE */}
+  <div className="container-bbm relative z-10 w-full pb-12 pt-36 sm:pb-16 sm:pt-40 lg:pb-20">
 
-          <div className="lg:col-span-8">
+    <div className="grid items-end gap-12 lg:grid-cols-12">
 
-            <p className="mb-5 text-xs font-semibold uppercase tracking-[0.25em] text-emerald-400 sm:text-sm">
-              General Contractor & Engineering
-              <span className="mx-2 text-white/50">•</span>
-              Established 2016
-            </p>
+      {/* MAIN CONTENT */}
 
-            <h1 className="max-w-5xl text-4xl font-medium leading-[1.1] tracking-tight text-white sm:text-5xl lg:text-7xl">
-              Building Industrial
-              <br />
-              <span className="text-white">
-                & Commercial Facilities
-              </span>
-            </h1>
+      <div className="lg:col-span-9">
 
-            <p className="mt-7 max-w-2xl text-base leading-8 text-slate-300 sm:text-lg">
-              PT Bhaskara Buana Mulya menangani pelaksanaan proyek
-              konstruksi industri dan komersial sebagai Main Contractor,
-              mencakup pekerjaan Civil & Structural, Mechanical,
-              Electrical & Plumbing (MEP), serta Interior Works.
-            </p>
+        {/* EYEBROW */}
 
-            <p className="mt-4 max-w-xl text-sm leading-7 text-slate-400">
-              Didukung koordinasi engineering, pengadaan material dan
-              peralatan, serta pengelolaan pekerjaan di lapangan sesuai
-              lingkup dan kebutuhan setiap proyek.
-            </p>
+        <div className="mb-7 flex flex-wrap items-center gap-3">
 
-          </div>
+          <span className="h-px w-10 bg-emerald-400" />
 
-          {/* CTA */}
+          <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-emerald-400 sm:text-xs">
+            General Contractor & Engineering
+          </p>
 
-          <div className="flex flex-col items-start gap-4 lg:col-span-4 lg:items-end">
+          <span className="text-white/40">/</span>
 
-            <div className="flex flex-wrap gap-3">
+          <p className="text-[11px] font-medium uppercase tracking-[0.16em] text-white/65 sm:text-xs">
+            Established 2016
+          </p>
 
-              <Link
-                href="/contact"
-                className="rounded-none bg-emerald-600 px-7 py-4 text-sm font-semibold tracking-wide text-white transition duration-300 hover:bg-emerald-500"
-              >
-                Konsultasikan Proyek
-                <span className="ml-2">→</span>
-              </Link>
-
-              <Link
-                href="/services"
-                className="rounded-none border border-white/40 px-7 py-4 text-sm font-semibold tracking-wide text-white backdrop-blur-sm transition duration-300 hover:border-white hover:bg-white/10"
-              >
-                Lihat Layanan
-              </Link>
-
-            </div>
-
-            <p className="text-xs tracking-wide text-slate-400">
-              Bekasi, West Java · Indonesia
-            </p>
-
-          </div>
         </div>
-      </section>
+
+        {/* HEADLINE */}
+
+        <h1
+          id="hero-heading"
+          className="max-w-5xl text-[2.7rem] font-medium leading-[1.04] tracking-[-0.045em] text-white sm:text-6xl lg:text-7xl xl:text-8xl"
+        >
+          Building Industrial
+
+          <span className="mt-2 block text-white/75">
+            & Commercial Facilities.
+          </span>
+        </h1>
+
+        {/* DESCRIPTION */}
+
+        <p className="mt-7 max-w-2xl text-sm leading-7 text-white/80 sm:mt-8 sm:text-lg sm:leading-8">
+          PT Bhaskara Buana Mulya menyediakan solusi General Contractor
+          dan Engineering untuk fasilitas industri dan komersial,
+          mencakup Civil & Structural, Mechanical, Electrical & Plumbing,
+          serta Interior Works.
+        </p>
+
+        <p className="mt-4 max-w-xl text-sm leading-7 text-white/65">
+          Didukung koordinasi engineering, pengadaan material dan
+          peralatan, serta pengelolaan pekerjaan di lapangan sesuai
+          lingkup dan kebutuhan setiap proyek.
+        </p>
+
+        {/* SERVICE TAGS */}
+
+        <div className="mt-8 flex flex-wrap gap-2">
+
+          {[
+            "Industrial",
+            "Commercial",
+            "Civil & Structural",
+            "MEP",
+            "Interior Works",
+          ].map((tag) => (
+            <span
+              key={tag}
+              className="border border-white/25 bg-white/[0.04] px-3 py-2 text-[10px] font-medium uppercase tracking-[0.13em] text-white/80 backdrop-blur-sm sm:text-xs"
+            >
+              {tag}
+            </span>
+          ))}
+
+        </div>
+
+        {/* EXECUTION POSITIONING */}
+
+        <p className="mt-6 max-w-2xl text-[10px] font-medium uppercase leading-6 tracking-[0.14em] text-white/60 sm:text-xs">
+
+          Safety & Quality-Focused Execution
+          <span className="mx-2 text-emerald-400">·</span>
+          Engineering Coordination
+          <span className="mx-2 text-emerald-400">·</span>
+          Project Management
+
+        </p>
+
+        {/* CTA */}
+
+        <div className="mt-9 flex flex-wrap items-center gap-3 sm:mt-10 sm:gap-4">
+
+          <Link
+            href="/contact"
+            className="group inline-flex min-h-14 items-center justify-center gap-4 bg-emerald-600 px-6 py-4 text-xs font-semibold tracking-wide text-white transition duration-300 hover:bg-emerald-500 sm:px-7 sm:text-sm"
+          >
+            Konsultasikan Proyek
+
+            <span className="transition-transform duration-300 group-hover:translate-x-1">
+              →
+            </span>
+          </Link>
+
+          <Link
+            href="/projects"
+            className="group inline-flex min-h-14 items-center justify-center gap-3 border border-white/45 bg-white/[0.03] px-6 py-4 text-xs font-semibold tracking-wide text-white backdrop-blur-sm transition duration-300 hover:border-white hover:bg-white/10 sm:px-7 sm:text-sm"
+          >
+            Explore Our Projects
+
+            <span className="transition-transform duration-300 group-hover:translate-x-1">
+              →
+            </span>
+          </Link>
+
+        </div>
+
+      </div>
+
+    </div>
+
+    {/* CORPORATE INFORMATION BAR */}
+
+    <div className="mt-16 border-t border-white/25 pt-7 sm:mt-20">
+
+      <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
+
+        <div>
+          <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-white/45">
+            Established
+          </p>
+
+          <p className="mt-2 text-xl font-medium tracking-tight text-white sm:text-2xl">
+            2016
+          </p>
+        </div>
+
+        <div>
+          <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-white/45">
+            Headquarters
+          </p>
+
+          <p className="mt-2 text-sm font-medium text-white sm:text-base">
+            Bekasi, West Java
+          </p>
+
+          <p className="mt-1 text-xs text-white/55">
+            Indonesia
+          </p>
+        </div>
+
+        <div>
+          <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-white/45">
+            Core Expertise
+          </p>
+
+          <p className="mt-2 text-sm font-medium text-white sm:text-base">
+            Construction & Engineering
+          </p>
+        </div>
+
+        <div>
+          <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-white/45">
+            Project Focus
+          </p>
+
+          <p className="mt-2 text-sm font-medium text-white sm:text-base">
+            Industrial & Commercial
+          </p>
+        </div>
+
+      </div>
+
+    </div>
+
+  </div>
+
+  {/* SCROLL INDICATOR - DESKTOP */}
+
+  <Link
+    href="#what-we-do"
+    aria-label="Explore what we do"
+    className="absolute bottom-8 right-8 z-20 hidden flex-col items-center gap-2 text-[10px] font-medium uppercase tracking-[0.2em] text-white/55 transition hover:text-white lg:flex"
+  >
+    <span>Scroll to Explore</span>
+    <span aria-hidden="true" className="text-lg">↓</span>
+  </Link>
+
+</section>
+
 
       {/* ================= MAIN CONTENT ================= */}
 
