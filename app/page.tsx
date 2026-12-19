@@ -123,24 +123,6 @@ export default function HomePage() {
 
       <div className="lg:col-span-9">
 
-        {/* EYEBROW */}
-
-        <div className="mb-7 flex flex-wrap items-center gap-3">
-
-          <span className="h-px w-10 bg-emerald-400" />
-
-          <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-emerald-400 sm:text-xs">
-            General Contractor & Engineering
-          </p>
-
-          <span className="text-white/40">/</span>
-
-          <p className="text-[11px] font-medium uppercase tracking-[0.16em] text-white/65 sm:text-xs">
-            Established 2016
-          </p>
-
-        </div>
-
         {/* HEADLINE */}
 
         <h1
