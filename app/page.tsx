@@ -247,6 +247,8 @@ export default function HomePage() {
 
     </div>
 
+    </div>
+
   {/* SCROLL INDICATOR - DESKTOP */}
 
   <Link
