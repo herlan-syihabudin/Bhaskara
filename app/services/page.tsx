@@ -3,8 +3,8 @@ import type { Metadata } from "next";
 
 import ServicesHero from "@/components/services/ServicesHero";
 import ServiceList from "@/components/services/ServiceList";
-import CallToAction from "@/components/home/CallToAction";
 import DeliveryModel from "@/components/services/DeliveryModel";
+import CallToAction from "@/components/home/CallToAction";
 
 const baseUrl = (
   process.env.NEXT_PUBLIC_SITE_URL ||
@@ -15,46 +15,56 @@ const pageUrl = `${baseUrl}/services`;
 const organizationId = `${baseUrl}/#organization`;
 const websiteId = `${baseUrl}/#website`;
 
+const pageTitle =
+  "Layanan Konstruksi & Engineering | PT Bhaskara Buana Mulya";
+
+const pageDescription =
+  "PT Bhaskara Buana Mulya menyediakan layanan General Contracting, Civil & Structural Construction, Electrical & Mechanical Installation, Interior Fit-Out & Renovation, serta Industrial Supply & Procurement untuk proyek industri dan komersial.";
+
 const services = [
   {
     id: "general-contracting",
     name: "General Contracting",
     description:
-      "Layanan kontraktor umum yang mencakup koordinasi perencanaan, pengadaan, pelaksanaan pekerjaan, pengawasan lapangan, dan penyelesaian proyek sesuai lingkup kontrak.",
+      "Layanan kontraktor umum yang mencakup koordinasi pekerjaan, tenaga kerja, material, pengendalian lapangan, hingga penyelesaian dan serah terima proyek sesuai lingkup kontrak.",
   },
   {
-    id: "mep-engineering",
-    name: "Mechanical, Electrical & Plumbing (MEP)",
-    description:
-      "Pekerjaan mekanikal, elektrikal, dan plumbing yang meliputi instalasi serta koordinasi sistem sesuai kebutuhan teknis dan lingkup proyek.",
-  },
-  {
-    id: "civil-structural",
+    id: "civil-structural-works",
     name: "Civil & Structural Works",
     description:
-      "Pekerjaan sipil dan struktur yang mencakup pondasi, beton, struktur baja, serta pekerjaan pendukung fasilitas industri dan komersial.",
+      "Pekerjaan konstruksi sipil dan struktur yang mencakup persiapan lahan, pondasi, pekerjaan beton, struktur baja, serta infrastruktur pendukung fasilitas industri dan komersial.",
   },
   {
-    id: "interior-fitout",
-    name: "Interior Fit-Out",
+    id: "electrical-mechanical-installation",
+    name: "Electrical & Mechanical Installation",
     description:
-      "Pekerjaan interior dan fit-out yang mencakup partisi, plafon, finishing, serta koordinasi instalasi MEP sesuai kebutuhan proyek.",
+      "Pekerjaan instalasi elektrikal, mekanikal, dan plumbing untuk mendukung kebutuhan utilitas, operasional, serta infrastruktur bangunan dan fasilitas industri.",
+  },
+  {
+    id: "interior-fit-out-renovation",
+    name: "Interior Fit-Out & Renovation",
+    description:
+      "Pekerjaan interior, fit-out, renovasi, dan modifikasi fasilitas yang mencakup partisi, plafon, finishing, penyesuaian ruang, serta peningkatan fungsi bangunan.",
+  },
+  {
+    id: "industrial-supply-procurement",
+    name: "Industrial Supply & Procurement",
+    description:
+      "Penyediaan dan pengadaan material, perlengkapan elektrikal, komponen teknis, serta kebutuhan pendukung proyek berdasarkan spesifikasi dan kebutuhan operasional klien.",
   },
 ];
 
 export const metadata: Metadata = {
-  title: "Layanan Konstruksi & Engineering | PT Bhaskara Buana Mulya",
-  description:
-    "PT Bhaskara Buana Mulya menyediakan layanan General Contracting, Civil & Structural, Mechanical, Electrical & Plumbing (MEP), serta Interior Fit-Out untuk proyek industri dan komersial.",
+  title: pageTitle,
+  description: pageDescription,
 
   alternates: {
     canonical: pageUrl,
   },
 
   openGraph: {
-    title: "Layanan Konstruksi & Engineering | PT Bhaskara Buana Mulya",
-    description:
-      "Layanan konstruksi dan engineering untuk kebutuhan proyek industri dan komersial oleh PT Bhaskara Buana Mulya.",
+    title: pageTitle,
+    description: pageDescription,
     url: pageUrl,
     siteName: "PT Bhaskara Buana Mulya",
     locale: "id_ID",
@@ -63,9 +73,8 @@ export const metadata: Metadata = {
 
   twitter: {
     card: "summary_large_image",
-    title: "Layanan Konstruksi & Engineering | PT Bhaskara Buana Mulya",
-    description:
-      "Layanan konstruksi dan engineering untuk proyek industri dan komersial.",
+    title: pageTitle,
+    description: pageDescription,
   },
 };
 
@@ -77,9 +86,8 @@ export default function ServicesPage() {
         "@type": "WebPage",
         "@id": `${pageUrl}#webpage`,
         url: pageUrl,
-        name: "Layanan Konstruksi & Engineering | PT Bhaskara Buana Mulya",
-        description:
-          "Informasi layanan konstruksi dan engineering PT Bhaskara Buana Mulya.",
+        name: pageTitle,
+        description: pageDescription,
         inLanguage: "id-ID",
         isPartOf: {
           "@id": websiteId,
