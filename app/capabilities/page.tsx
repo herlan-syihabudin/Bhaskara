@@ -102,7 +102,10 @@ export default function CapabilitiesPage() {
     <main className="overflow-hidden bg-white text-slate-900">
 
       {/* HERO */}
-      <section className="relative overflow-hidden bg-[#101C2B] text-white">
+      <section
+  data-hero-theme="dark"
+  className="relative overflow-hidden bg-[#101C2B] text-white"
+>
         <div className="absolute inset-0">
           <Image
             src="/projects/factory-bekasi/overview-knt21.jpg"
