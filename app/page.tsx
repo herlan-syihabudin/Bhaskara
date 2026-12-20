@@ -247,52 +247,6 @@ export default function HomePage() {
 
     </div>
 
-    
-{/* CORPORATE INFORMATION BAR */}
-
-<div className="mt-16 border-t border-white/25 pt-7 sm:mt-20">
-  <div className="grid gap-7 sm:grid-cols-2 lg:grid-cols-4 lg:gap-8">
-
-    <div>
-      <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-white/55">
-        Delivery Approach
-      </p>
-      <p className="mt-2 text-base font-medium leading-snug tracking-tight text-white sm:text-lg">
-        Coordinated Project Execution
-      </p>
-    </div>
-
-    <div>
-      <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-white/55">
-        Project Scope
-      </p>
-      <p className="mt-2 text-base font-medium leading-snug text-white sm:text-lg">
-        Civil, Structural & MEP
-      </p>
-    </div>
-
-    <div>
-      <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-white/55">
-        Core Expertise
-      </p>
-      <p className="mt-2 text-base font-medium leading-snug text-white sm:text-lg">
-        Construction & Engineering
-      </p>
-    </div>
-
-    <div>
-      <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-white/55">
-        Project Focus
-      </p>
-      <p className="mt-2 text-base font-medium leading-snug text-white sm:text-lg">
-        Industrial & Commercial
-      </p>
-    </div>
-
-  </div>
-</div>
-    
-    </div>
 
   {/* SCROLL INDICATOR - DESKTOP */}
 
