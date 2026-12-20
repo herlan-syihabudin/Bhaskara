@@ -526,9 +526,9 @@ export default function IndustriesPage() {
                 </p>
               </div>
 
-              <h2 className="mt-7 max-w-3xl text-4xl font-semibold leading-[1.08] tracking-[-0.05em] sm:text-5xl lg:text-6xl">
-                Mari Diskusikan Kebutuhan Proyek Anda.
-              </h2>
+              <h2 className="mt-7 max-w-3xl text-4xl font-semibold leading-[1.08] tracking-[-0.05em] text-white sm:text-5xl lg:text-6xl">
+  Mari Diskusikan Kebutuhan Proyek Anda.
+</h2>
 
               <p className="mt-7 max-w-xl text-sm leading-8 text-slate-300">
                 Hubungi PT Bhaskara Buana Mulya untuk
