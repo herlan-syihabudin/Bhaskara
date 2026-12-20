@@ -4,22 +4,29 @@ import type { Metadata } from "next";
 import { projects } from "@/lib/projectsData";
 import ProjectClient from "./ProjectClient";
 
-/* ===============================
+/* =================================
    CONFIGURATION
-================================ */
-const baseUrl = "https://bhaskara-lqtk.vercel.app";
+================================= */
+
+const baseUrl = (
+  process.env.NEXT_PUBLIC_SITE_URL ||
+  "https://bhaskara-lqtk.vercel.app"
+).replace(/\/$/, "");
+
+const organizationId = `${baseUrl}/#organization`;
 
 function getProject(slug: string) {
   return projects.find((project) => project.slug === slug);
 }
 
 function getAbsoluteImageUrl(src: string) {
-  return new URL(src, baseUrl).toString();
+  return new URL(src, `${baseUrl}/`).toString();
 }
 
-/* ===============================
+/* =================================
    SEO METADATA
-================================ */
+================================= */
+
 export function generateMetadata({
   params,
 }: {
@@ -40,7 +47,7 @@ export function generateMetadata({
   const canonicalUrl = `${baseUrl}/projects/${project.slug}`;
   const firstImage = project.images?.[0];
 
-  const imageUrl = firstImage
+  const imageUrl = firstImage?.src
     ? getAbsoluteImageUrl(firstImage.src)
     : undefined;
 
@@ -86,9 +93,10 @@ export function generateMetadata({
   };
 }
 
-/* ===============================
+/* =================================
    PAGE - SERVER COMPONENT
-================================ */
+================================= */
+
 export default function ProjectDetailPage({
   params,
 }: {
@@ -102,41 +110,61 @@ export default function ProjectDetailPage({
 
   const canonicalUrl = `${baseUrl}/projects/${project.slug}`;
 
-  /* ===============================
+  /* =================================
      PROJECT IMAGES
-  ================================ */
-  const projectImages = (project.images || []).map((img) => ({
-    "@type": "ImageObject",
-    url: getAbsoluteImageUrl(img.src),
-    caption: img.alt || project.title,
-  }));
+  ================================= */
 
-  /* ===============================
+  const projectImages = (project.images || [])
+    .filter((img) => Boolean(img.src))
+    .map((img) => ({
+      "@type": "ImageObject",
+      url: getAbsoluteImageUrl(img.src),
+      caption: img.alt || project.title,
+    }));
+
+  /* =================================
      JSON-LD SCHEMA
-  ================================ */
+  ================================= */
+
   const schema = {
     "@context": "https://schema.org",
+
     "@graph": [
       {
-        "@type": "Organization",
-        "@id": `${baseUrl}/#organization`,
-        name: "PT Bhaskara Buana Mulya",
-        url: baseUrl,
-        address: {
-          "@type": "PostalAddress",
-          streetAddress:
-            "Jl. Raya Kedaung, RT.002/RW.004, Cimuning, Mustika Jaya",
-          addressLocality: "Bekasi",
-          addressRegion: "Jawa Barat",
-          postalCode: "17155",
-          addressCountry: "ID",
+        "@type": "WebPage",
+        "@id": `${canonicalUrl}#webpage`,
+        url: canonicalUrl,
+        name: `${project.title} | PT Bhaskara Buana Mulya`,
+        description: project.desc,
+        isPartOf: {
+          "@id": `${baseUrl}/#website`,
         },
-        contactPoint: {
-          "@type": "ContactPoint",
-          telephone: "+62-21-38716066",
-          contactType: "Project Inquiry",
+        about: {
+          "@id": `${canonicalUrl}#project`,
         },
+        publisher: {
+          "@id": organizationId,
+        },
+        breadcrumb: {
+          "@id": `${canonicalUrl}#breadcrumb`,
+        },
+        primaryImageOfPage: projectImages[0]
+          ? {
+              "@id": `${canonicalUrl}#primaryimage`,
+            }
+          : undefined,
       },
+
+      ...(projectImages[0]
+        ? [
+            {
+              "@type": "ImageObject",
+              "@id": `${canonicalUrl}#primaryimage`,
+              url: projectImages[0].url,
+              caption: projectImages[0].caption,
+            },
+          ]
+        : []),
 
       {
         "@type": "BreadcrumbList",
@@ -169,19 +197,26 @@ export default function ProjectDetailPage({
         name: project.title,
         description: project.overview || project.desc,
         url: canonicalUrl,
+
+        creator: {
+          "@id": organizationId,
+        },
+
+        publisher: {
+          "@id": organizationId,
+        },
+
         about: [
           project.category,
-          "General Contracting",
+          "Construction",
           "Engineering",
-        ],
-        image: projectImages,
-        publisher: {
-          "@id": `${baseUrl}/#organization`,
-        },
+        ].filter(Boolean),
+
+        image: projectImages.map((img) => img.url),
+
         keywords: [
           project.category,
           project.role,
-          "Main Contractor",
           "Construction",
           "Engineering",
           "PT Bhaskara Buana Mulya",
@@ -190,10 +225,14 @@ export default function ProjectDetailPage({
     ],
   };
 
-  /* ===============================
+  /* =================================
      SAFE JSON-LD
-  ================================ */
-  const safeSchema = JSON.stringify(schema).replace(/</g, "\\u003c");
+  ================================= */
+
+  const safeSchema = JSON.stringify(schema).replace(
+    /</g,
+    "\\u003c"
+  );
 
   return (
     <>
