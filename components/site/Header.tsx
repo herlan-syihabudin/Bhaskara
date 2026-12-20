@@ -17,13 +17,13 @@ const links = [
 export default function Header() {
   const [open, setOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
+  const [heroDark, setHeroDark] = useState(false);
 
   const pathname = usePathname();
   const menuButtonRef = useRef<HTMLButtonElement>(null);
 
-  const isHome = pathname === "/";
-  const isHeroPage = pathname === "/" || pathname === "/about";
-  const isHeroTop = isHeroPage && !scrolled;
+  // HEADER THEME
+  const isHeroTop = heroDark && !scrolled;
   const lightHeader = !isHeroTop;
 
   const isActive = (href: string) =>
@@ -57,9 +57,24 @@ export default function Header() {
     };
   }, []);
 
-  // CLOSE MENU WHEN ROUTE CHANGES
+  // CLOSE MENU & RESET SCROLL WHEN ROUTE CHANGES
   useEffect(() => {
     setOpen(false);
+
+    const frame = window.requestAnimationFrame(() => {
+      setScrolled(window.scrollY > 60);
+    });
+
+    return () => window.cancelAnimationFrame(frame);
+  }, [pathname]);
+
+  // AUTOMATIC HERO THEME DETECTION
+  useEffect(() => {
+    const hero = document.querySelector<HTMLElement>(
+      "section[data-hero-theme]"
+    );
+
+    setHeroDark(hero?.dataset.heroTheme === "dark");
   }, [pathname]);
 
   // CLOSE MENU WITH ESCAPE
@@ -92,28 +107,26 @@ export default function Header() {
   const navLink = (href: string) => {
     const active = isActive(href);
 
-    return `group relative inline-flex min-h-[44px] items-center text-[13px] font-medium tracking-[0.025em] transition-colors duration-300 ${
+    return `group relative inline-flex min-h-[44px] items-center px-3 text-[13px] font-medium tracking-[0.025em] transition-colors duration-300 ${
       lightHeader
         ? active
-          ? "text-emerald-700"
-          : "text-slate-600 hover:text-emerald-700"
+          ? "bg-emerald-50 text-emerald-700"
+          : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
         : active
-          ? "text-emerald-400"
-          : "text-white/85 hover:text-emerald-400"
+          ? "bg-emerald-500/20 text-emerald-300"
+          : "text-white/85 hover:bg-white/10 hover:text-white"
     }`;
   };
 
   return (
     <header
       className={`${
-        isHeroPage ? "fixed inset-x-0 top-0" : "sticky top-0"
+        heroDark ? "fixed inset-x-0 top-0" : "sticky top-0"
       } z-[100] w-full border-b transition-all duration-300 ease-in-out motion-reduce:transition-none ${headerStyle}`}
     >
       <div
         className={`container-bbm flex items-center justify-between gap-5 transition-all duration-300 ${
-          isHeroPage && scrolled
-            ? "min-h-[72px]"
-            : "min-h-[84px]"
+          scrolled ? "min-h-[72px]" : "min-h-[84px]"
         }`}
       >
         {/* BRAND */}
@@ -139,6 +152,7 @@ export default function Header() {
             <span className="text-[13px] font-bold leading-tight tracking-tight sm:text-sm lg:text-[15px]">
               PT Bhaskara Buana Mulya
             </span>
+
             <span className="mt-0.5 text-[10px] font-medium uppercase tracking-[0.16em] opacity-70 sm:text-[11px]">
               General Contractor & Engineering
             </span>
@@ -148,7 +162,7 @@ export default function Header() {
         {/* DESKTOP NAVIGATION */}
         <nav
           aria-label="Main navigation"
-          className="hidden items-center gap-5 md:flex lg:gap-7"
+          className="hidden items-center gap-1 md:flex lg:gap-2"
         >
           {links.map(({ href, label }) => {
             const active = isActive(href);
@@ -161,15 +175,6 @@ export default function Header() {
                 aria-current={active ? "page" : undefined}
               >
                 {label}
-
-                <span
-                  aria-hidden="true"
-                  className={`absolute bottom-1 left-0 h-[2px] bg-emerald-500 transition-all duration-300 ${
-                    active
-                      ? "w-full"
-                      : "w-0 group-hover:w-full"
-                  }`}
-                />
               </Link>
             );
           })}
@@ -179,9 +184,10 @@ export default function Header() {
             aria-current={
               isActive("/contact") ? "page" : undefined
             }
-            className={`group inline-flex min-h-[46px] items-center justify-center gap-3 px-5 text-[13px] font-semibold tracking-wide transition-all duration-300 ${contactStyle}`}
+            className={`group ml-3 inline-flex min-h-[46px] items-center justify-center gap-3 px-5 text-[13px] font-semibold tracking-wide transition-all duration-300 ${contactStyle}`}
           >
             Contact
+
             <span
               aria-hidden="true"
               className="transition-transform duration-300 group-hover:translate-x-1"
@@ -199,9 +205,7 @@ export default function Header() {
           aria-expanded={open}
           aria-controls="mobile-nav"
           aria-label={
-            open
-              ? "Close navigation menu"
-              : "Open navigation menu"
+            open ? "Close navigation menu" : "Open navigation menu"
           }
           className={`relative z-[110] inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-md transition-all duration-300 md:hidden ${
             lightHeader
