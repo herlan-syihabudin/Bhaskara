@@ -114,22 +114,23 @@ export default function AboutPage() {
         <div className="absolute inset-0 -z-10 bg-gradient-to-r from-[#101c2b] via-[#101c2b]/95 to-[#101c2b]/55" />
         <div className="absolute inset-0 -z-10 bg-gradient-to-t from-[#101c2b] via-transparent to-[#101c2b]/20" />
 
-        <div className="container-bbm relative pb-16 pt-24 sm:pb-20 sm:pt-32 lg:pb-24 lg:pt-36">
+        {/* HERO CONTENT */}
+        <div className="container-bbm relative pb-14 pt-10 sm:pb-16 sm:pt-12 lg:pb-20 lg:pt-14">
 
-          <div className="grid gap-14 lg:grid-cols-12 lg:items-end lg:gap-10">
+          <div className="grid gap-12 lg:grid-cols-12 lg:items-end lg:gap-10">
 
             <div className="lg:col-span-8">
 
               <div className="flex items-center gap-4">
                 <span className="h-px w-10 bg-emerald-400" />
-                <p className="text-[11px] font-semibold uppercase tracking-[0.28em] text-emerald-300">
+                <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-emerald-300">
                   About Bhaskara
                 </p>
               </div>
 
-              <h1 className="mt-8 max-w-5xl text-5xl font-semibold leading-[1.04] tracking-[-0.045em] sm:text-6xl lg:text-7xl xl:text-[88px]">
+              <h1 className="mt-6 max-w-5xl text-5xl font-semibold leading-[1.04] tracking-[-0.045em] sm:mt-7 sm:text-6xl lg:text-7xl xl:text-[88px]">
                 Built on
-                <span className="block text-white/55">
+                <span className="block text-white/80">
                   Experience.
                 </span>
                 <span className="block">
@@ -138,7 +139,7 @@ export default function AboutPage() {
                 </span>
               </h1>
 
-              <p className="mt-9 max-w-2xl text-base leading-8 text-slate-300 sm:text-lg sm:leading-9">
+              <p className="mt-7 max-w-2xl text-base leading-8 text-slate-300 sm:mt-8 sm:text-lg sm:leading-9">
                 PT Bhaskara Buana Mulya is an Indonesian General
                 Contractor & Engineering company supporting
                 industrial and commercial development through
@@ -146,7 +147,7 @@ export default function AboutPage() {
                 project execution.
               </p>
 
-              <p className="mt-5 max-w-2xl text-sm leading-8 text-slate-400">
+              <p className="mt-4 max-w-2xl text-sm leading-8 text-slate-400">
                 Berbasis di Bekasi, Jawa Barat, BBM berkembang
                 melalui perjalanan usaha sejak 2016, dari
                 penyediaan kebutuhan penerangan hingga
@@ -154,7 +155,7 @@ export default function AboutPage() {
                 untuk memenuhi kebutuhan proyek pelanggan.
               </p>
 
-              <div className="mt-10 flex flex-wrap items-center gap-4">
+              <div className="mt-8 flex flex-wrap items-center gap-4">
 
                 <Link
                   href="/capabilities"
@@ -180,7 +181,7 @@ export default function AboutPage() {
 
             <div className="border-t border-white/20 pt-7 lg:col-span-4 lg:border-l lg:border-t-0 lg:pb-2 lg:pl-8">
 
-              <p className="text-[10px] font-semibold uppercase tracking-[0.24em] text-emerald-300">
+              <p className="text-[10px] font-semibold uppercase tracking-[0.22em] text-emerald-300">
                 Corporate Overview
               </p>
 
@@ -204,13 +205,13 @@ export default function AboutPage() {
           </div>
 
           {/* COMPANY FACTS */}
-          <div className="mt-20 grid border-y border-white/20 sm:mt-24 sm:grid-cols-3">
+          <div className="mt-16 grid border-y border-white/20 sm:mt-20 sm:grid-cols-3">
 
             <div className="py-7 sm:pr-8 sm:py-9">
               <p className="text-4xl font-semibold tracking-tight text-white sm:text-5xl">
                 2016
               </p>
-              <p className="mt-3 text-[10px] font-semibold uppercase tracking-[0.2em] text-slate-400">
+              <p className="mt-3 text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-400">
                 Year Established
               </p>
             </div>
@@ -219,7 +220,7 @@ export default function AboutPage() {
               <p className="text-3xl font-semibold tracking-tight text-white sm:text-4xl">
                 Bekasi
               </p>
-              <p className="mt-3 text-[10px] font-semibold uppercase tracking-[0.2em] text-slate-400">
+              <p className="mt-3 text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-400">
                 Corporate Headquarters
               </p>
             </div>
@@ -228,25 +229,24 @@ export default function AboutPage() {
               <p className="text-2xl font-semibold tracking-tight text-white sm:text-3xl">
                 General Contractor
               </p>
-              <p className="mt-3 text-[10px] font-semibold uppercase tracking-[0.2em] text-slate-400">
+              <p className="mt-3 text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-400">
                 Engineering & Construction
               </p>
             </div>
 
           </div>
 
-          <div className="mt-8 flex items-center justify-between">
-            <p className="text-[9px] font-medium uppercase tracking-[0.2em] text-white/40">
+          <div className="mt-7 flex items-center justify-between">
+            <p className="text-[10px] font-medium uppercase tracking-[0.16em] text-white/50">
               PT Bhaskara Buana Mulya
             </p>
-            <p className="text-[9px] font-medium uppercase tracking-[0.2em] text-white/40">
+            <p className="text-[10px] font-medium uppercase tracking-[0.16em] text-white/50">
               Corporate Profile / 01
             </p>
           </div>
 
         </div>
       </section>
-
 
       {/* CORPORATE HEADQUARTERS */}
       <section className="container-bbm py-16 sm:py-20 lg:py-24">
@@ -257,7 +257,7 @@ export default function AboutPage() {
 
             <div className="flex items-center gap-3">
               <span className="h-px w-8 bg-emerald-600" />
-              <p className="text-[10px] font-semibold uppercase tracking-[0.24em] text-emerald-700">
+              <p className="text-[10px] font-semibold uppercase tracking-[0.22em] text-emerald-600">
                 Our Headquarters
               </p>
             </div>
@@ -295,7 +295,7 @@ export default function AboutPage() {
           <div className="absolute bottom-6 left-6 right-6 flex flex-col justify-between gap-5 sm:bottom-10 sm:left-10 sm:right-10 sm:flex-row sm:items-end">
 
             <div>
-              <p className="text-[10px] font-semibold uppercase tracking-[0.24em] text-emerald-300">
+              <p className="text-[10px] font-semibold uppercase tracking-[0.22em] text-emerald-300">
                 Corporate Headquarters
               </p>
               <p className="mt-3 text-xl font-semibold tracking-tight text-white sm:text-3xl">
@@ -306,7 +306,7 @@ export default function AboutPage() {
               </p>
             </div>
 
-            <p className="text-[10px] font-medium uppercase tracking-[0.2em] text-white/70">
+            <p className="text-[10px] font-medium uppercase tracking-[0.16em] text-white/70">
               Established 2016
             </p>
 
@@ -316,9 +316,8 @@ export default function AboutPage() {
 
       </section>
 
-
       {/* WHO WE ARE */}
-      <section className="border-y border-slate-200 bg-[#f7f8f7]">
+      <section className="border-y border-slate-300 bg-slate-50">
 
         <div className="container-bbm py-20 sm:py-24 lg:py-32">
 
@@ -328,7 +327,7 @@ export default function AboutPage() {
 
               <div className="flex items-center gap-3">
                 <span className="h-px w-8 bg-emerald-600" />
-                <p className="text-[10px] font-semibold uppercase tracking-[0.24em] text-emerald-700">
+                <p className="text-[10px] font-semibold uppercase tracking-[0.22em] text-emerald-600">
                   Who We Are
                 </p>
               </div>
@@ -379,7 +378,7 @@ export default function AboutPage() {
 
                 <Link
                   href="/capabilities"
-                  className="group inline-flex items-center gap-3 border-b border-emerald-600 pb-2 text-xs font-semibold text-slate-900 transition-colors hover:text-emerald-700"
+                  className="group inline-flex items-center gap-3 border-b border-emerald-600 pb-2 text-xs font-semibold text-slate-900 transition-colors hover:text-emerald-600"
                 >
                   Explore Our Capabilities
                   <span className="transition-transform group-hover:translate-x-1" aria-hidden="true">↗</span>
@@ -387,7 +386,7 @@ export default function AboutPage() {
 
                 <Link
                   href="/industries"
-                  className="group inline-flex items-center gap-3 border-b border-slate-300 pb-2 text-xs font-semibold text-slate-900 transition-colors hover:border-emerald-600 hover:text-emerald-700"
+                  className="group inline-flex items-center gap-3 border-b border-slate-300 pb-2 text-xs font-semibold text-slate-900 transition-colors hover:border-emerald-600 hover:text-emerald-600"
                 >
                   Industries We Serve
                   <span className="transition-transform group-hover:translate-x-1" aria-hidden="true">↗</span>
@@ -443,7 +442,7 @@ export default function AboutPage() {
               </div>
 
               <div className="mt-12 border-t border-white/20 pt-5">
-                <p className="text-[9px] font-medium uppercase tracking-[0.2em] text-white/50">
+                <p className="text-[10px] font-medium uppercase tracking-[0.16em] text-white/50">
                   Experience / Development / Execution
                 </p>
               </div>
@@ -456,7 +455,6 @@ export default function AboutPage() {
 
       </section>
 
-
       {/* OUR JOURNEY */}
       <section className="bg-white">
 
@@ -468,7 +466,7 @@ export default function AboutPage() {
 
               <div className="flex items-center gap-3">
                 <span className="h-px w-8 bg-emerald-600" />
-                <p className="text-[10px] font-semibold uppercase tracking-[0.24em] text-emerald-700">
+                <p className="text-[10px] font-semibold uppercase tracking-[0.22em] text-emerald-600">
                   Our Journey
                 </p>
               </div>
@@ -498,7 +496,7 @@ export default function AboutPage() {
                   2016
                 </p>
 
-                <p className="mt-3 text-[10px] font-semibold uppercase tracking-[0.2em] text-slate-500">
+                <p className="mt-3 text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-500">
                   The Beginning of Our Journey
                 </p>
 
@@ -523,26 +521,24 @@ export default function AboutPage() {
                   >
 
                     <div className="relative z-10 flex h-10 w-10 items-center justify-center rounded-full border border-slate-300 bg-white transition-colors duration-300 hover:border-emerald-600">
-
                       <span className="h-2 w-2 rounded-full bg-emerald-600" />
-
                     </div>
 
                     <div className="border-t border-slate-200 pt-1">
 
                       <div className="flex flex-wrap items-center justify-between gap-3">
 
-                        <span className="text-[10px] font-semibold uppercase tracking-[0.2em] text-emerald-700">
+                        <span className="text-[10px] font-semibold uppercase tracking-[0.16em] text-emerald-600">
                           Phase {item.number}
                         </span>
 
-                        <span className="text-[9px] font-semibold uppercase tracking-[0.16em] text-slate-400">
+                        <span className="text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-400">
                           {item.period}
                         </span>
 
                       </div>
 
-                      <p className="mt-5 text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-400">
+                      <p className="mt-5 text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-400">
                         {item.subtitle}
                       </p>
 
@@ -570,7 +566,6 @@ export default function AboutPage() {
 
       </section>
 
-
       {/* BUSINESS APPROACH */}
       <section className="overflow-hidden bg-[#101c2b] text-white">
 
@@ -582,7 +577,7 @@ export default function AboutPage() {
 
               <div className="flex items-center gap-3">
                 <span className="h-px w-8 bg-emerald-400" />
-                <p className="text-[10px] font-semibold uppercase tracking-[0.24em] text-emerald-300">
+                <p className="text-[10px] font-semibold uppercase tracking-[0.22em] text-emerald-300">
                   Our Business Approach
                 </p>
               </div>
@@ -625,7 +620,7 @@ export default function AboutPage() {
           </div>
 
           {/* APPROACH PANELS */}
-          <div className="mt-16 grid gap-px border border-white/15 bg-white/15 sm:mt-20 sm:grid-cols-3">
+          <div className="mt-16 grid gap-px border border-white/20 bg-white/20 sm:mt-20 sm:grid-cols-3">
 
             {approach.map((item) => (
 
@@ -688,9 +683,8 @@ export default function AboutPage() {
 
       </section>
 
-
       {/* WORKING PRINCIPLES */}
-      <section className="bg-[#f7f8f7]">
+      <section className="bg-slate-50">
 
         <div className="container-bbm py-20 sm:py-24 lg:py-32">
 
@@ -700,7 +694,7 @@ export default function AboutPage() {
 
               <div className="flex items-center gap-3">
                 <span className="h-px w-8 bg-emerald-600" />
-                <p className="text-[10px] font-semibold uppercase tracking-[0.24em] text-emerald-700">
+                <p className="text-[10px] font-semibold uppercase tracking-[0.22em] text-emerald-600">
                   Our Working Principles
                 </p>
               </div>
@@ -730,7 +724,7 @@ export default function AboutPage() {
 
                 <div className="flex items-center justify-between">
 
-                  <span className="text-sm font-semibold tabular-nums text-emerald-700">
+                  <span className="text-sm font-semibold tabular-nums text-emerald-600">
                     {item.number}
                   </span>
 
@@ -756,7 +750,6 @@ export default function AboutPage() {
 
       </section>
 
-
       {/* CORPORATE INFORMATION */}
       <section className="bg-white">
 
@@ -768,7 +761,7 @@ export default function AboutPage() {
 
               <div className="flex items-center gap-3">
                 <span className="h-px w-8 bg-emerald-600" />
-                <p className="text-[10px] font-semibold uppercase tracking-[0.24em] text-emerald-700">
+                <p className="text-[10px] font-semibold uppercase tracking-[0.22em] text-emerald-600">
                   Corporate Information
                 </p>
               </div>
@@ -802,10 +795,10 @@ export default function AboutPage() {
 
                   <div
                     key={item}
-                    className="group flex items-center gap-5 border-b border-slate-200 py-5 last:border-b-0"
+                    className="group flex items-center gap-5 border-b border-slate-300 py-5 last:border-b-0"
                   >
 
-                    <span className="text-[11px] font-semibold tabular-nums text-emerald-700">
+                    <span className="text-[11px] font-semibold tabular-nums text-emerald-600">
                       {String(index + 1).padStart(2, "0")}
                     </span>
 
@@ -838,13 +831,12 @@ export default function AboutPage() {
 
       </section>
 
-
       {/* CLOSING CTA */}
       <section className="relative isolate overflow-hidden bg-[#101c2b] text-white">
 
-        <div className="absolute -right-32 -top-40 -z-10 h-[500px] w-[500px] rounded-full border border-white/[0.08]" />
-        <div className="absolute -right-16 -top-24 -z-10 h-[360px] w-[360px] rounded-full border border-white/[0.08]" />
-        <div className="absolute -bottom-48 left-1/3 -z-10 h-[420px] w-[420px] rounded-full border border-emerald-400/10" />
+        <div className="absolute -right-32 -top-40 -z-10 h-[500px] w-[500px] rounded-full border border-white/10" />
+        <div className="absolute -right-16 -top-24 -z-10 h-[360px] w-[360px] rounded-full border border-white/10" />
+        <div className="absolute -bottom-48 left-1/3 -z-10 h-[420px] w-[420px] rounded-full border border-emerald-400/20" />
 
         <div className="container-bbm relative py-20 sm:py-24 lg:py-32">
 
@@ -854,14 +846,14 @@ export default function AboutPage() {
 
               <div className="flex items-center gap-3">
                 <span className="h-px w-8 bg-emerald-400" />
-                <p className="text-[10px] font-semibold uppercase tracking-[0.24em] text-emerald-300">
+                <p className="text-[10px] font-semibold uppercase tracking-[0.22em] text-emerald-300">
                   Working Together
                 </p>
               </div>
 
               <h2 className="mt-7 max-w-4xl text-4xl font-semibold leading-[1.08] tracking-[-0.04em] text-white sm:text-5xl lg:text-7xl">
                 Let&apos;s Build the
-                <span className="block text-white/50">
+                <span className="block text-white/60">
                   Next Project
                 </span>
                 <span className="block text-emerald-400">
@@ -898,10 +890,10 @@ export default function AboutPage() {
 
           <div className="mt-16 border-t border-white/15 pt-6 sm:mt-20">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-              <p className="text-[9px] font-medium uppercase tracking-[0.2em] text-white/45">
+              <p className="text-[10px] font-medium uppercase tracking-[0.16em] text-white/50">
                 PT Bhaskara Buana Mulya
               </p>
-              <p className="text-[9px] font-medium uppercase tracking-[0.2em] text-white/45">
+              <p className="text-[10px] font-medium uppercase tracking-[0.16em] text-white/50">
                 Construction / Engineering / Project Execution
               </p>
             </div>
