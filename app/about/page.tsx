@@ -129,15 +129,14 @@ export default function AboutPage() {
               </div>
 
               <h1 className="mt-6 max-w-5xl text-5xl font-semibold leading-[1.04] tracking-[-0.045em] sm:mt-7 sm:text-6xl lg:text-7xl xl:text-[88px]">
-                Built on
-                <span className="block text-white/80">
-                  Experience.
-                </span>
-                <span className="block">
-                  Driven by
-                  <span className="text-emerald-400"> Capability.</span>
-                </span>
-              </h1>
+  Built on Experience.
+  <span className="block text-white">
+    Driven by{" "}
+    <span className="text-emerald-400">
+      Capability.
+    </span>
+  </span>
+</h1>
 
               <p className="mt-7 max-w-2xl text-base leading-8 text-slate-300 sm:mt-8 sm:text-lg sm:leading-9">
                 PT Bhaskara Buana Mulya is an Indonesian General
