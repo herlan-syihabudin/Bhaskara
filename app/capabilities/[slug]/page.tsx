@@ -353,7 +353,7 @@ export default function CapabilityPage({
               {capability.category}
             </p>
 
-            <h1 className="mt-5 text-4xl font-semibold leading-[1.12] tracking-tight md:text-6xl lg:text-7xl">
+            <h1 className="mt-5 text-4xl font-semibold leading-[1.12] tracking-tight text-white md:text-6xl lg:text-7xl">
               {capability.title}
             </h1>
 
@@ -698,7 +698,7 @@ export default function CapabilityPage({
                 Start a Conversation
               </span>
 
-              <h2 className="mt-6 text-3xl font-semibold leading-tight tracking-tight md:text-5xl">
+              <h2 className="mt-6 text-3xl font-semibold leading-tight tracking-tight text-white md:text-5xl">
                 Discuss Your
                 <span className="block text-slate-400">
                   Next Project.
