@@ -17,13 +17,13 @@ const links = [
 export default function Header() {
   const [open, setOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
-  const [heroDark, setHeroDark] = useState(false);
 
   const pathname = usePathname();
   const menuButtonRef = useRef<HTMLButtonElement>(null);
 
-  // HEADER THEME
-  const isHeroTop = heroDark && !scrolled;
+  const isHome = pathname === "/";
+  const isHeroPage = pathname === "/" || pathname === "/about";
+  const isHeroTop = isHeroPage && !scrolled;
   const lightHeader = !isHeroTop;
 
   const isActive = (href: string) =>
@@ -57,46 +57,9 @@ export default function Header() {
     };
   }, []);
 
-  // CLOSE MENU & RESET SCROLL WHEN ROUTE CHANGES
+  // CLOSE MENU WHEN ROUTE CHANGES
   useEffect(() => {
     setOpen(false);
-
-    const frame = window.requestAnimationFrame(() => {
-      setScrolled(window.scrollY > 60);
-    });
-
-    return () => window.cancelAnimationFrame(frame);
-  }, [pathname]);
-
-  // AUTOMATIC HERO THEME DETECTION
-  useEffect(() => {
-    const main = document.querySelector("main");
-
-    if (!main) {
-      setHeroDark(false);
-      return;
-    }
-
-    const updateHeroTheme = () => {
-      const hero = main.querySelector<HTMLElement>(
-        "[data-hero-theme]"
-      );
-
-      setHeroDark(hero?.dataset.heroTheme === "dark");
-    };
-
-    updateHeroTheme();
-
-    const observer = new MutationObserver(updateHeroTheme);
-
-    observer.observe(main, {
-      childList: true,
-      subtree: true,
-      attributes: true,
-      attributeFilter: ["data-hero-theme"],
-    });
-
-    return () => observer.disconnect();
   }, [pathname]);
 
   // CLOSE MENU WITH ESCAPE
@@ -143,12 +106,14 @@ export default function Header() {
   return (
     <header
       className={`${
-        heroDark ? "fixed inset-x-0 top-0" : "sticky top-0"
+        isHeroPage ? "fixed inset-x-0 top-0" : "sticky top-0"
       } z-[100] w-full border-b transition-all duration-300 ease-in-out motion-reduce:transition-none ${headerStyle}`}
     >
       <div
         className={`container-bbm flex items-center justify-between gap-5 transition-all duration-300 ${
-          scrolled ? "min-h-[72px]" : "min-h-[84px]"
+          isHeroPage && scrolled
+            ? "min-h-[72px]"
+            : "min-h-[84px]"
         }`}
       >
         {/* BRAND */}
@@ -174,7 +139,6 @@ export default function Header() {
             <span className="text-[13px] font-bold leading-tight tracking-tight sm:text-sm lg:text-[15px]">
               PT Bhaskara Buana Mulya
             </span>
-
             <span className="mt-0.5 text-[10px] font-medium uppercase tracking-[0.16em] opacity-70 sm:text-[11px]">
               General Contractor & Engineering
             </span>
@@ -218,7 +182,6 @@ export default function Header() {
             className={`group inline-flex min-h-[46px] items-center justify-center gap-3 px-5 text-[13px] font-semibold tracking-wide transition-all duration-300 ${contactStyle}`}
           >
             Contact
-
             <span
               aria-hidden="true"
               className="transition-transform duration-300 group-hover:translate-x-1"
@@ -236,7 +199,9 @@ export default function Header() {
           aria-expanded={open}
           aria-controls="mobile-nav"
           aria-label={
-            open ? "Close navigation menu" : "Open navigation menu"
+            open
+              ? "Close navigation menu"
+              : "Open navigation menu"
           }
           className={`relative z-[110] inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-md transition-all duration-300 md:hidden ${
             lightHeader
