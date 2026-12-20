@@ -70,9 +70,33 @@ export default function Header() {
 
   // AUTOMATIC HERO THEME DETECTION
   useEffect(() => {
-    const hero = document.querySelector<HTMLElement>("[data-hero-theme]");
+    const main = document.querySelector("main");
 
-    setHeroDark(hero?.dataset.heroTheme === "dark");
+    if (!main) {
+      setHeroDark(false);
+      return;
+    }
+
+    const updateHeroTheme = () => {
+      const hero = main.querySelector<HTMLElement>(
+        "[data-hero-theme]"
+      );
+
+      setHeroDark(hero?.dataset.heroTheme === "dark");
+    };
+
+    updateHeroTheme();
+
+    const observer = new MutationObserver(updateHeroTheme);
+
+    observer.observe(main, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ["data-hero-theme"],
+    });
+
+    return () => observer.disconnect();
   }, [pathname]);
 
   // CLOSE MENU WITH ESCAPE
@@ -177,7 +201,9 @@ export default function Header() {
                 <span
                   aria-hidden="true"
                   className={`absolute bottom-1 left-0 h-[2px] bg-emerald-500 transition-all duration-300 ${
-                    active ? "w-full" : "w-0 group-hover:w-full"
+                    active
+                      ? "w-full"
+                      : "w-0 group-hover:w-full"
                   }`}
                 />
               </Link>
