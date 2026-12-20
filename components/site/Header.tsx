@@ -14,17 +14,6 @@ const links = [
   { href: "/insights", label: "Insights" },
 ];
 
-const heroRoutes = [
-  "/",              // home — hero dark
-  "/about",         // about — hero dark
-  "/capabilities",  // capabilities — hero dark
-  "/services",      // services — hero dark (cek ServicesHero)
-  "/projects",      // projects — hero dark
-  // /industries    — hero light — sticky putih
-  // /insights      — hero light — sticky putih
-  // /contact       — hero light — sticky putih
-];
-
 export default function Header() {
   const [open, setOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
@@ -32,11 +21,8 @@ export default function Header() {
   const pathname = usePathname();
   const menuButtonRef = useRef<HTMLButtonElement>(null);
 
-  const isHeroPage =
-    heroRoutes.includes(pathname) ||
-    pathname.startsWith("/capabilities/") ||
-    pathname.startsWith("/projects/");
-
+  const isHome = pathname === "/";
+  const isHeroPage = pathname === "/" || pathname === "/about";
   const isHeroTop = isHeroPage && !scrolled;
   const lightHeader = !isHeroTop;
 
@@ -71,10 +57,9 @@ export default function Header() {
     };
   }, []);
 
-  // CLOSE MENU & RESET SCROLL STATE WHEN ROUTE CHANGES
+  // CLOSE MENU WHEN ROUTE CHANGES
   useEffect(() => {
     setOpen(false);
-    setScrolled(window.scrollY > 60);
   }, [pathname]);
 
   // CLOSE MENU WITH ESCAPE
