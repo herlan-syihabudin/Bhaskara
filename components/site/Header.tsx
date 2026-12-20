@@ -70,9 +70,7 @@ export default function Header() {
 
   // AUTOMATIC HERO THEME DETECTION
   useEffect(() => {
-    const hero = document.querySelector<HTMLElement>(
-      "section[data-hero-theme]"
-    );
+    const hero = document.querySelector<HTMLElement>("[data-hero-theme]");
 
     setHeroDark(hero?.dataset.heroTheme === "dark");
   }, [pathname]);
@@ -107,14 +105,14 @@ export default function Header() {
   const navLink = (href: string) => {
     const active = isActive(href);
 
-    return `group relative inline-flex min-h-[44px] items-center px-3 text-[13px] font-medium tracking-[0.025em] transition-colors duration-300 ${
+    return `group relative inline-flex min-h-[44px] items-center text-[13px] font-medium tracking-[0.025em] transition-colors duration-300 ${
       lightHeader
         ? active
-          ? "bg-emerald-50 text-emerald-700"
-          : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+          ? "text-emerald-700"
+          : "text-slate-600 hover:text-emerald-700"
         : active
-          ? "bg-emerald-500/20 text-emerald-300"
-          : "text-white/85 hover:bg-white/10 hover:text-white"
+          ? "text-emerald-400"
+          : "text-white/85 hover:text-emerald-400"
     }`;
   };
 
@@ -162,7 +160,7 @@ export default function Header() {
         {/* DESKTOP NAVIGATION */}
         <nav
           aria-label="Main navigation"
-          className="hidden items-center gap-1 md:flex lg:gap-2"
+          className="hidden items-center gap-5 md:flex lg:gap-7"
         >
           {links.map(({ href, label }) => {
             const active = isActive(href);
@@ -175,6 +173,13 @@ export default function Header() {
                 aria-current={active ? "page" : undefined}
               >
                 {label}
+
+                <span
+                  aria-hidden="true"
+                  className={`absolute bottom-1 left-0 h-[2px] bg-emerald-500 transition-all duration-300 ${
+                    active ? "w-full" : "w-0 group-hover:w-full"
+                  }`}
+                />
               </Link>
             );
           })}
@@ -184,7 +189,7 @@ export default function Header() {
             aria-current={
               isActive("/contact") ? "page" : undefined
             }
-            className={`group ml-3 inline-flex min-h-[46px] items-center justify-center gap-3 px-5 text-[13px] font-semibold tracking-wide transition-all duration-300 ${contactStyle}`}
+            className={`group inline-flex min-h-[46px] items-center justify-center gap-3 px-5 text-[13px] font-semibold tracking-wide transition-all duration-300 ${contactStyle}`}
           >
             Contact
 
