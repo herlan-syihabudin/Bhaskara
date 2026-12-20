@@ -1,4 +1,3 @@
-
 import Link from "next/link";
 import Image from "next/image";
 import type { Metadata } from "next";
@@ -88,7 +87,7 @@ export default function ProjectsPage() {
               </span>
             </div>
 
-            <h1 className="mt-8 text-4xl font-semibold leading-[1.12] tracking-tight md:text-6xl lg:text-7xl">
+            <h1 className="mt-8 text-4xl font-semibold leading-[1.12] tracking-tight text-white md:text-6xl lg:text-7xl">
               Selected Project
               <span className="block text-emerald-400">
                 Experience.
@@ -121,7 +120,7 @@ export default function ProjectsPage() {
 
               <Link
                 href="/contact"
-                className="text-sm font-medium text-white transition hover:text-emerald-300"
+                className="text-sm font-medium text-white transition hover:text-emerald-400"
               >
                 Discuss Your Project ↗
               </Link>
@@ -248,7 +247,7 @@ export default function ProjectsPage() {
                 {featuredProject.category}
               </span>
 
-              <h3 className="mt-6 text-3xl font-semibold leading-tight tracking-tight md:text-4xl">
+              <h3 className="mt-6 text-3xl font-semibold leading-tight tracking-tight text-white md:text-4xl">
                 {featuredProject.title}
               </h3>
 
