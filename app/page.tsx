@@ -247,9 +247,10 @@ export default function HomePage() {
 
     </div>
 
-    {/* CORPORATE INFORMATION BAR */}
+    
+{/* CORPORATE INFORMATION BAR */}
 
-    <div className="mt-16 border-t border-white/25 pt-7 sm:mt-20">
+<div className="mt-16 border-t border-white/25 pt-7 sm:mt-20">
   <div className="grid gap-7 sm:grid-cols-2 lg:grid-cols-4 lg:gap-8">
 
     <div>
@@ -263,13 +264,10 @@ export default function HomePage() {
 
     <div>
       <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-white/55">
-        Headquarters
+        Project Scope
       </p>
-      <p className="mt-2 text-base font-medium text-white">
-        Bekasi, West Java
-      </p>
-      <p className="mt-1 text-xs text-white/65">
-        Indonesia
+      <p className="mt-2 text-base font-medium leading-snug text-white sm:text-lg">
+        Civil, Structural & MEP
       </p>
     </div>
 
@@ -277,7 +275,7 @@ export default function HomePage() {
       <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-white/55">
         Core Expertise
       </p>
-      <p className="mt-2 text-base font-medium text-white">
+      <p className="mt-2 text-base font-medium leading-snug text-white sm:text-lg">
         Construction & Engineering
       </p>
     </div>
@@ -286,7 +284,7 @@ export default function HomePage() {
       <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-white/55">
         Project Focus
       </p>
-      <p className="mt-2 text-base font-medium text-white">
+      <p className="mt-2 text-base font-medium leading-snug text-white sm:text-lg">
         Industrial & Commercial
       </p>
     </div>
