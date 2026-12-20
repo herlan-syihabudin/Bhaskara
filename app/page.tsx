@@ -255,11 +255,11 @@ export default function HomePage() {
 
         <div>
           <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-white/45">
-            Established
+            Delivery Approach
           </p>
 
           <p className="mt-2 text-xl font-medium tracking-tight text-white sm:text-2xl">
-            2016
+            Coordinated Project Execution
           </p>
         </div>
 
