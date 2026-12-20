@@ -115,7 +115,7 @@ export default function AboutPage() {
         <div className="absolute inset-0 -z-10 bg-gradient-to-t from-[#101c2b] via-transparent to-[#101c2b]/20" />
 
         {/* HERO CONTENT */}
-        <div className="container-bbm relative pb-14 pt-10 sm:pb-16 sm:pt-12 lg:pb-20 lg:pt-14">
+        <div className="container-bbm relative pb-14 pt-28 sm:pb-16 sm:pt-32 lg:pb-20 lg:pt-36">
 
           <div className="grid gap-12 lg:grid-cols-12 lg:items-end lg:gap-10">
 
