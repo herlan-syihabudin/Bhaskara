@@ -98,7 +98,10 @@ export default function AboutPage() {
     <main className="overflow-hidden bg-white text-slate-900">
 
       {/* HERO */}
-      <section className="relative isolate overflow-hidden bg-[#101c2b] text-white">
+      <section
+  data-hero-theme="dark"
+  className="relative isolate overflow-hidden bg-[#101c2b] text-white"
+>
 
         <div className="absolute inset-0 -z-20">
           <Image
