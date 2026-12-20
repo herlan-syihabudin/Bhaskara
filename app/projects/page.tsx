@@ -56,7 +56,10 @@ export default function ProjectsPage() {
     <main className="bg-white">
 
       {/* HERO */}
-      <section className="relative overflow-hidden bg-[#101b27] text-white">
+      <section
+  data-hero-theme="dark"
+  className="relative overflow-hidden bg-[#101b27] text-white"
+>
         {featuredProject?.images?.[0]?.src && (
           <div className="absolute inset-0">
             <Image
