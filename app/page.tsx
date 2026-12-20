@@ -87,6 +87,7 @@ export default function HomePage() {
 
 <section
   id="hero"
+  data-hero-theme="dark"
   aria-labelledby="hero-heading"
   className="relative isolate flex min-h-[100svh] w-full flex-col justify-end overflow-hidden bg-[#101C2B]"
 >
