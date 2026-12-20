@@ -118,7 +118,7 @@ export default function IndustriesPage() {
 
       {/* HERO */}
       <section className="relative border-b border-slate-200">
-        <div className="container-bbm pb-16 pt-24 sm:pb-20 sm:pt-32 lg:pt-36">
+  <div className="container-bbm pb-16 pt-12 sm:pb-20 sm:pt-16 lg:pt-20">
 
           <div className="grid gap-12 lg:grid-cols-12 lg:items-end">
 
