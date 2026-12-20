@@ -22,7 +22,8 @@ export default function Header() {
   const menuButtonRef = useRef<HTMLButtonElement>(null);
 
   const isHome = pathname === "/";
-  const isHeroTop = isHome && !scrolled;
+  const isHeroPage = pathname === "/" || pathname === "/about";
+  const isHeroTop = isHeroPage && !scrolled;
   const lightHeader = !isHeroTop;
 
   const isActive = (href: string) =>
@@ -105,12 +106,12 @@ export default function Header() {
   return (
     <header
       className={`${
-        isHome ? "fixed inset-x-0 top-0" : "sticky top-0"
+        isHeroPage ? "fixed inset-x-0 top-0" : "sticky top-0"
       } z-[100] w-full border-b transition-all duration-300 ease-in-out motion-reduce:transition-none ${headerStyle}`}
     >
       <div
         className={`container-bbm flex items-center justify-between gap-5 transition-all duration-300 ${
-          isHome && scrolled
+          isHeroPage && scrolled
             ? "min-h-[72px]"
             : "min-h-[84px]"
         }`}
