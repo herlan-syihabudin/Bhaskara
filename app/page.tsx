@@ -250,58 +250,49 @@ export default function HomePage() {
     {/* CORPORATE INFORMATION BAR */}
 
     <div className="mt-16 border-t border-white/25 pt-7 sm:mt-20">
+  <div className="grid gap-7 sm:grid-cols-2 lg:grid-cols-4 lg:gap-8">
 
-      <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
+    <div>
+      <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-white/55">
+        Delivery Approach
+      </p>
+      <p className="mt-2 text-base font-medium leading-snug tracking-tight text-white sm:text-lg">
+        Coordinated Project Execution
+      </p>
+    </div>
 
-        <div>
-          <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-white/45">
-            Delivery Approach
-          </p>
+    <div>
+      <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-white/55">
+        Headquarters
+      </p>
+      <p className="mt-2 text-base font-medium text-white">
+        Bekasi, West Java
+      </p>
+      <p className="mt-1 text-xs text-white/65">
+        Indonesia
+      </p>
+    </div>
 
-          <p className="mt-2 text-xl font-medium tracking-tight text-white sm:text-2xl">
-            Coordinated Project Execution
-          </p>
-        </div>
+    <div>
+      <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-white/55">
+        Core Expertise
+      </p>
+      <p className="mt-2 text-base font-medium text-white">
+        Construction & Engineering
+      </p>
+    </div>
 
-        <div>
-          <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-white/45">
-            Headquarters
-          </p>
-
-          <p className="mt-2 text-sm font-medium text-white sm:text-base">
-            Bekasi, West Java
-          </p>
-
-          <p className="mt-1 text-xs text-white/55">
-            Indonesia
-          </p>
-        </div>
-
-        <div>
-          <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-white/45">
-            Core Expertise
-          </p>
-
-          <p className="mt-2 text-sm font-medium text-white sm:text-base">
-            Construction & Engineering
-          </p>
-        </div>
-
-        <div>
-          <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-white/45">
-            Project Focus
-          </p>
-
-          <p className="mt-2 text-sm font-medium text-white sm:text-base">
-            Industrial & Commercial
-          </p>
-        </div>
-
-      </div>
-
+    <div>
+      <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-white/55">
+        Project Focus
+      </p>
+      <p className="mt-2 text-base font-medium text-white">
+        Industrial & Commercial
+      </p>
     </div>
 
   </div>
+</div>
 
   {/* SCROLL INDICATOR - DESKTOP */}
 
