@@ -129,7 +129,10 @@ export default function AboutPage() {
               </div>
 
               <h1 className="mt-6 max-w-5xl text-5xl font-semibold leading-[1.04] tracking-[-0.045em] sm:mt-7 sm:text-6xl lg:text-7xl xl:text-[88px]">
-  Built on Experience.
+  <span className="block text-white">
+    Built on Experience.
+  </span>
+
   <span className="block text-white">
     Driven by{" "}
     <span className="text-emerald-400">
