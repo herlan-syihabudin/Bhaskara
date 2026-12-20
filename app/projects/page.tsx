@@ -8,25 +8,40 @@ import { projects } from "@/lib/projectsData";
    SEO METADATA
 ================================= */
 
+const baseUrl = (
+  process.env.NEXT_PUBLIC_SITE_URL ||
+  "https://bhaskara-lqtk.vercel.app"
+).replace(/\/$/, "");
+
+const pageUrl = `${baseUrl}/projects`;
+
 export const metadata: Metadata = {
   title: "Selected Projects | PT Bhaskara Buana Mulya",
   description:
-    "Explore selected industrial, commercial, civil, structural, and MEP projects by PT Bhaskara Buana Mulya.",
+    "Explore selected construction and engineering projects by PT Bhaskara Buana Mulya, covering industrial, commercial, civil, structural, and MEP works.",
+
   keywords: [
     "industrial construction projects",
     "general contractor project portfolio",
     "industrial contractor Indonesia",
     "civil and structural projects",
     "MEP engineering projects",
-    "Main Contractor Indonesia",
+    "construction project experience",
     "PT Bhaskara Buana Mulya",
   ],
+
+  alternates: {
+    canonical: pageUrl,
+  },
+
   openGraph: {
     title: "Selected Projects | PT Bhaskara Buana Mulya",
     description:
-      "Selected construction and engineering project experience by PT Bhaskara Buana Mulya.",
-    type: "website",
+      "Selected construction and engineering project experience by PT Bhaskara Buana Mulya for industrial and commercial facilities.",
+    url: pageUrl,
+    siteName: "PT Bhaskara Buana Mulya",
     locale: "id_ID",
+    type: "website",
   },
 };
 
@@ -67,6 +82,7 @@ export default function ProjectsPage() {
 
             <div className="flex items-center gap-3">
               <span className="h-px w-10 bg-emerald-400" />
+
               <span className="text-xs font-semibold uppercase tracking-[0.22em] text-emerald-300">
                 Projects / Portofolio
               </span>
@@ -81,15 +97,17 @@ export default function ProjectsPage() {
 
             <p className="mt-8 max-w-2xl text-lg leading-8 text-slate-300">
               Industrial & Commercial Construction Works
-              delivered through coordinated engineering,
+              supported by coordinated engineering,
               construction management, and project execution.
             </p>
 
             <p className="mt-5 max-w-2xl text-sm leading-8 text-slate-400">
-              PT Bhaskara Buana Mulya melaksanakan pekerjaan
-              konstruksi dan engineering untuk berbagai kebutuhan
-              industri dan komersial, dengan peran sebagai
-              Main Contractor sesuai ruang lingkup pekerjaan.
+              PT Bhaskara Buana Mulya memiliki pengalaman
+              dalam pelaksanaan pekerjaan konstruksi dan
+              engineering untuk berbagai kebutuhan industri
+              dan komersial, mencakup pekerjaan sipil,
+              struktural, elektrikal, mekanikal, plumbing,
+              serta pengembangan fasilitas.
             </p>
 
             <div className="mt-10 flex flex-wrap items-center gap-6">
@@ -111,10 +129,12 @@ export default function ProjectsPage() {
           </div>
 
           <div className="mt-20 grid max-w-3xl grid-cols-2 gap-8 border-t border-white/20 pt-7 md:grid-cols-3">
+
             <div>
               <p className="text-xs uppercase tracking-[0.16em] text-slate-400">
                 Project Portfolio
               </p>
+
               <p className="mt-2 text-sm font-medium text-white">
                 Selected Experience
               </p>
@@ -124,6 +144,7 @@ export default function ProjectsPage() {
               <p className="text-xs uppercase tracking-[0.16em] text-slate-400">
                 Sector
               </p>
+
               <p className="mt-2 text-sm font-medium text-white">
                 Industrial & Commercial
               </p>
@@ -131,12 +152,14 @@ export default function ProjectsPage() {
 
             <div className="col-span-2 md:col-span-1">
               <p className="text-xs uppercase tracking-[0.16em] text-slate-400">
-                Project Role
+                Project Focus
               </p>
+
               <p className="mt-2 text-sm font-medium text-white">
-                Main Contractor
+                Construction & Engineering
               </p>
             </div>
+
           </div>
         </div>
       </section>
@@ -144,6 +167,7 @@ export default function ProjectsPage() {
       {/* INTRODUCTION */}
       <section className="container-bbm py-24 md:py-28">
         <div className="grid gap-12 lg:grid-cols-12 lg:gap-16">
+
           <div className="lg:col-span-5">
             <span className="text-xs font-semibold uppercase tracking-[0.2em] text-emerald-700">
               Our Experience
@@ -172,17 +196,20 @@ export default function ProjectsPage() {
               serta pekerjaan interior dan fasilitas pendukung.
             </p>
           </div>
+
         </div>
       </section>
 
       {/* FEATURED PROJECT */}
       {featuredProject && (
         <section className="container-bbm pb-24">
+
           <div className="mb-8 flex items-center justify-between gap-4">
             <div>
               <span className="text-xs font-semibold uppercase tracking-[0.2em] text-emerald-700">
                 Project Highlight
               </span>
+
               <h2 className="mt-3 text-2xl font-semibold text-slate-900 md:text-3xl">
                 Featured Project
               </h2>
@@ -197,6 +224,7 @@ export default function ProjectsPage() {
             href={`/projects/${featuredProject.slug}`}
             className="group grid overflow-hidden bg-[#142331] text-white lg:grid-cols-2"
           >
+
             <div className="relative min-h-[300px] overflow-hidden bg-slate-200 md:min-h-[440px]">
               {featuredProject.images?.[0]?.src && (
                 <Image
@@ -215,6 +243,7 @@ export default function ProjectsPage() {
             </div>
 
             <div className="flex flex-col justify-center p-8 md:p-12 lg:p-16">
+
               <span className="text-xs font-semibold uppercase tracking-[0.2em] text-emerald-400">
                 {featuredProject.category}
               </span>
@@ -225,6 +254,7 @@ export default function ProjectsPage() {
 
               <div className="mt-5 flex flex-wrap items-center gap-3 text-xs text-slate-400">
                 <span>{featuredProject.role}</span>
+
                 {featuredProject.year && (
                   <>
                     <span>•</span>
@@ -241,20 +271,26 @@ export default function ProjectsPage() {
                 <span className="text-sm font-semibold">
                   Explore Project
                 </span>
+
                 <span className="text-xl transition-transform group-hover:translate-x-2">
                   →
                 </span>
               </div>
+
             </div>
           </Link>
         </section>
       )}
 
       {/* PROJECT PORTFOLIO */}
-      <section id="project-portfolio" className="bg-[#f4f6f5] py-24 md:py-28">
+      <section
+        id="project-portfolio"
+        className="bg-[#f4f6f5] py-24 md:py-28"
+      >
         <div className="container-bbm">
 
           <div className="flex flex-col justify-between gap-6 md:flex-row md:items-end">
+
             <div className="max-w-2xl">
               <span className="text-xs font-semibold uppercase tracking-[0.2em] text-emerald-700">
                 Project Portfolio
@@ -274,10 +310,12 @@ export default function ProjectsPage() {
             <span className="text-xs font-medium uppercase tracking-[0.16em] text-slate-400">
               Project Documentation
             </span>
+
           </div>
 
           {remainingProjects.length > 0 ? (
             <div className="mt-14 grid gap-x-6 gap-y-12 md:grid-cols-2 lg:grid-cols-3">
+
               {remainingProjects.map((p, index) => (
                 <Link
                   key={p.slug}
@@ -285,7 +323,9 @@ export default function ProjectsPage() {
                   aria-label={`Lihat proyek ${p.title}`}
                   className="group flex flex-col"
                 >
+
                   <div className="relative aspect-[4/3] overflow-hidden bg-slate-200">
+
                     {p.images?.[0]?.src && (
                       <Image
                         src={p.images[0].src}
@@ -308,9 +348,11 @@ export default function ProjectsPage() {
                     <span className="absolute bottom-4 right-5 text-3xl font-light text-white/80">
                       {String(index + 2).padStart(2, "0")}
                     </span>
+
                   </div>
 
                   <div className="flex flex-1 flex-col pt-6">
+
                     <div className="flex flex-wrap items-center gap-2 text-[11px] font-medium uppercase tracking-[0.12em] text-slate-500">
                       <span>{p.role}</span>
 
@@ -339,9 +381,11 @@ export default function ProjectsPage() {
                         →
                       </span>
                     </div>
+
                   </div>
                 </Link>
               ))}
+
             </div>
           ) : (
             <div className="mt-12 border border-slate-200 bg-white p-8">
@@ -350,106 +394,14 @@ export default function ProjectsPage() {
               </p>
             </div>
           )}
-        </div>
-      </section>
 
-      {/* PROJECT EXECUTION */}
-      <section className="bg-[#101b27] py-24 text-white md:py-28">
-        <div className="container-bbm">
-          <div className="grid gap-12 lg:grid-cols-12 lg:gap-16">
-
-            <div className="lg:col-span-5">
-              <span className="text-xs font-semibold uppercase tracking-[0.2em] text-emerald-400">
-                Project Execution
-              </span>
-
-              <h2 className="mt-5 text-3xl font-semibold leading-tight tracking-tight md:text-4xl">
-                A Coordinated Approach
-                <span className="block text-slate-400">
-                  to Project Delivery.
-                </span>
-              </h2>
-
-              <p className="mt-7 text-sm leading-8 text-slate-300">
-                Dalam pelaksanaan proyek, BBM mengutamakan
-                kejelasan scope pekerjaan, koordinasi engineering,
-                perencanaan sumber daya, pengadaan material,
-                serta pengawasan pekerjaan di lapangan.
-              </p>
-
-              <p className="mt-5 text-sm leading-8 text-slate-400">
-                Setiap pekerjaan dilaksanakan berdasarkan
-                kebutuhan teknis, spesifikasi, kondisi lapangan,
-                dan ketentuan kontrak yang disepakati bersama
-                pemberi kerja.
-              </p>
-
-              <Link
-                href="/capabilities"
-                className="mt-9 inline-flex items-center gap-3 border-b border-emerald-400 pb-2 text-sm font-medium text-white transition hover:text-emerald-300"
-              >
-                Explore Our Capabilities
-                <span aria-hidden="true">↗</span>
-              </Link>
-            </div>
-
-            <div className="lg:col-span-7">
-              <div className="border-t border-white/20">
-                {[
-                  {
-                    number: "01",
-                    title: "Project Planning",
-                    desc: "Klarifikasi lingkup pekerjaan, kebutuhan teknis, jadwal, dan sumber daya proyek.",
-                  },
-                  {
-                    number: "02",
-                    title: "Engineering Coordination",
-                    desc: "Koordinasi gambar, spesifikasi, metode kerja, dan kebutuhan antarbidang.",
-                  },
-                  {
-                    number: "03",
-                    title: "Procurement & Resources",
-                    desc: "Koordinasi pengadaan material, peralatan, tenaga kerja, dan subcontractor.",
-                  },
-                  {
-                    number: "04",
-                    title: "Site Execution",
-                    desc: "Koordinasi pelaksanaan pekerjaan, pemantauan progres, serta pengawasan lapangan.",
-                  },
-                  {
-                    number: "05",
-                    title: "Quality & Handover",
-                    desc: "Pemeriksaan hasil pekerjaan, dokumentasi, dan serah terima sesuai lingkup kontrak.",
-                  },
-                ].map((item) => (
-                  <div
-                    key={item.number}
-                    className="grid gap-4 border-b border-white/20 py-7 sm:grid-cols-[70px_1fr]"
-                  >
-                    <span className="text-sm font-semibold tracking-wider text-emerald-400">
-                      {item.number}
-                    </span>
-
-                    <div>
-                      <h3 className="text-lg font-semibold">
-                        {item.title}
-                      </h3>
-
-                      <p className="mt-2 max-w-xl text-sm leading-7 text-slate-400">
-                        {item.desc}
-                      </p>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
         </div>
       </section>
 
       {/* CONFIDENTIALITY */}
       <section className="container-bbm py-16 md:py-20">
         <div className="flex gap-5 border-l-2 border-emerald-600 pl-6">
+
           <div>
             <span className="text-xs font-semibold uppercase tracking-[0.18em] text-emerald-700">
               Project Confidentiality
@@ -463,13 +415,16 @@ export default function ProjectsPage() {
               tender atau komunikasi resmi dengan calon pemberi kerja.
             </p>
           </div>
+
         </div>
       </section>
 
       {/* CTA */}
       <section className="bg-[#eaf0ed]">
         <div className="container-bbm py-20 md:py-24">
+
           <div className="flex flex-col justify-between gap-10 md:flex-row md:items-end">
+
             <div className="max-w-2xl">
               <span className="text-xs font-semibold uppercase tracking-[0.2em] text-emerald-700">
                 Start a Conversation
@@ -497,6 +452,7 @@ export default function ProjectsPage() {
               Konsultasikan Proyek Anda
               <span aria-hidden="true">↗</span>
             </Link>
+
           </div>
         </div>
       </section>
