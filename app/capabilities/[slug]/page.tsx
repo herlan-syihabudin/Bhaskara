@@ -308,7 +308,10 @@ export default function CapabilityPage({
       />
 
       {/* HERO */}
-      <section className="relative overflow-hidden bg-slate-950 text-white">
+      <section
+  data-hero-theme="dark"
+  className="relative overflow-hidden bg-slate-950 text-white"
+>
         <div className="absolute inset-0">
           <Image
             src={capability.image}
