@@ -131,13 +131,13 @@ export default function CapabilitiesPage() {
               </span>
             </div>
 
-            <h1 className="mt-8 text-4xl font-semibold leading-[1.08] tracking-[-0.045em] sm:text-5xl md:text-6xl lg:text-[76px]">
-              Construction &
-              <span className="block text-emerald-400">
-                Engineering
-              </span>
-              Capabilities
-            </h1>
+            <h1 className="mt-8 text-4xl font-bold leading-[1.08] tracking-[-0.045em] text-white sm:text-5xl md:text-6xl lg:text-[76px]">
+  Construction &amp;
+  <span className="block text-[#34D399]">
+    Engineering
+  </span>
+  Capabilities
+</h1>
 
             <p className="mt-7 max-w-2xl text-base leading-8 text-slate-200 md:text-lg md:leading-9">
               Dari pekerjaan elektrikal hingga konstruksi bangunan, kami
