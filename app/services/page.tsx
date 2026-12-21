@@ -1,67 +1,69 @@
-
 import type { Metadata } from "next";
 
 import ServicesHero from "@/components/services/ServicesHero";
-import ServiceList from "@/components/services/ServiceList";
+import ServiceList, { type ServiceItem } from "@/components/services/ServiceList";
 import DeliveryModel from "@/components/services/DeliveryModel";
 import CallToAction from "@/components/home/CallToAction";
 
 const baseUrl = (
-  process.env.NEXT_PUBLIC_SITE_URL ||
-  "https://bhaskara-lqtk.vercel.app"
+  process.env.NEXT_PUBLIC_SITE_URL || "https://bhaskara-lqtk.vercel.app"
 ).replace(/\/$/, "");
 
 const pageUrl = `${baseUrl}/services`;
 const organizationId = `${baseUrl}/#organization`;
 const websiteId = `${baseUrl}/#website`;
 
-const pageTitle =
-  "Layanan Konstruksi & Engineering | PT Bhaskara Buana Mulya";
-
+const pageTitle = "Layanan Konstruksi & Engineering | PT Bhaskara Buana Mulya";
 const pageDescription =
-  "PT Bhaskara Buana Mulya menyediakan layanan General Contracting, Civil & Structural Construction, Electrical & Mechanical Installation, Interior Fit-Out & Renovation, serta Industrial Supply & Procurement untuk proyek industri dan komersial.";
+  "General contracting, sipil & struktur, instalasi MEP, interior fit-out & renovasi, serta pengadaan industri untuk fasilitas komersial dan pabrik.";
 
-const services = [
+export const SERVICES: readonly ServiceItem[] = [
   {
     id: "general-contracting",
+    code: "01",
     name: "General Contracting",
+    subtitle: "Kontraktor Utama",
     description:
-      "Layanan kontraktor umum yang mencakup koordinasi pekerjaan, tenaga kerja, material, pengendalian lapangan, hingga penyelesaian dan serah terima proyek sesuai lingkup kontrak.",
+      "Satu jalur koordinasi untuk tenaga kerja, subkon, jadwal, dan serah terima—menjaga kontrol mutu dan biaya dari awal sampai selesai.",
   },
   {
     id: "civil-structural-works",
+    code: "02",
     name: "Civil & Structural Works",
+    subtitle: "Pondasi, Beton & Baja",
     description:
-      "Pekerjaan konstruksi sipil dan struktur yang mencakup persiapan lahan, pondasi, pekerjaan beton, struktur baja, serta infrastruktur pendukung fasilitas industri dan komersial.",
+      "Pematangan lahan, pondasi, pekerjaan beton, dan rangka baja untuk bangunan baru maupun perluasan area produksi.",
   },
   {
     id: "electrical-mechanical-installation",
+    code: "03",
     name: "Electrical & Mechanical Installation",
+    subtitle: "Daya, Mekanikal & Plumbing",
     description:
-      "Pekerjaan instalasi elektrikal, mekanikal, dan plumbing untuk mendukung kebutuhan utilitas, operasional, serta infrastruktur bangunan dan fasilitas industri.",
+      "Panel, jalur kabel, sistem mekanikal, dan perpipaan yang disiapkan sesuai beban operasi serta akses perawatan harian.",
   },
   {
     id: "interior-fit-out-renovation",
+    code: "04",
     name: "Interior Fit-Out & Renovation",
+    subtitle: "Ruang Kerja & Modifikasi",
     description:
-      "Pekerjaan interior, fit-out, renovasi, dan modifikasi fasilitas yang mencakup partisi, plafon, finishing, penyesuaian ruang, serta peningkatan fungsi bangunan.",
+      "Partisi, plafon, lantai, dan peremajaan fasilitas aktif dengan gangguan operasional seminimal mungkin.",
   },
   {
     id: "industrial-supply-procurement",
+    code: "05",
     name: "Industrial Supply & Procurement",
+    subtitle: "Material & Komponen Teknis",
     description:
-      "Penyediaan dan pengadaan material, perlengkapan elektrikal, komponen teknis, serta kebutuhan pendukung proyek berdasarkan spesifikasi dan kebutuhan operasional klien.",
+      "Pengadaan material, perlengkapan elektrikal, dan kebutuhan pendukung proyek sesuai spesifikasi serta jadwal kirim.",
   },
 ];
 
 export const metadata: Metadata = {
   title: pageTitle,
   description: pageDescription,
-
-  alternates: {
-    canonical: pageUrl,
-  },
-
+  alternates: { canonical: pageUrl },
   openGraph: {
     title: pageTitle,
     description: pageDescription,
@@ -70,7 +72,6 @@ export const metadata: Metadata = {
     locale: "id_ID",
     type: "website",
   },
-
   twitter: {
     card: "summary_large_image",
     title: pageTitle,
@@ -89,30 +90,20 @@ export default function ServicesPage() {
         name: pageTitle,
         description: pageDescription,
         inLanguage: "id-ID",
-        isPartOf: {
-          "@id": websiteId,
-        },
-        about: {
-          "@id": organizationId,
-        },
-        mainEntity: services.map((service) => ({
+        isPartOf: { "@id": websiteId },
+        about: { "@id": organizationId },
+        mainEntity: SERVICES.map((service) => ({
           "@id": `${pageUrl}#${service.id}`,
         })),
       },
-
-      ...services.map((service) => ({
+      ...SERVICES.map((service) => ({
         "@type": "Service",
         "@id": `${pageUrl}#${service.id}`,
         name: service.name,
         serviceType: service.name,
         description: service.description,
-        provider: {
-          "@id": organizationId,
-        },
-        areaServed: {
-          "@type": "Country",
-          name: "Indonesia",
-        },
+        provider: { "@id": organizationId },
+        areaServed: { "@type": "Country", name: "Indonesia" },
       })),
     ],
   };
@@ -127,11 +118,8 @@ export default function ServicesPage() {
       />
 
       <ServicesHero />
-
-      <ServiceList />
-
+      <ServiceList items={SERVICES} />
       <DeliveryModel />
-
       <CallToAction />
     </>
   );
