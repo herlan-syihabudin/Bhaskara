@@ -1,28 +1,27 @@
-
 const points = [
   {
     number: "01",
     title: "Engineering-Led Execution",
-    subtitle: "Persiapan Teknis & Metode Kerja",
-    desc: "Gambar kerja, spesifikasi teknis, dan urutan pekerjaan ditinjau sejak tahap persiapan. Langkah ini membantu mengantisipasi kendala sebelum pekerjaan dimulai di lapangan.",
+    subtitle: "Kesiapan Gambar & Metode",
+    desc: "Peninjauan gambar kerja, spesifikasi, dan urutan eksekusi sejak awal agar revisi di lapangan tidak melebar.",
   },
   {
     number: "02",
     title: "Integrated Project Management",
-    subtitle: "Koordinasi Pelaksanaan Proyek",
-    desc: "Tenaga kerja, subkontraktor, material, dan jadwal dikoordinasikan dalam satu alur pelaksanaan agar setiap bagian pekerjaan berjalan sesuai lingkup yang disepakati.",
+    subtitle: "Satu Jalur Koordinasi",
+    desc: "Menyatukan jadwal tenaga kerja, subkontraktor, dan material di bawah satu kendali sesuai lingkup kontrak.",
   },
   {
     number: "03",
     title: "Safety & Quality Control",
-    subtitle: "Pengawasan Mutu & Keselamatan",
-    desc: "Pekerjaan diperiksa secara bertahap untuk memastikan kesesuaian terhadap spesifikasi. Prosedur keselamatan diterapkan dengan mempertimbangkan persyaratan dan kondisi area proyek.",
+    subtitle: "Disiplin HSE & Inspeksi",
+    desc: "Pengawasan harian, pengecekan mutu bertahap, serta kepatuhan prosedur keselamatan yang mengikuti aturan area.",
   },
   {
     number: "04",
     title: "Cost & Schedule Management",
-    subtitle: "Pengendalian Biaya & Waktu",
-    desc: "Progres, kebutuhan material, dan perubahan lingkup dipantau sepanjang pelaksanaan untuk menjaga pekerjaan tetap mengacu pada anggaran dan jadwal yang disepakati.",
+    subtitle: "Kontrol Anggaran & Waktu",
+    desc: "Pemantauan progres, alokasi material, dan klarifikasi perubahan lingkup untuk menjaga target serah terima.",
   },
 ] as const;
 
@@ -31,100 +30,99 @@ export default function WhyBBM() {
     <section
       id="why-bhaskara"
       aria-labelledby="why-bhaskara-heading"
-      className="relative overflow-hidden border-t border-slate-200 bg-[#F8FAFC] text-[#101C2B]"
+      className="relative overflow-hidden border-t border-white/10 bg-[#0E1826] text-white"
     >
-      <div className="container-bbm relative py-20 sm:py-24 lg:py-28">
+      {/* SUBTLE ARCHITECTURAL GRID */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 bg-[linear-gradient(to_right,#ffffff08_1px,transparent_1px),linear-gradient(to_bottom,#ffffff08_1px,transparent_1px)] bg-[size:64px_64px]"
+      />
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-emerald-400 via-emerald-500/70 to-transparent"
+      />
 
+      <div className="container-bbm relative z-10 py-24 sm:py-28 lg:py-32">
         {/* INTRO */}
-        <div className="grid gap-8 border-b border-slate-200 pb-12 lg:grid-cols-12 lg:items-end lg:gap-14 lg:pb-16">
-
+        <div className="grid gap-8 border-b border-white/12 pb-12 lg:grid-cols-12 lg:items-end lg:gap-12">
           <div className="lg:col-span-7">
-            <p className="inline-flex items-center gap-3 font-mono text-[10px] font-semibold uppercase tracking-[0.24em] text-[#1F7A5C] sm:text-[11px]">
-              <span className="h-px w-9 bg-[#1F7A5C]" />
+            <p className="inline-flex items-center gap-3 font-mono text-[11px] font-semibold uppercase tracking-[0.24em] text-emerald-400">
+              <span aria-hidden="true" className="h-[1.5px] w-8 bg-emerald-400" />
               Why Bhaskara
             </p>
 
             <h2
               id="why-bhaskara-heading"
-              className="mt-6 max-w-3xl text-3xl font-medium leading-[1.13] tracking-[-0.045em] text-[#101C2B] sm:text-4xl lg:text-[3.4rem]"
+              className="mt-5 text-3xl font-medium leading-[1.15] tracking-[-0.03em] text-white sm:text-4xl lg:text-[2.75rem]"
             >
-              Pelaksanaan Proyek yang Terencana,
-              <span className="mt-1 block text-slate-500">
-                Terkoordinasi, dan Terkendali.
+              Pengelolaan Proyek Terintegrasi
+              <span className="mt-1 block text-slate-400">
+                dengan Pendekatan Engineering
               </span>
             </h2>
           </div>
 
-          <div className="border-l border-[#1F7A5C]/40 pl-5 lg:col-span-5 lg:pl-7">
-            <p className="max-w-lg text-sm leading-7 text-slate-600 sm:text-[15px]">
-              BBM mengelola pekerjaan melalui peninjauan teknis,
-              koordinasi tenaga kerja dan material, serta pengawasan
-              pelaksanaan sesuai lingkup dan kebutuhan setiap proyek.
+          <div className="border-l border-emerald-400/40 pl-5 lg:col-span-5 lg:pl-7">
+            <p className="text-sm leading-7 text-slate-300 sm:text-[15px]">
+              Perencanaan teknis, material, tenaga kerja, dan eksekusi
+              lapangan disatukan dalam satu alur koordinasi dari persiapan
+              hingga serah terima.
             </p>
           </div>
         </div>
 
-        {/* PROJECT DELIVERY PRINCIPLES */}
-        <div className="mt-12 grid border-l border-t border-slate-200 sm:grid-cols-2 lg:mt-14 lg:grid-cols-4">
-
+        {/* DIFFERENTIATION GRID */}
+        <div className="mt-12 grid gap-px border border-white/12 bg-white/12 sm:grid-cols-2 lg:grid-cols-4">
           {points.map((p) => (
             <article
               key={p.number}
-              className="group relative flex min-h-[320px] flex-col justify-between border-b border-r border-slate-200 bg-transparent p-6 transition-colors duration-300 hover:bg-white sm:p-7 lg:min-h-[350px] lg:p-7 xl:p-8"
+              className="group relative flex flex-col justify-between overflow-hidden bg-[#0B1320] p-6 transition-colors duration-300 hover:bg-[#101C2B] sm:p-7"
             >
+              <span
+                aria-hidden="true"
+                className="absolute inset-x-0 top-0 h-[2px] bg-white/10 transition-colors duration-300 group-hover:bg-emerald-400"
+              />
+
               <div>
-                <div className="flex items-center justify-between">
-                  <span className="font-mono text-sm font-medium tracking-[0.14em] text-[#1F7A5C]">
+                <div className="mb-6 flex items-center gap-3">
+                  <span className="font-mono text-xs font-semibold tracking-[0.18em] tabular-nums text-emerald-400">
                     {p.number}
                   </span>
-
-                  <span
-                    aria-hidden="true"
-                    className="flex h-8 w-8 items-center justify-center border border-slate-200 text-slate-400 transition-colors duration-300 group-hover:border-[#1F7A5C] group-hover:text-[#1F7A5C]"
-                  >
-                    <span className="h-2 w-2 bg-current" />
-                  </span>
+                  <span className="h-px flex-1 bg-white/10 transition-colors duration-300 group-hover:bg-emerald-400/40" />
                 </div>
 
-                <h3 className="mt-9 text-lg font-semibold leading-[1.3] tracking-[-0.03em] text-[#101C2B] xl:text-xl">
+                <h3 className="text-base font-semibold leading-snug tracking-[-0.015em] text-white transition-colors group-hover:text-emerald-300">
                   {p.title}
                 </h3>
 
-                <p className="mt-3 text-[11px] font-semibold uppercase leading-5 tracking-[0.09em] text-[#1F7A5C]">
+                <p className="mt-1.5 text-xs font-medium text-emerald-400/90">
                   {p.subtitle}
                 </p>
 
-                <p className="mt-5 text-[13px] leading-[1.85] text-slate-600 sm:text-sm">
+                <p className="mt-4 text-sm leading-7 text-slate-300">
                   {p.desc}
                 </p>
               </div>
 
-              <div className="mt-8 flex items-center justify-between border-t border-slate-200 pt-4">
-                <span className="font-mono text-[9px] uppercase tracking-[0.18em] text-slate-400">
-                  Delivery Principle
+              <div className="mt-7 border-t border-white/10 pt-3.5">
+                <span className="font-mono text-[10px] uppercase tracking-[0.2em] text-slate-400 transition-colors group-hover:text-emerald-400">
+                  Control Pillar {p.number}
                 </span>
-
-                <span
-                  aria-hidden="true"
-                  className="h-px w-7 bg-slate-300 transition-all duration-300 group-hover:w-11 group-hover:bg-[#1F7A5C]"
-                />
               </div>
             </article>
           ))}
-
         </div>
 
-        {/* SECTION FOOTNOTE */}
-        <div className="mt-7 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-          <p className="text-xs leading-6 text-slate-500">
-            Dari persiapan teknis hingga penyelesaian pekerjaan.
+        {/* CLOSING */}
+        <div className="mt-12 flex flex-col gap-3 border-t border-white/12 pt-7 sm:flex-row sm:items-center sm:justify-between">
+          <p className="max-w-3xl text-sm leading-7 text-slate-300">
+            Seluruh tahapan dikawal lewat koordinasi engineering, supervisi
+            lapangan, dan kontrol mutu sesuai kontrak proyek.
           </p>
-
-          <span className="font-mono text-[9px] uppercase tracking-[0.18em] text-slate-400">
-            Planning / Coordination / Control
+          <span className="shrink-0 font-mono text-[11px] uppercase tracking-[0.18em] text-slate-400">
+            Scope · Spec · Schedule
           </span>
         </div>
-
       </div>
     </section>
   );
