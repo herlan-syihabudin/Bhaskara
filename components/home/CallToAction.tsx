@@ -1,3 +1,4 @@
+
 import Link from "next/link";
 
 export default function CallToAction() {
@@ -5,13 +6,14 @@ export default function CallToAction() {
     <section
       id="call-to-action"
       aria-labelledby="cta-heading"
-      className="relative overflow-hidden border-t border-slate-800 bg-[#0B1320] text-white"
+      className="relative overflow-hidden bg-[#0B1320] text-white"
     >
       {/* SUBTLE DRAFTING GRID + TOP ACCENT */}
       <div
         aria-hidden="true"
         className="pointer-events-none absolute inset-0 bg-[linear-gradient(to_right,#ffffff08_1px,transparent_1px),linear-gradient(to_bottom,#ffffff08_1px,transparent_1px)] bg-[size:64px_64px]"
       />
+
       <div
         aria-hidden="true"
         className="pointer-events-none absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-emerald-400 via-emerald-500/70 to-transparent"
@@ -22,7 +24,10 @@ export default function CallToAction() {
           {/* COPY */}
           <div className="max-w-2xl">
             <p className="inline-flex items-center gap-3 font-mono text-[11px] font-semibold uppercase tracking-[0.22em] text-emerald-400">
-              <span aria-hidden="true" className="h-[1.5px] w-7 bg-emerald-400" />
+              <span
+                aria-hidden="true"
+                className="h-[1.5px] w-7 bg-emerald-400"
+              />
               LET&apos;S DISCUSS YOUR PROJECT
             </p>
 
@@ -30,16 +35,13 @@ export default function CallToAction() {
               id="cta-heading"
               className="mt-4 text-3xl font-semibold leading-[1.12] tracking-[-0.025em] text-white sm:text-4xl"
             >
-              Rencanakan Proyek Konstruksi &amp; Engineering
-              <span className="mt-1 block text-slate-300">
-                Bersama Tim Teknis Kami.
-              </span>
+              Mari Diskusikan Kebutuhan Proyek Anda.
             </h2>
 
             <p className="mt-5 max-w-xl text-sm leading-7 text-slate-300 sm:text-[15px]">
-              Sampaikan lingkup pekerjaan, BOQ, atau kebutuhan pengadaan
-              industri untuk pembahasan teknis, jadwal pelaksanaan, dan
-              skema kerja sama.
+              Ada pekerjaan konstruksi, instalasi engineering, atau kebutuhan
+              pengadaan material? Sampaikan kebutuhan proyek Anda kepada tim
+              kami.
             </p>
           </div>
 
@@ -59,7 +61,7 @@ export default function CallToAction() {
             </Link>
 
             <div className="border-l-2 border-emerald-500 pl-4 text-left font-mono text-[11px] leading-relaxed text-slate-400 lg:border-l-0 lg:border-r-2 lg:pr-4 lg:text-right">
-              Evaluasi lingkup · Klarifikasi tender · Dukungan supply
+              Pekerjaan konstruksi · Instalasi MEP · Pengadaan material
             </div>
           </div>
         </div>
