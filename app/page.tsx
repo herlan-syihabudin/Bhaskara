@@ -141,16 +141,16 @@ export default function HomePage() {
               {/* DESCRIPTION */}
 
               <p className="mt-7 max-w-2xl text-sm leading-7 text-white/80 sm:mt-8 sm:text-lg sm:leading-8">
-                PT Bhaskara Buana Mulya menyediakan solusi General Contractor
+                PT Bhaskara Buana Mulya adalah perusahaan General Contractor
                 dan Engineering untuk fasilitas industri dan komersial,
                 mencakup Civil & Structural, Mechanical, Electrical & Plumbing,
                 serta Interior Works.
               </p>
 
               <p className="mt-4 max-w-xl text-sm leading-7 text-white/65">
-                Didukung koordinasi engineering, pengadaan material dan
-                peralatan, serta pengelolaan pekerjaan di lapangan sesuai
-                lingkup dan kebutuhan setiap proyek.
+                Setiap pekerjaan didukung koordinasi engineering, pengadaan material dan
+                peralatan yang tepat, serta management pengelolaan pekerjaan lapangan disesuaikan dengan
+                spesifikasi dan kebutuhan masing-masing proyek.
               </p>
 
               {/* SERVICE TAGS */}
