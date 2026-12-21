@@ -58,14 +58,14 @@ export default function WhatWeDo() {
             </span>
 
             <h2
-              id="what-we-do-heading"
-              className="mt-6 max-w-3xl text-3xl font-medium leading-[1.08] tracking-[-0.03em] text-slate-950 sm:text-4xl lg:text-[3.25rem]"
-            >
-              Solusi Konstruksi &amp; Engineering
-              <span className="mt-1 block bg-gradient-to-r from-emerald-700 via-emerald-600 to-teal-600 bg-clip-text text-transparent">
-                untuk Kebutuhan Proyek Anda.
-              </span>
-            </h2>
+  id="what-we-do-heading"
+  className="mt-6 max-w-3xl text-3xl font-medium leading-[1.15] tracking-[-0.03em] text-slate-950 sm:text-4xl lg:text-[3.25rem]"
+>
+  Solusi Konstruksi &amp; Engineering
+  <span className="mt-1 block bg-gradient-to-r from-emerald-700 via-emerald-600 to-teal-600 bg-clip-text pb-1 text-transparent">
+    untuk Kebutuhan Proyek Anda.
+  </span>
+</h2>
           </div>
 
           <div className="space-y-4 border-l border-emerald-600/40 pl-5 lg:col-span-5 lg:pl-7">
