@@ -1,114 +1,72 @@
 
-const services = [
-  {
-    number: "01",
-    title: "General Contracting",
-    subtitle: "Kontraktor Umum",
-    desc: "Pelaksanaan proyek secara terintegrasi melalui koordinasi pekerjaan, tenaga kerja, material, pengendalian lapangan, hingga penyelesaian dan serah terima proyek.",
-  },
-  {
-    number: "02",
-    title: "Civil & Structural Works",
-    subtitle: "Pekerjaan Sipil dan Struktur",
-    desc: "Pekerjaan konstruksi sipil dan struktur yang mencakup persiapan lahan, pondasi, pekerjaan beton, struktur baja, serta infrastruktur pendukung fasilitas.",
-  },
-  {
-    number: "03",
-    title: "Electrical & Mechanical Installation",
-    subtitle: "Instalasi Elektrikal, Mekanikal & Plumbing",
-    desc: "Pekerjaan instalasi elektrikal, mekanikal, dan plumbing untuk mendukung kebutuhan utilitas, operasional, serta infrastruktur bangunan dan fasilitas industri.",
-  },
-  {
-    number: "04",
-    title: "Interior Fit-Out & Renovation",
-    subtitle: "Interior, Renovasi & Modifikasi Fasilitas",
-    desc: "Pekerjaan interior, fit-out, renovasi, dan modifikasi fasilitas yang mencakup partisi, plafon, finishing, penyesuaian ruang, serta peningkatan fungsi bangunan.",
-  },
-  {
-    number: "05",
-    title: "Industrial Supply & Procurement",
-    subtitle: "Pengadaan Material dan Perlengkapan Industri",
-    desc: "Penyediaan dan pengadaan material, perlengkapan elektrikal, komponen teknis, serta kebutuhan pendukung proyek berdasarkan spesifikasi dan kebutuhan operasional klien.",
-  },
-];
+type Service = {
+  readonly id: string;
+  readonly code: string;
+  readonly name: string;
+  readonly description: string;
+};
 
-export default function ServiceList() {
+type ServiceListProps = {
+  items: readonly Service[];
+};
+
+export default function ServiceList({ items }: ServiceListProps) {
   return (
     <section className="bg-white">
       <div className="container-bbm py-24">
         {/* HEADER */}
         <div className="max-w-2xl">
           <span className="badge">
-            SERVICE SCOPE • LINGKUP LAYANAN
+            SERVICE SCOPE
           </span>
 
           <h2 className="mt-4">
-            Layanan Konstruksi dan
+            Lingkup Pekerjaan
             <span className="block">
-              Engineering Terintegrasi
+              yang Kami Tangani
             </span>
           </h2>
 
-          <p className="mt-5">
-            PT Bhaskara Buana Mulya menyediakan layanan
-            konstruksi, engineering, dan pengadaan kebutuhan
-            industri untuk mendukung proyek serta operasional
-            fasilitas komersial dan industri.
-          </p>
-
-          <p className="mt-3 max-w-xl text-sm text-gray-500">
-            Setiap pekerjaan dilaksanakan berdasarkan lingkup
-            kontrak, spesifikasi teknis, kebutuhan lapangan,
-            serta koordinasi antarbidang pekerjaan.
+          <p className="mt-5 text-base leading-8 text-gray-600">
+            Kami menangani berbagai kebutuhan proyek konstruksi,
+            instalasi, dan pengadaan material untuk fasilitas
+            komersial maupun industri. Lingkup pekerjaan
+            disesuaikan dengan kebutuhan dan spesifikasi setiap proyek.
           </p>
         </div>
 
-        {/* SERVICES GRID */}
-        <div className="mt-16 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-          {services.map((service) => (
+        {/* SERVICES */}
+        <div className="mt-16 grid gap-x-8 gap-y-12 sm:grid-cols-2 lg:grid-cols-3">
+          {items.map((service) => (
             <article
-              key={service.number}
-              className="card group p-8 transition duration-300 hover:-translate-y-1 hover:shadow-md"
+              key={service.id}
+              className="group border-t border-gray-200 pt-6 transition-colors duration-300 hover:border-[#1F7A5C]"
             >
               <div className="flex items-center justify-between">
-                <span className="text-sm font-semibold tracking-widest text-gray-400">
-                  {service.number}
+                <span className="text-sm font-medium tracking-widest text-gray-400">
+                  {service.code}
                 </span>
 
-                <span className="h-px w-10 bg-gray-300 transition-all duration-300 group-hover:w-16" />
+                <span className="h-px w-10 bg-gray-300 transition-all duration-300 group-hover:w-16 group-hover:bg-[#1F7A5C]" />
               </div>
 
-              <h3 className="mt-8 text-lg font-semibold leading-snug text-gray-900">
-                {service.title}
+              <h3 className="mt-7 text-xl font-semibold leading-snug text-gray-900">
+                {service.name}
               </h3>
 
-              <p className="mt-2 text-xs font-medium tracking-wide text-gray-500">
-                {service.subtitle}
+              <p className="mt-4 text-sm leading-7 text-gray-600">
+                {service.description}
               </p>
-
-              <p className="mt-5 text-sm leading-7 text-gray-600">
-                {service.desc}
-              </p>
-
-              <div className="mt-8 border-t border-gray-200 pt-4">
-                <p className="text-xs tracking-wide text-gray-500">
-                  PROJECT SUPPORT
-                </p>
-                <p className="mt-1 text-xs text-gray-600">
-                  Technical Coordination • Project Execution
-                </p>
-              </div>
             </article>
           ))}
         </div>
 
-        {/* DELIVERY APPROACH */}
-        <div className="mt-20 max-w-3xl border-t border-gray-200 pt-10">
-          <p className="text-sm leading-7 text-gray-600">
-            Pelaksanaan proyek didukung koordinasi teknis,
-            pengawasan pekerjaan, pengendalian progres, serta
-            penerapan prosedur keselamatan dan kualitas sesuai
-            lingkup pekerjaan dan ketentuan masing-masing proyek.
+        {/* PROJECT SCOPE NOTE */}
+        <div className="mt-20 max-w-3xl border-t border-gray-200 pt-8">
+          <p className="text-sm leading-7 text-gray-500">
+            Lingkup dan metode pelaksanaan setiap pekerjaan
+            ditentukan berdasarkan kebutuhan proyek, spesifikasi
+            teknis, kondisi lapangan, serta kesepakatan dengan klien.
           </p>
         </div>
       </div>
