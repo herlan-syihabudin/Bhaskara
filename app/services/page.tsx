@@ -1,3 +1,4 @@
+
 import type { Metadata } from "next";
 
 import ServicesHero from "@/components/services/ServicesHero";
@@ -18,52 +19,49 @@ const pageTitle =
   "Layanan Konstruksi & Engineering | PT Bhaskara Buana Mulya";
 
 const pageDescription =
-  "PT Bhaskara Buana Mulya menangani pekerjaan konstruksi, sipil dan struktur, instalasi elektrikal dan mekanikal, renovasi, serta pengadaan kebutuhan industri.";
+  "PT Bhaskara Buana Mulya menyediakan layanan General Contracting, Civil & Structural Construction, Electrical & Mechanical Installation, Interior Fit-Out & Renovation, serta Industrial Supply & Procurement untuk proyek industri dan komersial.";
 
-export const SERVICES_CATALOG = [
+const services = [
   {
     id: "general-contracting",
-    code: "01",
     name: "General Contracting",
     description:
-      "Koordinasi pelaksanaan pekerjaan proyek, mulai dari persiapan, pengadaan material, pengaturan tenaga kerja, hingga penyelesaian sesuai lingkup pekerjaan.",
+      "Layanan kontraktor umum yang mencakup koordinasi pekerjaan, tenaga kerja, material, pengendalian lapangan, hingga penyelesaian dan serah terima proyek sesuai lingkup kontrak.",
   },
   {
     id: "civil-structural-works",
-    code: "02",
     name: "Civil & Structural Works",
     description:
-      "Pekerjaan sipil dan struktur untuk pembangunan maupun pengembangan fasilitas, termasuk pondasi, beton bertulang, struktur baja, dan pekerjaan bangunan.",
+      "Pekerjaan konstruksi sipil dan struktur yang mencakup persiapan lahan, pondasi, pekerjaan beton, struktur baja, serta infrastruktur pendukung fasilitas industri dan komersial.",
   },
   {
     id: "electrical-mechanical-installation",
-    code: "03",
     name: "Electrical & Mechanical Installation",
     description:
-      "Pengadaan dan pemasangan sistem pencahayaan, instalasi listrik, panel distribusi, jalur kabel, serta pekerjaan mekanikal dan plumbing sesuai kebutuhan fasilitas.",
+      "Pekerjaan instalasi elektrikal, mekanikal, dan plumbing untuk mendukung kebutuhan utilitas, operasional, serta infrastruktur bangunan dan fasilitas industri.",
   },
   {
     id: "interior-fit-out-renovation",
-    code: "04",
     name: "Interior Fit-Out & Renovation",
     description:
-      "Pekerjaan penataan dan renovasi ruang kerja maupun area operasional, meliputi partisi, plafon, lantai, finishing, dan penyesuaian ruang.",
+      "Pekerjaan interior, fit-out, renovasi, dan modifikasi fasilitas yang mencakup partisi, plafon, finishing, penyesuaian ruang, serta peningkatan fungsi bangunan.",
   },
   {
     id: "industrial-supply-procurement",
-    code: "05",
     name: "Industrial Supply & Procurement",
     description:
-      "Pengadaan material, perlengkapan elektrikal, komponen teknis, dan kebutuhan proyek berdasarkan spesifikasi serta kebutuhan di lapangan.",
+      "Penyediaan dan pengadaan material, perlengkapan elektrikal, komponen teknis, serta kebutuhan pendukung proyek berdasarkan spesifikasi dan kebutuhan operasional klien.",
   },
-] as const;
+];
 
 export const metadata: Metadata = {
   title: pageTitle,
   description: pageDescription,
+
   alternates: {
     canonical: pageUrl,
   },
+
   openGraph: {
     title: pageTitle,
     description: pageDescription,
@@ -72,6 +70,7 @@ export const metadata: Metadata = {
     locale: "id_ID",
     type: "website",
   },
+
   twitter: {
     card: "summary_large_image",
     title: pageTitle,
@@ -96,11 +95,12 @@ export default function ServicesPage() {
         about: {
           "@id": organizationId,
         },
-        mainEntity: SERVICES_CATALOG.map((service) => ({
+        mainEntity: services.map((service) => ({
           "@id": `${pageUrl}#${service.id}`,
         })),
       },
-      ...SERVICES_CATALOG.map((service) => ({
+
+      ...services.map((service) => ({
         "@type": "Service",
         "@id": `${pageUrl}#${service.id}`,
         name: service.name,
@@ -128,7 +128,7 @@ export default function ServicesPage() {
 
       <ServicesHero />
 
-      <ServiceList items={SERVICES_CATALOG} />
+      <ServiceList />
 
       <DeliveryModel />
 
