@@ -1,4 +1,3 @@
-```tsx
 import type { Metadata } from "next";
 
 import ServicesHero from "@/components/services/ServicesHero";
