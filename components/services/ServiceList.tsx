@@ -8,11 +8,54 @@ export type ServiceItem = {
   readonly description: string;
 };
 
+export const SERVICES: readonly ServiceItem[] = [
+  {
+    id: "general-contracting",
+    code: "01",
+    name: "General Contracting",
+    subtitle: "Kontraktor Utama",
+    description:
+      "Satu jalur koordinasi untuk tenaga kerja, subkon, jadwal, dan serah terima—menjaga kontrol mutu dan biaya dari awal sampai selesai.",
+  },
+  {
+    id: "civil-structural-works",
+    code: "02",
+    name: "Civil & Structural Works",
+    subtitle: "Pondasi, Beton & Baja",
+    description:
+      "Pematangan lahan, pondasi, pekerjaan beton, dan rangka baja untuk bangunan baru maupun perluasan area produksi.",
+  },
+  {
+    id: "electrical-mechanical-installation",
+    code: "03",
+    name: "Electrical & Mechanical Installation",
+    subtitle: "Daya, Mekanikal & Plumbing",
+    description:
+      "Panel, jalur kabel, sistem mekanikal, dan perpipaan yang disiapkan sesuai beban operasi serta akses perawatan harian.",
+  },
+  {
+    id: "interior-fit-out-renovation",
+    code: "04",
+    name: "Interior Fit-Out & Renovation",
+    subtitle: "Ruang Kerja & Modifikasi",
+    description:
+      "Partisi, plafon, lantai, dan peremajaan fasilitas aktif dengan gangguan operasional seminimal mungkin.",
+  },
+  {
+    id: "industrial-supply-procurement",
+    code: "05",
+    name: "Industrial Supply & Procurement",
+    subtitle: "Material & Komponen Teknis",
+    description:
+      "Pengadaan material, perlengkapan elektrikal, dan kebutuhan pendukung proyek sesuai spesifikasi serta jadwal kirim.",
+  },
+];
+
 type ServiceListProps = {
-  items: readonly ServiceItem[];
+  items?: readonly ServiceItem[];
 };
 
-export default function ServiceList({ items }: ServiceListProps) {
+export default function ServiceList({ items = SERVICES }: ServiceListProps) {
   return (
     <section className="bg-white">
       <div className="container-bbm py-24">
