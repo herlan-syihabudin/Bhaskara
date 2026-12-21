@@ -1,4 +1,3 @@
-
 import Link from "next/link";
 
 const services = [
@@ -22,7 +21,7 @@ const services = [
     slug: "civil-structural-works",
     title: "Civil & Structural Works",
     subtitle: "Sipil, Pondasi & Struktur Baja",
-    desc: "Pekerjaan pondasi, beton bertulang, fabrikasi dan ereksi struktur baja, serta infrastruktur pendukung kawasan industri dan komersial.",
+    desc: "Pekerjaan pondasi, beton bertulang, fabrikasi-ereksi struktur baja, serta infrastruktur pendukung kawasan industri dan komersial.",
   },
   {
     number: "04",
@@ -41,48 +40,43 @@ export default function WhatWeDo() {
     <section
       id="what-we-do"
       aria-labelledby="what-we-do-heading"
-      className="relative isolate overflow-hidden border-y border-slate-200 bg-[#F8FAFC] text-[#0B1320]"
+      className="relative overflow-hidden bg-white text-slate-900"
     >
-      {/* SUBTLE ARCHITECTURAL GRID */}
+      {/* SUBTLE ARCHITECTURAL DRAFTING GRID */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 bg-[linear-gradient(to_right,#0f172a05_1px,transparent_1px),linear-gradient(to_bottom,#0f172a05_1px,transparent_1px)] bg-[size:72px_72px] [mask-image:linear-gradient(to_bottom,#000_0%,transparent_85%)]"
+        className="pointer-events-none absolute inset-0 bg-[linear-gradient(to_right,#0f172a08_1px,transparent_1px),linear-gradient(to_bottom,#0f172a08_1px,transparent_1px)] bg-[size:64px_64px] [mask-image:radial-gradient(ellipse_80%_60%_at_50%_0%,#000_60%,transparent_100%)]"
       />
 
-      <div className="container-bbm relative z-10 py-20 sm:py-24 lg:py-28">
-
+      <div className="container-bbm relative z-10 py-24 sm:py-28 lg:py-32">
         {/* SECTION INTRO */}
-        <div className="grid gap-8 border-b border-slate-200 pb-12 lg:grid-cols-12 lg:items-end lg:gap-14 lg:pb-16">
-
+        <div className="grid gap-10 border-b border-slate-200/90 pb-14 lg:grid-cols-12 lg:items-end lg:gap-12 lg:pb-16">
           <div className="lg:col-span-7">
-            <span className="inline-flex items-center gap-3 font-mono text-[10px] font-semibold uppercase tracking-[0.24em] text-[#1F7A5C] sm:text-[11px]">
-              <span
-                aria-hidden="true"
-                className="h-px w-9 bg-[#1F7A5C]"
-              />
+            <span className="inline-flex items-center gap-3 font-mono text-[11px] font-semibold uppercase tracking-[0.24em] text-emerald-700">
+              <span aria-hidden="true" className="h-[1.5px] w-8 bg-emerald-600" />
               Our Services
             </span>
 
             <h2
               id="what-we-do-heading"
-              className="mt-6 max-w-3xl text-3xl font-medium leading-[1.13] tracking-[-0.04em] text-[#0B1320] sm:text-4xl lg:text-[3.4rem]"
+              className="mt-6 max-w-3xl text-3xl font-medium leading-[1.2] tracking-[-0.03em] text-slate-950 sm:text-4xl lg:text-[3.25rem]"
             >
               Solusi Konstruksi &amp; Engineering
-              <span className="mt-1 block text-slate-500">
-                untuk Fasilitas Industri dan Komersial.
+              <span className="mt-1 block bg-gradient-to-r from-emerald-700 via-emerald-600 to-teal-600 bg-clip-text pb-2.5 text-transparent">
+                untuk Kebutuhan Proyek Anda.
               </span>
             </h2>
           </div>
 
-          <div className="border-l border-[#1F7A5C]/40 pl-5 lg:col-span-5 lg:pl-7">
-            <p className="text-sm leading-7 text-slate-700 sm:text-[15px] sm:leading-8">
+          <div className="space-y-4 border-l border-emerald-600/40 pl-5 lg:col-span-5 lg:pl-7">
+            <p className="text-base leading-8 text-slate-700">
               PT Bhaskara Buana Mulya menangani pelaksanaan proyek
               konstruksi industri dan komersial sebagai General
               Contractor, dengan cakupan pekerjaan sipil, struktur,
               mekanikal, elektrikal, plumbing, serta interior.
             </p>
 
-            <p className="mt-3 text-sm leading-7 text-slate-500">
+            <p className="text-sm leading-7 text-slate-500">
               Setiap lingkup pekerjaan dikelola berdasarkan gambar
               kerja, spesifikasi teknis, kebutuhan lapangan, dan
               kesepakatan proyek bersama klien.
@@ -91,134 +85,118 @@ export default function WhatWeDo() {
         </div>
 
         {/* SERVICES CONTENT */}
-        <div className="mt-12 grid gap-6 lg:mt-14 lg:grid-cols-12 lg:items-stretch lg:gap-7">
-
-          {/* FEATURED SERVICE */}
-          <article className="group/card relative flex min-h-[430px] flex-col justify-between overflow-hidden border border-[#172536] bg-[#0B1320] p-7 text-white shadow-[0_22px_60px_-32px_rgba(11,19,32,0.4)] sm:min-h-[470px] sm:p-9 lg:col-span-5 lg:min-h-[550px] lg:p-10">
-
-            {/* PROJECT IMAGE */}
-            <img
-              src="/projects/factory-bekasi/overview-knt21.jpg"
-              alt=""
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-35 grayscale contrast-125 mix-blend-luminosity transition-transform duration-700 group-hover/card:scale-[1.04]"
-            />
-
-            {/* IMAGE OVERLAY */}
+        <div className="mt-14 grid gap-8 lg:mt-16 lg:grid-cols-12 lg:items-stretch lg:gap-10">
+          {/* FEATURED SERVICE — ARCHITECTURAL MONOLITH */}
+          <div className="group/card relative flex flex-col justify-between overflow-hidden border border-slate-800 bg-[#0B1320] p-8 text-white shadow-[0_24px_70px_-28px_rgba(11,19,32,0.65)] sm:p-11 lg:col-span-5 lg:min-h-[500px]">
+            {/* CAD GRID + TOP EMERALD BEAM */}
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#0B1320] via-[#0B1320]/85 to-[#0B1320]/55"
+              className="pointer-events-none absolute inset-0 bg-[linear-gradient(to_right,#ffffff0a_1px,transparent_1px),linear-gradient(to_bottom,#ffffff0a_1px,transparent_1px)] bg-[size:32px_32px]"
             />
-
-            {/* TECHNICAL DETAILS */}
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute inset-0 bg-[linear-gradient(to_right,#ffffff08_1px,transparent_1px),linear-gradient(to_bottom,#ffffff08_1px,transparent_1px)] bg-[size:36px_36px] opacity-60"
+              className="pointer-events-none absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-emerald-400 via-emerald-500/70 to-transparent"
             />
-
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-emerald-400 via-emerald-500/60 to-transparent"
+              className="pointer-events-none absolute -right-24 -top-24 h-72 w-72 rounded-full bg-emerald-500/10 blur-3xl transition-opacity duration-500 group-hover/card:opacity-100"
             />
 
+            {/* CORNER REGISTRATION MARKS */}
             <span
               aria-hidden="true"
-              className="pointer-events-none absolute right-5 top-5 h-4 w-4 border-r border-t border-emerald-400/60"
+              className="pointer-events-none absolute right-5 top-5 h-3.5 w-3.5 border-r border-t border-emerald-400/50"
             />
-
             <span
               aria-hidden="true"
-              className="pointer-events-none absolute bottom-5 left-5 h-4 w-4 border-b border-l border-white/25"
+              className="pointer-events-none absolute bottom-5 left-5 h-3.5 w-3.5 border-b border-l border-white/20"
             />
 
             <div className="relative z-10">
-              <div className="flex items-center justify-between border-b border-white/15 pb-5">
-                <span className="inline-flex items-center gap-2 font-mono text-[10px] font-semibold uppercase tracking-[0.2em] text-emerald-400 sm:text-[11px]">
+              <div className="flex items-center justify-between border-b border-white/10 pb-4">
+                <span className="inline-flex items-center gap-2 font-mono text-[11px] font-semibold uppercase tracking-[0.22em] text-emerald-400">
                   <span className="h-1.5 w-1.5 bg-emerald-400" />
                   Main Service
                 </span>
 
-                <span className="font-mono text-xs tracking-[0.18em] text-white/55">
-                  {featured.number} / 04
+                <span className="font-mono text-xs tracking-[0.2em] tabular-nums text-white/55">
+                  {featured.number}
                 </span>
               </div>
 
-              <h3 className="mt-12 max-w-md text-3xl font-semibold leading-[1.1] tracking-[-0.035em] sm:mt-14 sm:text-4xl lg:text-[2.65rem]">
+              <h3 className="mt-10 max-w-md text-3xl font-semibold leading-[1.12] tracking-[-0.025em] text-white sm:text-4xl">
                 {featured.title}
               </h3>
 
-              <p className="mt-4 text-sm font-medium tracking-wide text-emerald-400">
+              <p className="mt-3 text-sm font-medium tracking-wide text-emerald-400/95">
                 {featured.subtitle}
               </p>
 
-              <p className="mt-6 max-w-md text-sm leading-7 text-slate-300 sm:text-[15px] sm:leading-8">
+              <p className="mt-6 max-w-md text-sm leading-[1.8] text-slate-300">
                 {featured.desc}
               </p>
             </div>
 
-            <div className="relative z-10 mt-12 border-t border-white/15 pt-6">
+            <div className="relative z-10 mt-12 border-t border-white/12 pt-6">
               <Link
                 href={`/capabilities/${featured.slug}`}
-                className="group/link inline-flex items-center gap-4 text-sm font-semibold text-white transition-colors hover:text-emerald-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
+                className="group/link inline-flex items-center gap-3 text-sm font-semibold tracking-wide text-white transition-colors hover:text-emerald-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
               >
                 <span>Pelajari Layanan</span>
-
                 <span
                   aria-hidden="true"
-                  className="inline-flex h-8 w-8 items-center justify-center border border-white/25 text-sm transition-all duration-300 group-hover/link:translate-x-1 group-hover/link:border-emerald-400 group-hover/link:bg-emerald-500 group-hover/link:text-[#0B1320]"
+                  className="inline-flex h-7 w-7 items-center justify-center border border-white/20 text-xs transition-all duration-300 group-hover/link:translate-x-1 group-hover/link:border-emerald-400 group-hover/link:bg-emerald-500 group-hover/link:text-slate-950"
                 >
                   →
                 </span>
               </Link>
             </div>
-          </article>
+          </div>
 
-          {/* SUPPORTING SERVICES */}
-          <div className="flex flex-col border border-slate-200 bg-white lg:col-span-7">
-
-            {/* LEDGER HEADER */}
-            <div className="flex items-center justify-between border-b border-slate-200 bg-[#F8FAFC] px-6 py-5 sm:px-8">
-              <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.19em] text-slate-600 sm:text-[11px]">
+          {/* SUPPORTING SERVICES — EDITORIAL LEDGER */}
+          <div className="flex flex-col justify-between border border-slate-200/90 bg-white lg:col-span-7">
+            <div className="flex items-center justify-between border-b border-slate-200 bg-slate-50/70 px-6 py-4 sm:px-8">
+              <span className="font-mono text-[11px] font-semibold uppercase tracking-[0.2em] text-slate-600">
                 Engineering &amp; Construction Works
               </span>
 
-              <span className="font-mono text-xs tracking-[0.16em] text-slate-400">
+              <span className="font-mono text-xs tracking-[0.16em] tabular-nums text-slate-500">
                 02 — 04
               </span>
             </div>
 
-            {/* SERVICE ROWS */}
-            <div className="grid flex-1 divide-y divide-slate-200">
+            <div className="divide-y divide-slate-200/90">
               {supporting.map((item) => (
                 <Link
                   key={item.slug}
                   href={`/capabilities/${item.slug}`}
-                  className="group relative flex items-start justify-between gap-5 px-6 py-7 transition-colors duration-300 hover:bg-[#F8FAFC] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#1F7A5C] sm:px-8 sm:py-8 lg:py-7 xl:py-8"
+                  className="group relative flex items-start justify-between gap-6 px-6 py-7 transition-colors duration-300 hover:bg-slate-50/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-emerald-600 sm:px-8 sm:py-8"
                 >
+                  {/* LEFT ACTIVE ACCENT RAIL */}
                   <span
                     aria-hidden="true"
-                    className="absolute inset-y-0 left-0 w-[3px] origin-top scale-y-0 bg-[#1F7A5C] transition-transform duration-300 group-hover:scale-y-100"
+                    className="absolute inset-y-0 left-0 w-[3px] origin-top scale-y-0 bg-emerald-600 transition-transform duration-300 group-hover:scale-y-100"
                   />
 
-                  <div className="grid min-w-0 flex-1 gap-3 sm:grid-cols-[40px_1fr] sm:gap-5">
-                    <span className="pt-1 font-mono text-xs font-semibold tracking-[0.16em] text-[#1F7A5C]">
+                  <div className="grid flex-1 gap-3 sm:grid-cols-[44px_1fr] sm:gap-5">
+                    <span className="pt-1 font-mono text-xs font-semibold tracking-[0.16em] tabular-nums text-emerald-700">
                       {item.number}
                     </span>
 
                     <div>
-                      <h3 className="text-lg font-semibold leading-snug tracking-[-0.025em] text-[#0B1320] transition-colors group-hover:text-[#1F7A5C] sm:text-xl xl:text-[1.35rem]">
+                      <h3 className="text-xl font-semibold tracking-[-0.02em] text-slate-950 transition-colors duration-200 group-hover:text-emerald-700 sm:text-2xl">
                         {item.title}
                       </h3>
 
-                      <p className="mt-2 text-[11px] font-semibold tracking-[0.06em] text-[#1F7A5C] sm:text-xs">
+                      <p className="mt-1 text-xs font-medium tracking-wide text-emerald-700/90">
                         {item.subtitle}
                       </p>
 
-                      <p className="mt-3 max-w-xl text-[13px] leading-7 text-slate-600 sm:text-sm">
+                      <p className="mt-3 max-w-xl text-sm leading-7 text-slate-600">
                         {item.desc}
                       </p>
 
-                      <span className="mt-4 inline-flex items-center gap-2 text-xs font-semibold text-[#0B1320] transition-colors group-hover:text-[#1F7A5C]">
+                      <span className="mt-4 inline-flex items-center gap-2 text-xs font-semibold tracking-wide text-slate-900 transition-colors group-hover:text-emerald-700">
                         Pelajari Layanan
                         <span
                           aria-hidden="true"
@@ -232,7 +210,7 @@ export default function WhatWeDo() {
 
                   <span
                     aria-hidden="true"
-                    className="mt-1 inline-flex h-8 w-8 shrink-0 items-center justify-center border border-slate-200 text-sm text-slate-500 transition-all duration-300 group-hover:border-[#1F7A5C] group-hover:bg-[#1F7A5C] group-hover:text-white"
+                    className="mt-1 inline-flex h-9 w-9 shrink-0 items-center justify-center border border-slate-200 bg-white text-sm text-slate-500 transition-all duration-300 group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:border-emerald-600 group-hover:bg-emerald-600 group-hover:text-white"
                   >
                     ↗
                   </span>
@@ -242,30 +220,29 @@ export default function WhatWeDo() {
           </div>
         </div>
 
-        {/* INDUSTRIAL SUPPLY & PROCUREMENT */}
-        <div className="mt-8 grid gap-6 border border-slate-200 bg-white p-6 sm:p-8 md:grid-cols-12 md:items-center lg:mt-10 lg:px-10 lg:py-9">
-
+        {/* INDUSTRIAL SUPPLY SUPPORT — RECESSED SPECIFICATION BAR */}
+        <div className="mt-12 grid gap-6 border border-slate-200 bg-slate-50/75 px-6 py-8 md:grid-cols-12 md:items-center sm:px-9 sm:py-9">
           <div className="md:col-span-8">
-            <span className="inline-flex items-center gap-2 font-mono text-[10px] font-semibold uppercase tracking-[0.2em] text-[#1F7A5C] sm:text-[11px]">
-              <span className="h-1.5 w-1.5 bg-[#1F7A5C]" />
+            <span className="inline-flex items-center gap-2 font-mono text-[11px] font-semibold uppercase tracking-[0.2em] text-emerald-700">
+              <span className="h-1.5 w-1.5 bg-emerald-600" />
               Additional Project Support
             </span>
 
-            <h3 className="mt-3 text-xl font-semibold tracking-[-0.025em] text-[#0B1320] sm:text-2xl">
+            <h3 className="mt-2.5 text-xl font-semibold tracking-[-0.02em] text-slate-950 sm:text-2xl">
               Industrial Supply &amp; Procurement
             </h3>
 
-            <p className="mt-3 max-w-2xl text-sm leading-7 text-slate-600">
-              Dukungan pengadaan material, peralatan, dan komponen
-              mekanikal-elektrikal berdasarkan spesifikasi serta
-              kebutuhan pekerjaan proyek.
+            <p className="mt-2.5 max-w-2xl text-sm leading-7 text-slate-600">
+              Dukungan pengadaan material, peralatan, komponen
+              mekanikal dan elektrikal, serta kebutuhan industri
+              lainnya berdasarkan spesifikasi dan permintaan proyek.
             </p>
           </div>
 
           <div className="md:col-span-4 md:text-right">
             <Link
               href="/services"
-              className="group/btn inline-flex min-h-[48px] items-center justify-center gap-3 border border-[#0B1320] bg-[#0B1320] px-6 py-3 text-sm font-semibold text-white transition-colors duration-300 hover:border-[#1F7A5C] hover:bg-[#1F7A5C] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1F7A5C]"
+              className="group/btn inline-flex min-h-[48px] items-center justify-center gap-3 border border-slate-900 bg-slate-950 px-6 py-3 text-sm font-semibold text-white transition-all duration-300 hover:border-emerald-600 hover:bg-emerald-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
             >
               <span>Lihat Layanan Supply</span>
               <span
@@ -278,17 +255,21 @@ export default function WhatWeDo() {
           </div>
         </div>
 
-        {/* SECTION FOOTNOTE */}
-        <div className="mt-8 flex flex-col gap-2 border-t border-slate-200 pt-6 sm:flex-row sm:items-center sm:justify-between">
-          <p className="text-xs leading-6 text-slate-500">
-            Construction · Engineering · Project Delivery
-          </p>
-
-          <span className="font-mono text-[9px] uppercase tracking-[0.18em] text-slate-400">
-            PT Bhaskara Buana Mulya
+        {/* DELIVERY STATEMENT — STRUCTURED FOOTNOTE */}
+        <div className="mt-10 grid gap-4 border-t border-slate-200 pt-8 sm:grid-cols-[200px_1fr] sm:gap-10">
+          <span className="font-mono text-[11px] font-semibold uppercase tracking-[0.2em] text-slate-500">
+            Project Execution
           </span>
-        </div>
 
+          <p className="max-w-3xl text-sm leading-7 text-slate-600">
+            Pelaksanaan pekerjaan mengacu pada ruang lingkup,
+            gambar kerja, spesifikasi teknis, dan persyaratan
+            proyek yang disepakati bersama klien. Koordinasi
+            lapangan, pengawasan pekerjaan, keselamatan kerja,
+            serta kualitas pelaksanaan menjadi bagian dari
+            pengelolaan proyek.
+          </p>
+        </div>
       </div>
     </section>
   );
