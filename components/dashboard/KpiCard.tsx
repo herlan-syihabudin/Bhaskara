@@ -4,7 +4,7 @@ import { AlertTriangle, CheckCircle2, ShieldAlert } from "lucide-react";
 type KpiCardProps = {
   title: string;
   value?: number | string;
-  type?: "currency" | "text" | "status" | "percent";
+  type?: "currency" | "money" | "text" | "status" | "percent";
   statusValue?: string;
   sublabel?: string;
   icon?: ReactNode;
@@ -57,7 +57,7 @@ export default function KpiCard({
   let displayValue: string = String(value);
   let autoSublabel = sublabel;
 
-  if (type === "currency") {
+  if (type === "currency" || type === "money") {
     displayValue = formatRupiahCompact(numericVal);
     if (!autoSublabel) autoSublabel = formatRupiahFull(numericVal);
   } else if (type === "percent") {
