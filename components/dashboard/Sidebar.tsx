@@ -1,79 +1,76 @@
 
+"use client";
+
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 
 const navigation = [
   {
     title: "MAIN MENU",
     items: [
-      { label: "Overview", href: "/dashboard", active: true },
+      { label: "Overview", href: "/dashboard" },
       { label: "Projects", href: "/dashboard/projects" },
-      { label: "CRM & Tender", href: "#", disabled: true },
+      { label: "CRM & Tender", href: "/dashboard/crm" },
     ],
   },
   {
     title: "OPERATIONS",
     items: [
-      { label: "Procurement", href: "#", disabled: true },
-      { label: "Inventory", href: "#", disabled: true },
-      { label: "Documents", href: "#", disabled: true },
+      { label: "Procurement", href: "/dashboard/procurement" },
+      { label: "Inventory", href: "/dashboard/inventory" },
+      { label: "Documents", href: "/dashboard/documents" },
     ],
   },
   {
     title: "FINANCIAL",
     items: [
-      { label: "Finance", href: "#", disabled: true },
-      { label: "Accounting", href: "#", disabled: true },
-      { label: "Reports", href: "#", disabled: true },
+      { label: "Finance", href: "/dashboard/finance" },
+      { label: "Accounting", href: "/dashboard/accounting" },
+      { label: "Reports", href: "/dashboard/reports" },
     ],
   },
   {
     title: "ADMINISTRATION",
     items: [
-      { label: "Human Resources", href: "#", disabled: true },
-      { label: "Settings", href: "#", disabled: true },
+      { label: "Human Resources", href: "/dashboard/hr" },
+      { label: "Settings", href: "/dashboard/settings" },
     ],
   },
 ];
 
 function MenuItem({
   item,
+  pathname,
 }: {
-  item: {
-    label: string;
-    href: string;
-    active?: boolean;
-    disabled?: boolean;
-  };
+  item: { label: string; href: string };
+  pathname: string;
 }) {
-  const className = `flex items-center justify-between rounded-lg px-3 py-2.5 text-sm transition ${
-    item.active
-      ? "bg-emerald-700 text-white font-semibold"
-      : item.disabled
-      ? "text-slate-500 cursor-not-allowed"
-      : "text-slate-300 hover:bg-slate-800 hover:text-white"
-  }`;
-
-  if (item.disabled) {
-    return (
-      <div className={className} aria-disabled="true">
-        <span>{item.label}</span>
-        <span className="text-[10px] uppercase tracking-wide text-slate-500">
-          Soon
-        </span>
-      </div>
-    );
-  }
+  const isActive =
+    item.href === "/dashboard"
+      ? pathname === "/dashboard"
+      : pathname === item.href || pathname.startsWith(`${item.href}/`);
 
   return (
-    <Link href={item.href} className={className}>
+    <Link
+      href={item.href}
+      aria-current={isActive ? "page" : undefined}
+      className={`flex items-center rounded-lg px-3 py-2.5 text-sm transition ${
+        isActive
+          ? "bg-emerald-700 font-semibold text-white"
+          : "text-slate-300 hover:bg-slate-800 hover:text-white"
+      }`}
+    >
       {item.label}
     </Link>
   );
 }
 
 export default function Sidebar() {
+  const pathname = usePathname();
+
   return (
     <>
+      {/* Desktop Sidebar */}
       <aside className="hidden w-64 shrink-0 flex-col bg-[#101C2B] text-white lg:flex">
         <div className="border-b border-white/10 px-6 py-6">
           <div className="text-lg font-bold tracking-wide">
@@ -93,7 +90,11 @@ export default function Sidebar() {
 
               <div className="space-y-1">
                 {group.items.map((item) => (
-                  <MenuItem key={item.label} item={item} />
+                  <MenuItem
+                    key={item.label}
+                    item={item}
+                    pathname={pathname}
+                  />
                 ))}
               </div>
             </div>
@@ -110,23 +111,37 @@ export default function Sidebar() {
         </div>
       </aside>
 
-      <div className="border-b border-slate-200 bg-[#101C2B] px-4 py-3 lg:hidden">
+      {/* Mobile Navigation */}
+      <div className="border-b border-slate-700 bg-[#101C2B] px-4 py-3 lg:hidden">
         <div className="font-bold text-white">
           BBM<span className="text-emerald-400">.</span>
         </div>
-        <nav className="mt-3 flex gap-2 overflow-x-auto">
-          <Link
-            href="/dashboard"
-            className="whitespace-nowrap rounded-md bg-emerald-700 px-3 py-2 text-xs font-medium text-white"
-          >
-            Overview
-          </Link>
-          <Link
-            href="/dashboard/projects"
-            className="whitespace-nowrap rounded-md bg-slate-800 px-3 py-2 text-xs text-slate-200"
-          >
-            Projects
-          </Link>
+
+        <nav className="mt-3 flex gap-2 overflow-x-auto pb-1">
+          {navigation.flatMap((group) =>
+            group.items.map((item) => {
+              const isActive =
+                item.href === "/dashboard"
+                  ? pathname === "/dashboard"
+                  : pathname === item.href ||
+                    pathname.startsWith(`${item.href}/`);
+
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  aria-current={isActive ? "page" : undefined}
+                  className={`whitespace-nowrap rounded-md px-3 py-2 text-xs font-medium transition ${
+                    isActive
+                      ? "bg-emerald-700 text-white"
+                      : "bg-slate-800 text-slate-300"
+                  }`}
+                >
+                  {item.label}
+                </Link>
+              );
+            })
+          )}
         </nav>
       </div>
     </>
