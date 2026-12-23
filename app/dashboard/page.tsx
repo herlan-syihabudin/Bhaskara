@@ -1,72 +1,77 @@
-// app/dashboard/page.tsx
 import KpiCard from "@/components/dashboard/KpiCard";
 import ProjectTable from "@/components/dashboard/ProjectTable";
-import { getProjectSummary } from "@/lib/data/project-summary";
-import { toNumber } from "@/lib/format";
-import type { BudgetStatus } from "@/lib/engine/budget";
-import type { ProjectSummary } from "@/lib/types/project";
+import { headers } from "next/headers";
 
-const ATTENTION: BudgetStatus[] = ["BAHAYA", "WARNING"];
+/* ======================
+   FETCH PROJECT SUMMARY
+====================== */
+async function getProjectSummary() {
+  const h = headers();
+  const host = h.get("host");
 
-export default async function DashboardHomePage() {
-  let projects: ProjectSummary[] = [];
-  try {
-    projects = await getProjectSummary();
-  } catch {
-    return <ErrorState />; // atau throw ke error.tsx
+  if (!host) {
+    throw new Error("Host header not found");
   }
 
+  const protocol =
+    process.env.NODE_ENV === "development" ? "http" : "https";
+
+  const url = `${protocol}://${host}/api/project-summary`;
+
+  const res = await fetch(url, { cache: "no-store" });
+
+  if (!res.ok) {
+    throw new Error("Failed to fetch project summary");
+  }
+
+  return res.json();
+}
+
+/* ======================
+   DASHBOARD PAGE
+====================== */
+export default async function DashboardHomePage() {
+  const projects = await getProjectSummary();
+
   const totalProyek = projects.length;
-  const totalKontrak = projects.reduce((s, p) => s + toNumber(p.nilaiKontrak), 0);
-  const totalBiaya = projects.reduce((s, p) => s + toNumber(p.biayaReal), 0);
-  const totalSisa = projects.reduce((s, p) => s + toNumber(p.sisaBudget), 0);
 
-  const attentionCount = projects.filter((p) =>
-    ATTENTION.includes(p.statusBudget)
-  ).length;
+  const totalKontrak = projects.reduce(
+    (sum: number, p: any) => sum + (Number(p.nilaiKontrak) || 0),
+    0
+  );
 
-  const status: BudgetStatus = projects.some((p) => p.statusBudget === "BAHAYA")
-    ? "BAHAYA"
-    : projects.some((p) => p.statusBudget === "WARNING")
-    ? "WARNING"
-    : "AMAN";
+  const totalBiaya = projects.reduce(
+    (sum: number, p: any) => sum + (Number(p.biayaReal) || 0),
+    0
+  );
+
+  const totalSisa = projects.reduce(
+    (sum: number, p: any) => sum + (Number(p.sisaBudget) || 0),
+    0
+  );
+
+  const status =
+    projects.some((p: any) => p.statusBudget === "BAHAYA")
+      ? "BAHAYA"
+      : projects.some((p: any) => p.statusBudget === "WARNING")
+      ? "WARNING"
+      : "AMAN";
 
   return (
-    <section className="space-y-8">
-      {/* ... title ... */}
+    <section className="space-y-10">
+      <h1 className="text-2xl font-semibold">
+        Dashboard Overview
+      </h1>
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
-        <KpiCard
-          title="Total Proyek"
-          value={totalProyek}
-          type="count"
-          subtitle={
-            attentionCount > 0
-              ? `${attentionCount} perlu perhatian`
-              : "Semua aman"
-          }
-          accent="blue"
-        />
-        <KpiCard title="Total Kontrak" value={totalKontrak} type="money" subtitle="Akumulasi nilai kontrak" accent="green" />
-        <KpiCard title="Total Biaya" value={totalBiaya} type="money" subtitle="Realisasi biaya proyek" accent="amber" />
-        <KpiCard
-          title="Sisa Anggaran"
-          value={totalSisa}
-          type="money"
-          subtitle="Akumulasi sisa budget"
-          accent={totalSisa < 0 ? "red" : "blue"}
-        />
-        <KpiCard
-          title="Status Anggaran"
-          type="status"
-          statusValue={status}
-          subtitle="Status anggaran keseluruhan"
-          accent={status === "BAHAYA" ? "red" : status === "WARNING" ? "amber" : "green"}
-        />
+      <div className="grid sm:grid-cols-2 lg:grid-cols-5 gap-6">
+        <KpiCard title="Total Proyek" value={totalProyek} type="text" />
+        <KpiCard title="Total Kontrak" value={totalKontrak} />
+        <KpiCard title="Total Biaya" value={totalBiaya} />
+        <KpiCard title="Total Sisa" value={totalSisa} />
+        <KpiCard title="Status" type="status" statusValue={status} />
       </div>
 
       <ProjectTable projects={projects} />
-      {/* ... footer ... */}
     </section>
   );
 }
