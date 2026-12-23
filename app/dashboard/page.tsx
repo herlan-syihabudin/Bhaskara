@@ -1,50 +1,28 @@
+// app/dashboard/page.tsx
 import KpiCard from "@/components/dashboard/KpiCard";
 import ProjectTable from "@/components/dashboard/ProjectTable";
+import { getProjectSummary } from "@/lib/data/project-summary";
+import { toNumber } from "@/lib/format";
 import type { BudgetStatus } from "@/lib/engine/budget";
 import type { ProjectSummary } from "@/lib/types/project";
-import { headers } from "next/headers";
 
-async function getProjectSummary(): Promise<ProjectSummary[]> {
-  const h = await headers();
-  const host = h.get("host");
-
-  if (!host) {
-    throw new Error("Host header not found");
-  }
-
-  const protocol =
-    process.env.NODE_ENV === "development" ? "http" : "https";
-
-  const url = `${protocol}://${host}/api/project-summary`;
-  const res = await fetch(url, { cache: "no-store" });
-
-  if (!res.ok) {
-    throw new Error("Failed to fetch project summary");
-  }
-
-  const data: unknown = await res.json();
-  return Array.isArray(data) ? (data as ProjectSummary[]) : [];
-}
+const ATTENTION: BudgetStatus[] = ["BAHAYA", "WARNING"];
 
 export default async function DashboardHomePage() {
-  const projects = await getProjectSummary();
+  let projects: ProjectSummary[] = [];
+  try {
+    projects = await getProjectSummary();
+  } catch {
+    return <ErrorState />; // atau throw ke error.tsx
+  }
 
   const totalProyek = projects.length;
-  const totalKontrak = projects.reduce(
-    (sum, p) => sum + (Number(p.nilaiKontrak) || 0),
-    0
-  );
-  const totalBiaya = projects.reduce(
-    (sum, p) => sum + (Number(p.biayaReal) || 0),
-    0
-  );
-  const totalSisa = projects.reduce(
-    (sum, p) => sum + (Number(p.sisaBudget) || 0),
-    0
-  );
+  const totalKontrak = projects.reduce((s, p) => s + toNumber(p.nilaiKontrak), 0);
+  const totalBiaya = projects.reduce((s, p) => s + toNumber(p.biayaReal), 0);
+  const totalSisa = projects.reduce((s, p) => s + toNumber(p.sisaBudget), 0);
 
-  const attentionCount = projects.filter(
-    (p) => p.statusBudget === "BAHAYA" || p.statusBudget === "WARNING"
+  const attentionCount = projects.filter((p) =>
+    ATTENTION.includes(p.statusBudget)
   ).length;
 
   const status: BudgetStatus = projects.some((p) => p.statusBudget === "BAHAYA")
@@ -54,10 +32,10 @@ export default async function DashboardHomePage() {
     : "AMAN";
 
   return (
-    <section className="space-y-8 lg:space-y-10">
-      <h1 className="text-2xl font-semibold">Dashboard Overview</h1>
+    <section className="space-y-8">
+      {/* ... title ... */}
 
-      <div className="grid sm:grid-cols-2 lg:grid-cols-5 gap-4 lg:gap-6">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
         <KpiCard
           title="Total Proyek"
           value={totalProyek}
@@ -67,14 +45,28 @@ export default async function DashboardHomePage() {
               ? `${attentionCount} perlu perhatian`
               : "Semua aman"
           }
+          accent="blue"
         />
-        <KpiCard title="Total Kontrak" value={totalKontrak} type="money" />
-        <KpiCard title="Total Biaya" value={totalBiaya} type="money" />
-        <KpiCard title="Total Sisa" value={totalSisa} type="money" />
-        <KpiCard title="Status" type="status" statusValue={status} />
+        <KpiCard title="Total Kontrak" value={totalKontrak} type="money" subtitle="Akumulasi nilai kontrak" accent="green" />
+        <KpiCard title="Total Biaya" value={totalBiaya} type="money" subtitle="Realisasi biaya proyek" accent="amber" />
+        <KpiCard
+          title="Sisa Anggaran"
+          value={totalSisa}
+          type="money"
+          subtitle="Akumulasi sisa budget"
+          accent={totalSisa < 0 ? "red" : "blue"}
+        />
+        <KpiCard
+          title="Status Anggaran"
+          type="status"
+          statusValue={status}
+          subtitle="Status anggaran keseluruhan"
+          accent={status === "BAHAYA" ? "red" : status === "WARNING" ? "amber" : "green"}
+        />
       </div>
 
       <ProjectTable projects={projects} />
+      {/* ... footer ... */}
     </section>
   );
 }
