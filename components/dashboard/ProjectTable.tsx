@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { ArrowUpDown, Search } from "lucide-react";
-import type { ProjectSummary } from "@/types/dashboard";
+import type { ProjectSummary } from "@/lib/types/project";
 
 type SortKey = "nilaiKontrak" | "biayaReal" | "sisaBudget" | "serapan";
 
@@ -14,10 +14,6 @@ function formatIDR(val: number) {
     currency: "IDR",
     maximumFractionDigits: 0,
   }).format(val);
-}
-
-function getProjectName(p: ProjectSummary, idx: number) {
-  return p.namaProyek || p.name || p.kodeProyek || `Proyek #${idx + 1}`;
 }
 
 function getStatusBadge(status: string) {
@@ -71,11 +67,9 @@ export default function ProjectTable({
           nilaiKontrak > 0 ? (biayaReal / nilaiKontrak) * 100 : 0;
 
         return {
-          raw: p,
-          key: String(p.id ?? p.kodeProyek ?? idx),
-          nama: getProjectName(p, idx),
-          kode: p.kodeProyek || "",
-          klien: p.klien || p.client || "—",
+          key: p.project_id || String(idx),
+          kode: p.project_id || "",
+          nama: p.project_name || p.project_id || `Proyek #${idx + 1}`,
           nilaiKontrak,
           biayaReal,
           sisaBudget,
@@ -87,9 +81,7 @@ export default function ProjectTable({
         if (statusFilter !== "SEMUA" && r.status !== statusFilter) return false;
         if (!q) return true;
         return (
-          r.nama.toLowerCase().includes(q) ||
-          r.kode.toLowerCase().includes(q) ||
-          r.klien.toLowerCase().includes(q)
+          r.nama.toLowerCase().includes(q) || r.kode.toLowerCase().includes(q)
         );
       })
       .sort((a, b) => {
@@ -119,7 +111,7 @@ export default function ProjectTable({
   };
 
   return (
-    <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">
+    <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
       {/* Toolbar */}
       <div className="flex flex-col gap-3 border-b border-slate-200 p-5 sm:flex-row sm:items-center sm:justify-between">
         <div>
@@ -138,7 +130,7 @@ export default function ProjectTable({
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Cari proyek atau klien..."
+              placeholder="Cari nama atau kode proyek..."
               className="h-9 w-full rounded-xl border border-slate-200 bg-slate-50 pl-8 pr-3 text-xs text-slate-900 outline-none transition focus:border-slate-400 focus:bg-white sm:w-56"
             />
           </div>
@@ -153,7 +145,7 @@ export default function ProjectTable({
                   onClick={() => setStatusFilter(st)}
                   className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold transition ${
                     active
-                      ? "bg-white text-slate-900 shadow-xs"
+                      ? "bg-white text-slate-900 shadow-sm"
                       : "text-slate-500 hover:text-slate-800"
                   }`}
                 >
@@ -234,8 +226,7 @@ export default function ProjectTable({
                         {r.nama}
                       </span>
                       <span className="text-xs text-slate-500">
-                        {r.kode ? `${r.kode} · ` : ""}
-                        {r.klien}
+                        {r.kode || "—"}
                       </span>
                     </div>
                   </td>
