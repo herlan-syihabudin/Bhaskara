@@ -27,8 +27,10 @@ async function getProjectSummary(): Promise<{
       return { projects: [], error: "Host header tidak ditemukan." };
     }
 
+    const forwardedProto = h.get("x-forwarded-proto")?.split(",")[0]?.trim();
     const protocol =
-      process.env.NODE_ENV === "development" ? "http" : "https";
+      forwardedProto ||
+      (process.env.NODE_ENV === "development" ? "http" : "https");
     const cookie = h.get("cookie") ?? "";
 
     const res = await fetch(`${protocol}://${host}/api/project-summary`, {
@@ -93,32 +95,32 @@ export default async function DashboardHomePage() {
     {
       href: "/dashboard/marketing",
       label: "1. Marketing & CRM",
-      desc: "Pipeline Lead → RFQ",
+      desc: "Lead, Tender & Quotation",
     },
     {
       href: "/dashboard/estimator",
-      label: "2. Estimator (BOQ/RAP)",
-      desc: "Harga & Handover",
+      label: "2. Estimator (BOQ/RAB/RAP)",
+      desc: "Harga & Engineering",
     },
     {
       href: "/dashboard/pm",
-      label: "3. Proyek & Opname",
-      desc: "Progres & BAST",
+      label: "3. Project Management",
+      desc: "Site Ops, K3L & Doc Control",
     },
     {
       href: "/dashboard/purchasing",
-      label: "4. Purchasing & Logistik",
-      desc: "PR/PO & Surat Jalan",
+      label: "4. Procurement & Supply Chain",
+      desc: "PO, Warehouse & Logistics",
     },
     {
       href: "/dashboard/finance",
-      label: "5. Finance & Pajak",
-      desc: "AR/AP, Kas, Coretax",
+      label: "5. Finance, Accounting & Tax",
+      desc: "Kas, AR/AP, SAK EP & Coretax",
     },
     {
       href: "/dashboard/payroll",
       label: "6. HR & Payroll",
-      desc: "Akses Restricted",
+      desc: "Karyawan, Absensi & Gaji",
     },
   ];
 
@@ -184,8 +186,8 @@ export default async function DashboardHomePage() {
             />
             <div className="text-xs sm:text-sm">
               <p className="font-semibold">
-                Perhatian Anggaran: {bahayaCount} proyek BAHAYA & {warningCount}{" "}
-                proyek WARNING
+                Perhatian Anggaran: {bahayaCount} proyek BAHAYA &amp;{" "}
+                {warningCount} proyek WARNING
               </p>
               <p className="mt-0.5 opacity-80">
                 Segera tinjau realisasi PO dan opname subkon pada tabel di bawah sebelum menyetujui pengeluaran tambahan.
@@ -194,7 +196,7 @@ export default async function DashboardHomePage() {
           </div>
           <Link
             href="/dashboard/pm"
-            className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-white px-3 py-1.5 text-xs font-semibold shadow-xs ring-1 ring-black/10 hover:bg-slate-50"
+            className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-white px-3 py-1.5 text-xs font-semibold shadow-sm ring-1 ring-black/10 hover:bg-slate-50"
           >
             Tinjau Proyek
             <ArrowUpRight className="h-3.5 w-3.5" />
@@ -206,9 +208,13 @@ export default async function DashboardHomePage() {
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
         <KpiCard
           title="Total Proyek"
-          value={totalProyek}
+          value={error ? "—" : totalProyek}
           type="text"
-          sublabel={`${amanCount} Aman · ${warningCount} Warn · ${bahayaCount} Bahaya`}
+          sublabel={
+            error
+              ? "Menunggu data API"
+              : `${amanCount} Aman · ${warningCount} Warning · ${bahayaCount} Bahaya`
+          }
           icon={<Briefcase className="h-4 w-4" />}
           accent="indigo"
         />
@@ -237,7 +243,7 @@ export default async function DashboardHomePage() {
       </div>
 
       {/* Portfolio Health Bar */}
-      <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+      <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h2 className="text-sm font-semibold text-slate-900">
@@ -287,7 +293,7 @@ export default async function DashboardHomePage() {
       {/* Bottom Control Strip */}
       <div className="grid gap-4 lg:grid-cols-3">
         {/* Alur Terintegrasi */}
-        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs lg:col-span-2">
+        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm lg:col-span-2">
           <div className="flex items-center justify-between">
             <div>
               <h2 className="text-sm font-semibold text-slate-900">
@@ -326,21 +332,21 @@ export default async function DashboardHomePage() {
         </div>
 
         {/* Checklist Kepatuhan */}
-        <div className="rounded-2xl border border-slate-200 bg-slate-900 p-5 text-white shadow-xs">
+        <div className="rounded-2xl border border-slate-200 bg-slate-900 p-5 text-white shadow-sm">
           <div className="flex items-center gap-2 text-indigo-300">
             <Receipt className="h-4 w-4" />
             <span className="text-[11px] font-semibold uppercase tracking-wider">
-              Kontrol Pajak & Regulasi
+              Kontrol Pajak &amp; Regulasi
             </span>
           </div>
           <ul className="mt-3 space-y-2.5 text-xs text-slate-200">
             <li className="border-b border-white/10 pb-2">
-              <strong className="text-white">Coretax PPh 21 & Unifikasi:</strong>{" "}
+              <strong className="text-white">Coretax PPh 21 &amp; Unifikasi:</strong>{" "}
               setor tgl 15, lapor tgl 20 bulan berikutnya.
             </li>
             <li className="border-b border-white/10 pb-2">
-              <strong className="text-white">e-Faktur & SPT PPN:</strong> unggah
-              faktur tgl 20, setor/lapor akhir bulan berikutnya.
+              <strong className="text-white">e-Faktur &amp; SPT PPN:</strong>{" "}
+              unggah faktur tgl 20, setor/lapor akhir bulan berikutnya.
             </li>
             <li>
               <strong className="text-white">PPh Final PP 9/2022:</strong> 1,75%
@@ -348,7 +354,7 @@ export default async function DashboardHomePage() {
             </li>
           </ul>
           <Link
-            href="/dashboard/finance/pajak"
+            href="/dashboard/tax"
             className="mt-4 inline-flex items-center gap-1 text-xs font-semibold text-indigo-300 hover:text-white"
           >
             Buka Tracker Coretax
