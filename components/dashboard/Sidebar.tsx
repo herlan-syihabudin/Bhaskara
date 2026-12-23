@@ -2,146 +2,464 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useState } from "react";
+import type { LucideIcon } from "lucide-react";
+import {
+  Briefcase,
+  Building2,
+  Calculator,
+  CalendarCheck,
+  ChevronDown,
+  ClipboardCheck,
+  FileSpreadsheet,
+  FileText,
+  FolderKanban,
+  HandCoins,
+  HardHat,
+  Landmark,
+  LayoutDashboard,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Receipt,
+  ShieldCheck,
+  ShoppingCart,
+  Sparkles,
+  Target,
+  Truck,
+  Users,
+  Wallet,
+  X,
+} from "lucide-react";
 
-/* =====================
-   SIDEBAR CONFIG (ERP v1)
-===================== */
-const sections = [
-  {
-    title: "OWNER",
-    items: [
-      { href: "/dashboard", label: "Owner Dashboard" },
-      { href: "/dashboard/pm", label: "Project Manager" },
-      { href: "/dashboard/finance", label: "Finance" },
-    ],
-  },
-  {
-    title: "OPERASIONAL",
-    items: [
-      { href: "/dashboard/purchasing", label: "Purchasing" },
-      { href: "/dashboard/logistik", label: "Logistik" },
-    ],
-  },
-  {
-    title: "HR & PAYROLL",
-    items: [
-      { href: "/dashboard/payroll", label: "Payroll Overview" },
-      {
-        label: "HR Management",
-        children: [
-          { href: "/dashboard/payroll/karyawan", label: "Data Karyawan" },
-          { href: "/dashboard/payroll/absensi", label: "Absensi" },
-          { href: "/dashboard/payroll/kasbon", label: "Kasbon" },
-          { href: "/dashboard/payroll/generate", label: "Generate Payroll" },
-        ],
-      },
-    ],
-  },
-];
+type NavLinkItem = {
+  href: string;
+  label: string;
+  icon: LucideIcon;
+  badge?: string | number;
+  badgeTone?: "slate" | "rose" | "indigo";
+};
 
-/* =====================
-   COMPONENT
-===================== */
-export default function Sidebar() {
+type NavGroupItem = {
+  label: string;
+  icon: LucideIcon;
+  children: { href: string; label: string; icon?: LucideIcon }[];
+};
+
+type NavItem = NavLinkItem | NavGroupItem;
+
+type NavSection = {
+  title: string;
+  items: NavItem[];
+};
+
+type SidebarProps = {
+  collapsed?: boolean;
+  onToggleCollapse?: () => void;
+  mobileOpen?: boolean;
+  onCloseMobile?: () => void;
+  pendingApprovalCount?: number;
+};
+
+const EXACT_MATCH_ROUTES = new Set([
+  "/dashboard",
+  "/dashboard/payroll",
+  "/dashboard/finance",
+  "/dashboard/marketing",
+]);
+
+function buildSections(pendingApprovalCount = 0): NavSection[] {
+  return [
+    {
+      title: "DIREKSI & AI",
+      items: [
+        {
+          href: "/dashboard",
+          label: "Owner Dashboard",
+          icon: LayoutDashboard,
+        },
+        {
+          href: "/dashboard/approvals",
+          label: "Antrean Approval",
+          icon: ClipboardCheck,
+          badge: pendingApprovalCount > 0 ? pendingApprovalCount : undefined,
+          badgeTone: "rose",
+        },
+        {
+          href: "/dashboard/ai",
+          label: "BhaskaraBOT AI",
+          icon: Sparkles,
+          badge: "AI",
+          badgeTone: "indigo",
+        },
+      ],
+    },
+    {
+      title: "MARKETING & TENDER",
+      items: [
+        {
+          href: "/dashboard/marketing",
+          label: "CRM & Pipeline",
+          icon: Target,
+        },
+        {
+          href: "/dashboard/marketing/rfq",
+          label: "RFQ & Penawaran",
+          icon: FileSpreadsheet,
+        },
+        {
+          href: "/dashboard/estimator",
+          label: "Estimator (BOQ/RAP)",
+          icon: Calculator,
+        },
+      ],
+    },
+    {
+      title: "PROYEK & OPERASIONAL",
+      items: [
+        {
+          href: "/dashboard/pm",
+          label: "Project Manager",
+          icon: Briefcase,
+        },
+        {
+          href: "/dashboard/documents",
+          label: "Document Control",
+          icon: FolderKanban,
+        },
+        {
+          href: "/dashboard/k3l",
+          label: "K3L & SMKK",
+          icon: HardHat,
+        },
+        {
+          href: "/dashboard/purchasing",
+          label: "Purchasing",
+          icon: ShoppingCart,
+        },
+        {
+          href: "/dashboard/logistik",
+          label: "Logistik",
+          icon: Truck,
+        },
+      ],
+    },
+    {
+      title: "KEUANGAN & PAJAK",
+      items: [
+        {
+          label: "Finance",
+          icon: Wallet,
+          children: [
+            { href: "/dashboard/finance", label: "Finance Overview" },
+            { href: "/dashboard/finance/kas-bank", label: "Kas & Bank" },
+            { href: "/dashboard/finance/piutang", label: "Piutang (AR) & Retensi" },
+            { href: "/dashboard/finance/hutang", label: "Hutang (AP) & Rencana Bayar" },
+            { href: "/dashboard/finance/pajak", label: "Pajak & Coretax", icon: Receipt },
+            { href: "/dashboard/finance/laporan", label: "Laporan SAK EP", icon: Landmark },
+          ],
+        },
+      ],
+    },
+    {
+      title: "HR & PAYROLL",
+      items: [
+        {
+          href: "/dashboard/payroll",
+          label: "Payroll Overview",
+          icon: ShieldCheck,
+        },
+        {
+          label: "HR Management",
+          icon: Users,
+          children: [
+            { href: "/dashboard/payroll/karyawan", label: "Data Karyawan" },
+            { href: "/dashboard/payroll/absensi", label: "Absensi", icon: CalendarCheck },
+            { href: "/dashboard/payroll/kasbon", label: "Kasbon", icon: HandCoins },
+            { href: "/dashboard/payroll/generate", label: "Generate Payroll", icon: FileText },
+          ],
+        },
+      ],
+    },
+  ];
+}
+
+function badgeClass(tone: NavLinkItem["badgeTone"] = "slate") {
+  if (tone === "rose") return "bg-rose-50 text-rose-700 ring-1 ring-rose-200";
+  if (tone === "indigo") return "bg-indigo-50 text-indigo-700 ring-1 ring-indigo-200";
+  return "bg-slate-100 text-slate-600";
+}
+
+export default function Sidebar({
+  collapsed = false,
+  onToggleCollapse,
+  mobileOpen = false,
+  onCloseMobile,
+  pendingApprovalCount = 0,
+}: SidebarProps) {
   const pathname = usePathname();
+  const sections = buildSections(pendingApprovalCount);
+
+  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({
+    Finance: true,
+    "HR Management": true,
+  });
 
   const isActive = (href?: string) => {
     if (!href) return false;
-    return pathname === href || pathname.startsWith(href + "/");
+    if (EXACT_MATCH_ROUTES.has(href)) return pathname === href;
+    return pathname === href || pathname.startsWith(`${href}/`);
+  };
+
+  const toggleGroup = (label: string) => {
+    setOpenGroups((prev) => ({ ...prev, [label]: !prev[label] }));
+  };
+
+  const navContent = (isMobileDrawer: boolean) => {
+    const mini = collapsed && !isMobileDrawer;
+
+    return (
+      <div className="flex h-full flex-col bg-white">
+        {/* BRAND */}
+        <div className="flex h-[72px] items-center justify-between border-b border-slate-200 px-4">
+          <Link
+            href="/dashboard"
+            onClick={onCloseMobile}
+            className={`flex items-center gap-3 overflow-hidden ${mini ? "mx-auto" : ""}`}
+          >
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-slate-900 text-white shadow-sm">
+              <Building2 className="h-5 w-5" />
+            </div>
+            {!mini && (
+              <div className="min-w-0">
+                <p className="truncate text-[10px] font-semibold uppercase tracking-[0.2em] text-indigo-600">
+                  BHASKARA OS
+                </p>
+                <h2 className="truncate text-sm font-bold text-slate-900">
+                  Bhaskara Buana Mulya
+                </h2>
+              </div>
+            )}
+          </Link>
+
+          {isMobileDrawer ? (
+            <button
+              type="button"
+              onClick={onCloseMobile}
+              aria-label="Tutup menu"
+              className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-900"
+            >
+              <X className="h-5 w-5" />
+            </button>
+          ) : (
+            onToggleCollapse && !mini && (
+              <button
+                type="button"
+                onClick={onToggleCollapse}
+                title="Perkecil sidebar"
+                aria-label="Perkecil sidebar"
+                className="rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
+              >
+                <PanelLeftClose className="h-4 w-4" />
+              </button>
+            )
+          )}
+        </div>
+
+        {mini && onToggleCollapse && (
+          <div className="flex justify-center border-b border-slate-100 py-2">
+            <button
+              type="button"
+              onClick={onToggleCollapse}
+              title="Perluas sidebar"
+              aria-label="Perluas sidebar"
+              className="rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
+            >
+              <PanelLeftOpen className="h-4 w-4" />
+            </button>
+          </div>
+        )}
+
+        {/* NAV */}
+        <nav className="flex-1 space-y-5 overflow-y-auto px-3 py-4 text-sm">
+          {sections.map((section) => (
+            <div key={section.title}>
+              {!mini && (
+                <p className="mb-1.5 px-3 text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-400">
+                  {section.title}
+                </p>
+              )}
+
+              <div className="space-y-0.5">
+                {section.items.map((item) => {
+                  // Single link
+                  if ("href" in item) {
+                    const Icon = item.icon;
+                    const active = isActive(item.href);
+
+                    return (
+                      <Link
+                        key={item.href}
+                        href={item.href}
+                        onClick={onCloseMobile}
+                        title={mini ? item.label : undefined}
+                        className={`group flex items-center rounded-xl transition ${
+                          mini ? "justify-center p-2.5" : "justify-between gap-2.5 px-3 py-2"
+                        } ${
+                          active
+                            ? "bg-slate-900 font-medium text-white shadow-sm"
+                            : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                        }`}
+                      >
+                        <span className="flex items-center gap-2.5 min-w-0">
+                          <Icon
+                            className={`h-4 w-4 shrink-0 ${
+                              active ? "text-white" : "text-slate-400 group-hover:text-slate-700"
+                            }`}
+                          />
+                          {!mini && <span className="truncate">{item.label}</span>}
+                        </span>
+                        {!mini && item.badge !== undefined && (
+                          <span
+                            className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                              active
+                                ? "bg-white/20 text-white"
+                                : badgeClass(item.badgeTone)
+                            }`}
+                          >
+                            {item.badge}
+                          </span>
+                        )}
+                      </Link>
+                    );
+                  }
+
+                  // Collapsible group
+                  const GroupIcon = item.icon;
+                  const childActive = item.children.some((c) => isActive(c.href));
+                  const isOpen = openGroups[item.label] || childActive;
+
+                  if (mini) {
+                    return (
+                      <Link
+                        key={item.label}
+                        href={item.children[0].href}
+                        title={item.label}
+                        className={`flex items-center justify-center rounded-xl p-2.5 transition ${
+                          childActive
+                            ? "bg-slate-900 text-white"
+                            : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                        }`}
+                      >
+                        <GroupIcon className="h-4 w-4" />
+                      </Link>
+                    );
+                  }
+
+                  return (
+                    <div key={item.label}>
+                      <button
+                        type="button"
+                        onClick={() => toggleGroup(item.label)}
+                        aria-expanded={isOpen}
+                        className={`group flex w-full items-center justify-between rounded-xl px-3 py-2 text-left transition ${
+                          childActive
+                            ? "font-semibold text-slate-900"
+                            : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                        }`}
+                      >
+                        <span className="flex items-center gap-2.5 min-w-0">
+                          <GroupIcon
+                            className={`h-4 w-4 shrink-0 ${
+                              childActive
+                                ? "text-slate-900"
+                                : "text-slate-400 group-hover:text-slate-700"
+                            }`}
+                          />
+                          <span className="truncate">{item.label}</span>
+                        </span>
+                        <ChevronDown
+                          className={`h-3.5 w-3.5 shrink-0 text-slate-400 transition-transform ${
+                            isOpen ? "rotate-180" : ""
+                          }`}
+                        />
+                      </button>
+
+                      {isOpen && (
+                        <div className="ml-5 mt-1 space-y-0.5 border-l border-slate-200 pl-3">
+                          {item.children.map((child) => {
+                            const active = isActive(child.href);
+                            return (
+                              <Link
+                                key={child.href}
+                                href={child.href}
+                                onClick={onCloseMobile}
+                                className={`block rounded-lg px-2.5 py-1.5 text-[13px] transition ${
+                                  active
+                                    ? "bg-slate-900 font-medium text-white"
+                                    : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                                }`}
+                              >
+                                {child.label}
+                              </Link>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
+        </nav>
+
+        {/* FOOTER */}
+        <div className="border-t border-slate-200 p-3">
+          {mini ? (
+            <p className="text-center text-[10px] font-semibold text-slate-400">BB</p>
+          ) : (
+            <div className="rounded-xl bg-slate-50 px-3 py-2.5 ring-1 ring-slate-200/70">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-semibold text-slate-700">
+                  ERP Bhaskara v2.0
+                </span>
+                <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">
+                  Live
+                </span>
+              </div>
+              <p className="mt-0.5 text-[11px] text-slate-500">
+                © {new Date().getFullYear()} PT Bhaskara Buana Mulya
+              </p>
+            </div>
+          )}
+        </div>
+      </div>
+    );
   };
 
   return (
-    <aside className="w-64 bg-white border-r min-h-screen flex flex-col">
-      {/* HEADER */}
-      <div className="p-6 border-b">
-        <p className="text-xs tracking-widest text-gray-400 uppercase">
-          ERP
-        </p>
-        <h2 className="font-semibold text-lg">
-          Bhaskara
-        </h2>
-      </div>
+    <>
+      {/* Desktop Sidebar */}
+      <aside
+        className={`hidden shrink-0 border-r border-slate-200 transition-[width] duration-200 lg:sticky lg:top-0 lg:block lg:h-screen ${
+          collapsed ? "lg:w-[76px]" : "lg:w-64"
+        }`}
+      >
+        {navContent(false)}
+      </aside>
 
-      {/* NAV */}
-      <nav className="flex-1 p-4 space-y-6 text-sm overflow-y-auto">
-        {sections.map((section) => (
-          <div key={section.title}>
-            <p className="px-3 mb-2 text-xs font-semibold text-gray-400 tracking-wider uppercase">
-              {section.title}
-            </p>
-
-            <div className="space-y-1">
-              {section.items.map((item, idx) => {
-                // LINK BIASA
-                if ("href" in item) {
-                  const active = isActive(item.href);
-
-                  return (
-                    <Link
-                      key={item.href}
-                      href={item.href}
-                      className={`block px-4 py-2 rounded-lg transition
-                        ${
-                          active
-                            ? "bg-black text-white"
-                            : "text-gray-700 hover:bg-gray-100"
-                        }`}
-                    >
-                      {item.label}
-                    </Link>
-                  );
-                }
-
-                // GROUP DENGAN CHILD
-                const childActive = item.children?.some((c) =>
-                  isActive(c.href)
-                );
-
-                return (
-                  <div key={idx}>
-                    <div
-                      className={`px-4 py-2 rounded-lg font-medium
-                        ${
-                          childActive
-                            ? "text-black"
-                            : "text-gray-700"
-                        }`}
-                    >
-                      {item.label}
-                    </div>
-
-                    <div className="ml-3 mt-1 space-y-1 border-l pl-3">
-                      {item.children?.map((child) => {
-                        const active = isActive(child.href);
-
-                        return (
-                          <Link
-                            key={child.href}
-                            href={child.href}
-                            className={`block px-3 py-1.5 rounded-md transition text-sm
-                              ${
-                                active
-                                  ? "bg-gray-900 text-white"
-                                  : "text-gray-600 hover:bg-gray-100"
-                              }`}
-                          >
-                            {child.label}
-                          </Link>
-                        );
-                      })}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        ))}
-      </nav>
-
-      {/* FOOTER */}
-      <div className="p-4 border-t text-xs text-gray-400">
-        ERP Bhaskara © {new Date().getFullYear()}
-      </div>
-    </aside>
+      {/* Mobile Drawer */}
+      {mobileOpen && (
+        <div className="fixed inset-0 z-50 lg:hidden">
+          <div
+            className="absolute inset-0 bg-slate-900/40 backdrop-blur-xs"
+            onClick={onCloseMobile}
+          />
+          <aside className="relative h-full w-72 max-w-[85vw] border-r border-slate-200 shadow-2xl">
+            {navContent(true)}
+          </aside>
+        </div>
+      )}
+    </>
   );
 }
