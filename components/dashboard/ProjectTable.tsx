@@ -12,7 +12,7 @@ import {
 } from "lucide-react";
 import KpiCard from "@/components/dashboard/KpiCard";
 import ProjectTable from "@/components/dashboard/ProjectTable";
-import type { BudgetStatus, ProjectSummary } from "@/types/dashboard";
+import type { BudgetStatus, ProjectSummary } from "@/lib/types/project";
 
 export const dynamic = "force-dynamic";
 
