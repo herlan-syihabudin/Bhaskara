@@ -1,129 +1,285 @@
-import KpiCard from "@/components/dashboard/KpiCard";
-import { headers } from "next/headers";
 import Link from "next/link";
+import { headers } from "next/headers";
+import {
+  Activity,
+  AlertTriangle,
+  ArrowUpRight,
+  CheckCircle2,
+  PackageCheck,
+  ShoppingCart,
+  Truck,
+  Warehouse,
+} from "lucide-react";
+import KpiCard from "@/components/dashboard/KpiCard";
 
-/* =====================
-   FETCH LOGISTIK API
-===================== */
-async function getLogistikSummary() {
-  const h = headers();
-  const host = h.get("host");
-  if (!host) throw new Error("Host header not found");
+export const dynamic = "force-dynamic";
 
-  const protocol =
-    process.env.NODE_ENV === "development" ? "http" : "https";
+type LogistikSummaryItem = {
+  project_id: string;
+  totalItem: number;
+  status: string;
+  lastUpdate?: string;
+};
 
-  const res = await fetch(`${protocol}://${host}/api/logistik`, {
-    cache: "no-store",
-  });
+async function getLogistikSummary(): Promise<{
+  data: LogistikSummaryItem[];
+  error: string | null;
+}> {
+  try {
+    const h = await headers();
+    const host = h.get("host");
+    if (!host) {
+      return { data: [], error: "Host header tidak ditemukan." };
+    }
 
-  if (!res.ok) {
-    throw new Error("Failed to fetch logistik summary");
+    const forwardedProto = h.get("x-forwarded-proto")?.split(",")[0]?.trim();
+    const protocol =
+      forwardedProto ||
+      (process.env.NODE_ENV === "development" ? "http" : "https");
+    const cookie = h.get("cookie") ?? "";
+
+    const res = await fetch(`${protocol}://${host}/api/logistik`, {
+      cache: "no-store",
+      headers: cookie ? { cookie } : undefined,
+    });
+
+    if (!res.ok) {
+      return {
+        data: [],
+        error: `Gagal memuat /api/logistik (HTTP ${res.status}).`,
+      };
+    }
+
+    const json = await res.json();
+    return { data: Array.isArray(json) ? json : [], error: null };
+  } catch (err) {
+    return {
+      data: [],
+      error:
+        err instanceof Error
+          ? err.message
+          : "Terjadi kesalahan saat menghubungi API logistik.",
+    };
   }
-
-  return res.json();
 }
 
-/* =====================
-   PAGE
-===================== */
+function normalizeStatus(status: string | undefined) {
+  return String(status || "PENDING").trim().toUpperCase();
+}
+
+function getStatusBadge(status: string) {
+  if (status === "RECEIVED" || status === "DONE" || status === "SELESAI") {
+    return "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200";
+  }
+  if (status === "ON DELIVERY" || status === "ON_DELIVERY" || status === "PARTIAL") {
+    return "bg-indigo-50 text-indigo-700 ring-1 ring-indigo-200";
+  }
+  return "bg-amber-50 text-amber-700 ring-1 ring-amber-200";
+}
+
 export default async function LogistikDashboardPage() {
-  const data = await getLogistikSummary();
+  const { data, error } = await getLogistikSummary();
 
   const totalProyek = data.length;
-  const onDelivery = data.filter(
-    (d: any) => d.status === "ON DELIVERY"
-  ).length;
-  const received = data.filter(
-    (d: any) => d.status === "RECEIVED"
-  ).length;
+  const totalItem = data.reduce(
+    (sum, d) => sum + (Number(d.totalItem) || 0),
+    0
+  );
+  const onDelivery = data.filter((d) => {
+    const s = normalizeStatus(d.status);
+    return s === "ON DELIVERY" || s === "ON_DELIVERY";
+  }).length;
+  const received = data.filter((d) => {
+    const s = normalizeStatus(d.status);
+    return s === "RECEIVED" || s === "DONE" || s === "SELESAI";
+  }).length;
+  const pending = totalProyek - onDelivery - received;
+
+  const statusLabel = error
+    ? "ERROR"
+    : totalProyek === 0
+    ? "BELUM ADA"
+    : received === totalProyek
+    ? "SELESAI"
+    : onDelivery > 0
+    ? "IN TRANSIT"
+    : "PENDING";
+
+  const statusSublabel = error
+    ? "Periksa koneksi API logistik"
+    : totalProyek === 0
+    ? "Belum ada pengiriman tercatat"
+    : `${received}/${totalProyek} proyek diterima · ${pending} pending`;
 
   return (
-    <section className="space-y-10">
-      {/* HEADER */}
-      <div>
-        <p className="text-xs tracking-[0.35em] text-gray-400 uppercase">
-          LOGISTIK
-        </p>
-        <h1 className="text-2xl font-semibold mt-1">
-          Logistik Dashboard
-        </h1>
+    <section className="space-y-6">
+      {/* Header Row */}
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-widest text-indigo-600">
+            Supply Chain · Logistics
+          </p>
+          <h1 className="mt-1 text-2xl font-bold tracking-tight text-slate-900">
+            Logistics Dashboard
+          </h1>
+          <p className="mt-1 text-sm text-slate-500">
+            Pemantauan pengiriman material antar proyek hingga konfirmasi terima (Surat Jalan / GR).
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <Link
+            href="/dashboard/purchasing"
+            className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
+          >
+            <ShoppingCart className="h-3.5 w-3.5" />
+            Procurement
+          </Link>
+          <Link
+            href="/dashboard/warehouse"
+            className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 text-xs font-semibold text-white transition hover:bg-slate-800"
+          >
+            <Warehouse className="h-3.5 w-3.5" />
+            Warehouse
+          </Link>
+        </div>
       </div>
+
+      {/* API Error Banner */}
+      {error && (
+        <div className="flex items-start gap-3 rounded-2xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800">
+          <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-rose-600" />
+          <div>
+            <p className="font-semibold">Data logistik belum bisa dimuat</p>
+            <p className="mt-0.5 text-xs text-rose-700">{error}</p>
+          </div>
+        </div>
+      )}
 
       {/* KPI */}
-      <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-6">
-        <KpiCard title="Total Proyek" value={totalProyek} type="text" />
-        <KpiCard title="On Delivery" value={onDelivery} type="text" />
-        <KpiCard title="Received" value={received} type="text" />
-        <KpiCard title="Status Logistik" value="ON TRACK" type="text" />
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <KpiCard
+          title="Total Proyek"
+          value={error ? "—" : totalProyek}
+          type={error ? "text" : "number"}
+          sublabel={`${new Intl.NumberFormat("id-ID").format(totalItem)} total item`}
+          icon={<Truck className="h-4 w-4" />}
+          accent="indigo"
+        />
+        <KpiCard
+          title="On Delivery"
+          value={error ? "—" : onDelivery}
+          type={error ? "text" : "number"}
+          sublabel="Sedang dalam pengiriman"
+          icon={<Activity className="h-4 w-4" />}
+          accent={onDelivery > 0 ? "indigo" : "slate"}
+        />
+        <KpiCard
+          title="Received"
+          value={error ? "—" : received}
+          type={error ? "text" : "number"}
+          sublabel="Selesai diterima di site"
+          icon={<PackageCheck className="h-4 w-4" />}
+          accent="emerald"
+        />
+        <KpiCard
+          title="Status Logistik"
+          value={statusLabel}
+          type="text"
+          sublabel={statusSublabel}
+          icon={<CheckCircle2 className="h-4 w-4" />}
+          accent={
+            error
+              ? "rose"
+              : statusLabel === "SELESAI"
+              ? "emerald"
+              : statusLabel === "IN TRANSIT"
+              ? "indigo"
+              : "amber"
+          }
+        />
       </div>
 
-      {/* TABLE */}
-      <div className="card p-6">
-        <table className="w-full text-sm">
-          <thead className="border-b text-gray-500">
-            <tr>
-              <th className="py-2 text-left">Project</th>
-              <th className="py-2 text-center">Total Item</th>
-              <th className="py-2 text-center">Status</th>
-              <th className="py-2 text-right">Last Update</th>
-              <th className="py-2 text-right"></th>
-            </tr>
-          </thead>
+      {/* Table */}
+      <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+        <div className="border-b border-slate-200 p-5">
+          <h2 className="text-base font-semibold text-slate-900">
+            Status Pengiriman per Proyek
+          </h2>
+          <p className="text-xs text-slate-500">
+            Menampilkan {data.length} proyek tercatat di <code>/api/logistik</code>
+          </p>
+        </div>
 
-          <tbody>
-            {data.length === 0 && (
-              <tr>
-                <td
-                  colSpan={5}
-                  className="py-6 text-center text-gray-400"
-                >
-                  Belum ada data logistik
-                </td>
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[680px] border-collapse text-left text-sm">
+            <thead>
+              <tr className="border-b border-slate-200 bg-slate-50/80 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                <th className="px-5 py-3">Kode Proyek</th>
+                <th className="px-4 py-3 text-center">Total Item</th>
+                <th className="px-4 py-3 text-center">Status</th>
+                <th className="px-4 py-3 text-right">Last Update</th>
+                <th className="px-5 py-3 text-right">Aksi</th>
               </tr>
-            )}
+            </thead>
 
-            {data.map((p: any) => (
-              <tr key={p.project_id} className="border-b last:border-none">
-                <td className="py-3 font-medium">
-                  {p.project_id}
-                </td>
-
-                <td className="py-3 text-center">
-                  {p.totalItem}
-                </td>
-
-                <td className="py-3 text-center">
-                  <span
-                    className={`px-2 py-1 text-xs rounded font-medium
-                      ${
-                        p.status === "ON DELIVERY"
-                          ? "bg-blue-100 text-blue-700"
-                          : p.status === "RECEIVED"
-                          ? "bg-green-100 text-green-700"
-                          : "bg-yellow-100 text-yellow-700"
-                      }`}
+            <tbody className="divide-y divide-slate-100">
+              {data.length === 0 ? (
+                <tr>
+                  <td
+                    colSpan={5}
+                    className="px-5 py-12 text-center text-sm text-slate-400"
                   >
-                    {p.status}
-                  </span>
-                </td>
-
-                <td className="py-3 text-right text-gray-500">
-                  {p.lastUpdate || "-"}
-                </td>
-
-                <td className="py-3 text-right">
-                  <Link
-                    href={`/dashboard/logistik/${p.project_id}`}
-                    className="text-blue-600 hover:underline"
-                  >
-                    Detail
-                  </Link>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+                    Belum ada data logistik.
+                  </td>
+                </tr>
+              ) : (
+                data.map((p) => {
+                  const status = normalizeStatus(p.status);
+                  return (
+                    <tr
+                      key={p.project_id}
+                      className="transition hover:bg-slate-50/80"
+                    >
+                      <td className="px-5 py-3.5 font-semibold text-slate-900">
+                        {p.project_id}
+                      </td>
+                      <td className="px-4 py-3.5 text-center tabular-nums text-slate-700">
+                        {new Intl.NumberFormat("id-ID").format(
+                          Number(p.totalItem) || 0
+                        )}{" "}
+                        item
+                      </td>
+                      <td className="px-4 py-3.5 text-center">
+                        <span
+                          className={`inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${getStatusBadge(
+                            status
+                          )}`}
+                        >
+                          {status}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3.5 text-right text-xs text-slate-500">
+                        {p.lastUpdate || "—"}
+                      </td>
+                      <td className="px-5 py-3.5 text-right">
+                        <Link
+                          href={`/dashboard/logistik/${encodeURIComponent(
+                            p.project_id
+                          )}`}
+                          className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900"
+                        >
+                          Detail
+                          <ArrowUpRight className="h-3.5 w-3.5" />
+                        </Link>
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
       </div>
     </section>
   );
