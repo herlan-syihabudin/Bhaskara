@@ -5,29 +5,41 @@ import { usePathname } from "next/navigation";
 import { useState } from "react";
 import type { LucideIcon } from "lucide-react";
 import {
+  ArrowLeftRight,
+  Banknote,
+  BookOpen,
   Briefcase,
   Building2,
   Calculator,
   CalendarCheck,
   ChevronDown,
   ClipboardCheck,
+  ClipboardList,
+  Compass,
+  FileCheck2,
   FileSpreadsheet,
   FileText,
   FolderKanban,
+  Gavel,
   HandCoins,
   HardHat,
   Landmark,
   LayoutDashboard,
+  Package,
   PanelLeftClose,
   PanelLeftOpen,
   Receipt,
+  Scale,
+  Settings,
   ShieldCheck,
   ShoppingCart,
   Sparkles,
   Target,
   Truck,
+  UserCog,
   Users,
   Wallet,
+  Warehouse,
   X,
 } from "lucide-react";
 
@@ -39,10 +51,16 @@ type NavLinkItem = {
   badgeTone?: "slate" | "rose" | "indigo";
 };
 
+type NavChildItem = {
+  href: string;
+  label: string;
+  icon: LucideIcon;
+};
+
 type NavGroupItem = {
   label: string;
   icon: LucideIcon;
-  children: { href: string; label: string; icon?: LucideIcon }[];
+  children: NavChildItem[];
 };
 
 type NavItem = NavLinkItem | NavGroupItem;
@@ -62,15 +80,16 @@ type SidebarProps = {
 
 const EXACT_MATCH_ROUTES = new Set([
   "/dashboard",
-  "/dashboard/payroll",
-  "/dashboard/finance",
   "/dashboard/marketing",
+  "/dashboard/finance",
+  "/dashboard/accounting",
+  "/dashboard/payroll",
 ]);
 
 function buildSections(pendingApprovalCount = 0): NavSection[] {
   return [
     {
-      title: "DIREKSI & AI",
+      title: "DIREKSI",
       items: [
         {
           href: "/dashboard",
@@ -94,37 +113,52 @@ function buildSections(pendingApprovalCount = 0): NavSection[] {
       ],
     },
     {
-      title: "MARKETING & TENDER",
+      title: "BUSINESS DEVELOPMENT",
       items: [
         {
           href: "/dashboard/marketing",
-          label: "CRM & Pipeline",
+          label: "Marketing & CRM",
           icon: Target,
         },
         {
-          href: "/dashboard/marketing/rfq",
-          label: "RFQ & Penawaran",
-          icon: FileSpreadsheet,
+          href: "/dashboard/marketing/tender",
+          label: "Tender Management",
+          icon: Gavel,
         },
         {
-          href: "/dashboard/estimator",
-          label: "Estimator (BOQ/RAP)",
-          icon: Calculator,
+          href: "/dashboard/marketing/quotation",
+          label: "Quotation & Commercial",
+          icon: FileSpreadsheet,
         },
       ],
     },
     {
-      title: "PROYEK & OPERASIONAL",
+      title: "ENGINEERING",
+      items: [
+        {
+          href: "/dashboard/estimator",
+          label: "Estimator (BOQ/RAB/RAP)",
+          icon: Calculator,
+        },
+        {
+          href: "/dashboard/engineering",
+          label: "Engineering",
+          icon: Compass,
+        },
+      ],
+    },
+    {
+      title: "PROJECT DELIVERY",
       items: [
         {
           href: "/dashboard/pm",
-          label: "Project Manager",
+          label: "Project Management",
           icon: Briefcase,
         },
         {
-          href: "/dashboard/documents",
-          label: "Document Control",
-          icon: FolderKanban,
+          href: "/dashboard/site-operations",
+          label: "Site Operations",
+          icon: ClipboardList,
         },
         {
           href: "/dashboard/k3l",
@@ -132,51 +166,150 @@ function buildSections(pendingApprovalCount = 0): NavSection[] {
           icon: HardHat,
         },
         {
+          href: "/dashboard/documents",
+          label: "Document Control",
+          icon: FolderKanban,
+        },
+      ],
+    },
+    {
+      title: "SUPPLY CHAIN",
+      items: [
+        {
+          // Sementara pakai route live /dashboard/purchasing agar tidak 404.
+          // Pindah ke /dashboard/procurement + redirect saat Tahap 3.
           href: "/dashboard/purchasing",
-          label: "Purchasing",
+          label: "Procurement",
           icon: ShoppingCart,
         },
         {
+          href: "/dashboard/warehouse",
+          label: "Warehouse",
+          icon: Warehouse,
+        },
+        {
           href: "/dashboard/logistik",
-          label: "Logistik",
+          label: "Logistics",
           icon: Truck,
         },
       ],
     },
     {
-      title: "KEUANGAN & PAJAK",
+      title: "FINANCE & ACCOUNTING",
       items: [
         {
           label: "Finance",
           icon: Wallet,
           children: [
-            { href: "/dashboard/finance", label: "Finance Overview" },
-            { href: "/dashboard/finance/kas-bank", label: "Kas & Bank" },
-            { href: "/dashboard/finance/piutang", label: "Piutang (AR) & Retensi" },
-            { href: "/dashboard/finance/hutang", label: "Hutang (AP) & Rencana Bayar" },
-            { href: "/dashboard/finance/pajak", label: "Pajak & Coretax", icon: Receipt },
-            { href: "/dashboard/finance/laporan", label: "Laporan SAK EP", icon: Landmark },
+            {
+              href: "/dashboard/finance",
+              label: "Finance Overview",
+              icon: LayoutDashboard,
+            },
+            {
+              href: "/dashboard/finance/kas-bank",
+              label: "Kas & Bank",
+              icon: Banknote,
+            },
+            {
+              href: "/dashboard/finance/piutang",
+              label: "Piutang (AR) & Retensi",
+              icon: ArrowLeftRight,
+            },
+            {
+              href: "/dashboard/finance/hutang",
+              label: "Hutang (AP) & Rencana Bayar",
+              icon: FileCheck2,
+            },
+          ],
+        },
+        {
+          label: "Accounting",
+          icon: BookOpen,
+          children: [
+            {
+              href: "/dashboard/accounting",
+              label: "Accounting Overview",
+              icon: LayoutDashboard,
+            },
+            {
+              href: "/dashboard/accounting/jurnal",
+              label: "Jurnal & Buku Besar",
+              icon: Scale,
+            },
+            {
+              href: "/dashboard/accounting/aset",
+              label: "Aset Tetap & Penyusutan",
+              icon: Package,
+            },
+            {
+              href: "/dashboard/accounting/laporan",
+              label: "Laporan SAK EP",
+              icon: Landmark,
+            },
+          ],
+        },
+        {
+          href: "/dashboard/tax",
+          label: "Tax",
+          icon: Receipt,
+        },
+      ],
+    },
+    {
+      title: "HUMAN RESOURCES",
+      items: [
+        {
+          label: "HR Management",
+          icon: Users,
+          children: [
+            {
+              href: "/dashboard/payroll/karyawan",
+              label: "Data Karyawan",
+              icon: Users,
+            },
+            {
+              href: "/dashboard/payroll/absensi",
+              label: "Absensi",
+              icon: CalendarCheck,
+            },
+            {
+              href: "/dashboard/payroll/kasbon",
+              label: "Kasbon",
+              icon: HandCoins,
+            },
+          ],
+        },
+        {
+          label: "Payroll",
+          icon: ShieldCheck,
+          children: [
+            {
+              href: "/dashboard/payroll",
+              label: "Payroll Overview",
+              icon: LayoutDashboard,
+            },
+            {
+              href: "/dashboard/payroll/generate",
+              label: "Generate Payroll",
+              icon: FileText,
+            },
           ],
         },
       ],
     },
     {
-      title: "HR & PAYROLL",
+      title: "ADMINISTRATION",
       items: [
         {
-          href: "/dashboard/payroll",
-          label: "Payroll Overview",
-          icon: ShieldCheck,
+          href: "/dashboard/admin/users",
+          label: "User Management",
+          icon: UserCog,
         },
         {
-          label: "HR Management",
-          icon: Users,
-          children: [
-            { href: "/dashboard/payroll/karyawan", label: "Data Karyawan" },
-            { href: "/dashboard/payroll/absensi", label: "Absensi", icon: CalendarCheck },
-            { href: "/dashboard/payroll/kasbon", label: "Kasbon", icon: HandCoins },
-            { href: "/dashboard/payroll/generate", label: "Generate Payroll", icon: FileText },
-          ],
+          href: "/dashboard/admin/settings",
+          label: "System Settings",
+          icon: Settings,
         },
       ],
     },
@@ -199,10 +332,10 @@ export default function Sidebar({
   const pathname = usePathname();
   const sections = buildSections(pendingApprovalCount);
 
-  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({
-    Finance: true,
-    "HR Management": true,
-  });
+  // Default kosong agar sidebar tetap ringkas;
+  // grup yang sedang aktif otomatis terbuka lewat (openGroups[label] ?? childActive)
+  // dan langsung bisa ditutup di klik pertama.
+  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({});
 
   const isActive = (href?: string) => {
     if (!href) return false;
@@ -210,8 +343,8 @@ export default function Sidebar({
     return pathname === href || pathname.startsWith(`${href}/`);
   };
 
-  const toggleGroup = (label: string) => {
-    setOpenGroups((prev) => ({ ...prev, [label]: !prev[label] }));
+  const toggleGroup = (label: string, currentlyOpen: boolean) => {
+    setOpenGroups((prev) => ({ ...prev, [label]: !currentlyOpen }));
   };
 
   const navContent = (isMobileDrawer: boolean) => {
@@ -251,7 +384,8 @@ export default function Sidebar({
               <X className="h-5 w-5" />
             </button>
           ) : (
-            onToggleCollapse && !mini && (
+            onToggleCollapse &&
+            !mini && (
               <button
                 type="button"
                 onClick={onToggleCollapse}
@@ -303,17 +437,21 @@ export default function Sidebar({
                         onClick={onCloseMobile}
                         title={mini ? item.label : undefined}
                         className={`group flex items-center rounded-xl transition ${
-                          mini ? "justify-center p-2.5" : "justify-between gap-2.5 px-3 py-2"
+                          mini
+                            ? "justify-center p-2.5"
+                            : "justify-between gap-2.5 px-3 py-2"
                         } ${
                           active
                             ? "bg-slate-900 font-medium text-white shadow-sm"
                             : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
                         }`}
                       >
-                        <span className="flex items-center gap-2.5 min-w-0">
+                        <span className="flex min-w-0 items-center gap-2.5">
                           <Icon
                             className={`h-4 w-4 shrink-0 ${
-                              active ? "text-white" : "text-slate-400 group-hover:text-slate-700"
+                              active
+                                ? "text-white"
+                                : "text-slate-400 group-hover:text-slate-700"
                             }`}
                           />
                           {!mini && <span className="truncate">{item.label}</span>}
@@ -336,7 +474,7 @@ export default function Sidebar({
                   // Collapsible group
                   const GroupIcon = item.icon;
                   const childActive = item.children.some((c) => isActive(c.href));
-                  const isOpen = openGroups[item.label] || childActive;
+                  const isOpen = openGroups[item.label] ?? childActive;
 
                   if (mini) {
                     return (
@@ -359,7 +497,7 @@ export default function Sidebar({
                     <div key={item.label}>
                       <button
                         type="button"
-                        onClick={() => toggleGroup(item.label)}
+                        onClick={() => toggleGroup(item.label, isOpen)}
                         aria-expanded={isOpen}
                         className={`group flex w-full items-center justify-between rounded-xl px-3 py-2 text-left transition ${
                           childActive
@@ -367,7 +505,7 @@ export default function Sidebar({
                             : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
                         }`}
                       >
-                        <span className="flex items-center gap-2.5 min-w-0">
+                        <span className="flex min-w-0 items-center gap-2.5">
                           <GroupIcon
                             className={`h-4 w-4 shrink-0 ${
                               childActive
@@ -385,21 +523,29 @@ export default function Sidebar({
                       </button>
 
                       {isOpen && (
-                        <div className="ml-5 mt-1 space-y-0.5 border-l border-slate-200 pl-3">
+                        <div className="ml-5 mt-1 space-y-0.5 border-l border-slate-200 pl-2.5">
                           {item.children.map((child) => {
+                            const ChildIcon = child.icon;
                             const active = isActive(child.href);
                             return (
                               <Link
                                 key={child.href}
                                 href={child.href}
                                 onClick={onCloseMobile}
-                                className={`block rounded-lg px-2.5 py-1.5 text-[13px] transition ${
+                                className={`group/child flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-[13px] transition ${
                                   active
                                     ? "bg-slate-900 font-medium text-white"
                                     : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
                                 }`}
                               >
-                                {child.label}
+                                <ChildIcon
+                                  className={`h-3.5 w-3.5 shrink-0 ${
+                                    active
+                                      ? "text-white"
+                                      : "text-slate-400 group-hover/child:text-slate-700"
+                                  }`}
+                                />
+                                <span className="truncate">{child.label}</span>
                               </Link>
                             );
                           })}
@@ -452,7 +598,7 @@ export default function Sidebar({
       {mobileOpen && (
         <div className="fixed inset-0 z-50 lg:hidden">
           <div
-            className="absolute inset-0 bg-slate-900/40 backdrop-blur-xs"
+            className="absolute inset-0 bg-slate-900/40 backdrop-blur-sm"
             onClick={onCloseMobile}
           />
           <aside className="relative h-full w-72 max-w-[85vw] border-r border-slate-200 shadow-2xl">
