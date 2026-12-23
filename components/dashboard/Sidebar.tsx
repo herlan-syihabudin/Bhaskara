@@ -3,121 +3,145 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
-const navigation = [
+/* =====================
+   SIDEBAR CONFIG (ERP v1)
+===================== */
+const sections = [
   {
-    title: "MAIN MENU",
+    title: "OWNER",
     items: [
-      { label: "Overview", href: "/dashboard" },
-      { label: "Projects", href: "/dashboard/projects" },
-      { label: "CRM & Tender", href: "#", disabled: true },
+      { href: "/dashboard", label: "Owner Dashboard" },
+      { href: "/dashboard/pm", label: "Project Manager" },
+      { href: "/dashboard/finance", label: "Finance" },
     ],
   },
-  // ... rest
+  {
+    title: "OPERASIONAL",
+    items: [
+      { href: "/dashboard/purchasing", label: "Purchasing" },
+      { href: "/dashboard/logistik", label: "Logistik" },
+    ],
+  },
+  {
+    title: "HR & PAYROLL",
+    items: [
+      { href: "/dashboard/payroll", label: "Payroll Overview" },
+      {
+        label: "HR Management",
+        children: [
+          { href: "/dashboard/payroll/karyawan", label: "Data Karyawan" },
+          { href: "/dashboard/payroll/absensi", label: "Absensi" },
+          { href: "/dashboard/payroll/kasbon", label: "Kasbon" },
+          { href: "/dashboard/payroll/generate", label: "Generate Payroll" },
+        ],
+      },
+    ],
+  },
 ];
 
-function isActive(href: string, pathname: string) {
-  if (href === "/dashboard") return pathname === "/dashboard";
-  return pathname === href || pathname.startsWith(`${href}/`);
-}
-
-function MenuItem({
-  item,
-  pathname,
-}: {
-  item: { label: string; href: string; disabled?: boolean };
-  pathname: string;
-}) {
-  const active = !item.disabled && isActive(item.href, pathname);
-
-  const className = `flex items-center justify-between rounded-lg px-3 py-2.5 text-sm transition-colors ${
-    active
-      ? "bg-emerald-700 text-white font-semibold"
-      : item.disabled
-      ? "text-slate-500 cursor-not-allowed"
-      : "text-slate-300 hover:bg-slate-800 hover:text-white"
-  }`;
-
-  if (item.disabled) {
-    return (
-      <div className={className} aria-disabled="true" title="Segera hadir">
-        <span>{item.label}</span>
-        <span className="text-[10px] uppercase tracking-wide text-slate-400">
-          Soon
-        </span>
-      </div>
-    );
-  }
-
-  return (
-    <Link
-      href={item.href}
-      className={className}
-      aria-current={active ? "page" : undefined}
-    >
-      {item.label}
-    </Link>
-  );
-}
-
+/* =====================
+   COMPONENT
+===================== */
 export default function Sidebar() {
   const pathname = usePathname();
-  const enabledItems = navigation.flatMap((g) => g.items).filter((i) => !i.disabled);
+
+  const isActive = (href?: string) => {
+    if (!href) return false;
+    return pathname === href || pathname.startsWith(href + "/");
+  };
 
   return (
-    <>
-      <aside className="hidden w-64 shrink-0 flex-col bg-brand-dark text-white lg:flex">
-        <div className="border-b border-white/10 px-6 py-6">
-          <div className="text-lg font-bold tracking-wide">
-            BBM<span className="text-emerald-400" aria-hidden="true">.</span>
-          </div>
-          <p className="mt-1 text-xs text-slate-400">Enterprise Management</p>
-        </div>
-
-        <nav aria-label="Main navigation" className="flex-1 min-h-0 space-y-7 overflow-y-auto px-4 py-7">
-          {navigation.map((group) => (
-            <div key={group.title}>
-              <p className="mb-3 px-3 text-[10px] font-semibold tracking-[0.16em] text-slate-500">
-                {group.title}
-              </p>
-              <div className="space-y-1">
-                {group.items.map((item) => (
-                  <MenuItem key={item.href} item={item} pathname={pathname} />
-                ))}
-              </div>
-            </div>
-          ))}
-        </nav>
-
-        <div className="border-t border-white/10 px-6 py-5">
-          <p className="text-xs font-medium text-slate-300">PT Bhaskara Buana Mulya</p>
-          <p className="mt-1 text-[11px] text-slate-500">Internal Management System</p>
-        </div>
-      </aside>
-
-      <div className="border-b border-slate-200 bg-brand-dark px-4 py-3 lg:hidden">
-        <div className="font-bold text-white">
-          BBM<span className="text-emerald-400" aria-hidden="true">.</span>
-        </div>
-        <nav aria-label="Mobile navigation" className="mt-3 flex gap-2 overflow-x-auto">
-          {enabledItems.map((item) => {
-            const active = isActive(item.href, pathname);
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                aria-current={active ? "page" : undefined}
-                className={`whitespace-nowrap rounded-md px-3 py-2 text-xs font-medium ${
-                  active
-                    ? "bg-emerald-700 text-white"
-                    : "bg-slate-800 text-slate-200"
-                }`}
-              >
-                {item.label}
-              </Link>
-            );
-          })}
-        </nav>
+    <aside className="w-64 bg-white border-r min-h-screen flex flex-col">
+      {/* HEADER */}
+      <div className="p-6 border-b">
+        <p className="text-xs tracking-widest text-gray-400 uppercase">
+          ERP
+        </p>
+        <h2 className="font-semibold text-lg">
+          Bhaskara
+        </h2>
       </div>
-    </>
+
+      {/* NAV */}
+      <nav className="flex-1 p-4 space-y-6 text-sm overflow-y-auto">
+        {sections.map((section) => (
+          <div key={section.title}>
+            <p className="px-3 mb-2 text-xs font-semibold text-gray-400 tracking-wider uppercase">
+              {section.title}
+            </p>
+
+            <div className="space-y-1">
+              {section.items.map((item, idx) => {
+                // LINK BIASA
+                if ("href" in item) {
+                  const active = isActive(item.href);
+
+                  return (
+                    <Link
+                      key={item.href}
+                      href={item.href}
+                      className={`block px-4 py-2 rounded-lg transition
+                        ${
+                          active
+                            ? "bg-black text-white"
+                            : "text-gray-700 hover:bg-gray-100"
+                        }`}
+                    >
+                      {item.label}
+                    </Link>
+                  );
+                }
+
+                // GROUP DENGAN CHILD
+                const childActive = item.children?.some((c) =>
+                  isActive(c.href)
+                );
+
+                return (
+                  <div key={idx}>
+                    <div
+                      className={`px-4 py-2 rounded-lg font-medium
+                        ${
+                          childActive
+                            ? "text-black"
+                            : "text-gray-700"
+                        }`}
+                    >
+                      {item.label}
+                    </div>
+
+                    <div className="ml-3 mt-1 space-y-1 border-l pl-3">
+                      {item.children?.map((child) => {
+                        const active = isActive(child.href);
+
+                        return (
+                          <Link
+                            key={child.href}
+                            href={child.href}
+                            className={`block px-3 py-1.5 rounded-md transition text-sm
+                              ${
+                                active
+                                  ? "bg-gray-900 text-white"
+                                  : "text-gray-600 hover:bg-gray-100"
+                              }`}
+                          >
+                            {child.label}
+                          </Link>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        ))}
+      </nav>
+
+      {/* FOOTER */}
+      <div className="p-4 border-t text-xs text-gray-400">
+        ERP Bhaskara © {new Date().getFullYear()}
+      </div>
+    </aside>
   );
 }
