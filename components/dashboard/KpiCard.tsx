@@ -1,12 +1,13 @@
 import type { ReactNode } from "react";
 import { AlertTriangle, CheckCircle2, ShieldAlert } from "lucide-react";
 
-type KpiCardProps = {
+export type KpiCardProps = {
   title: string;
   value?: number | string;
-  type?: "currency" | "money" | "text" | "status" | "percent";
+  type?: "currency" | "money" | "number" | "text" | "status" | "percent";
   statusValue?: string;
-  sublabel?: string;
+  sublabel?: ReactNode;
+  subtitle?: ReactNode;
   icon?: ReactNode;
   accent?: "slate" | "indigo" | "emerald" | "amber" | "rose";
 };
@@ -48,18 +49,22 @@ export default function KpiCard({
   type = "currency",
   statusValue = "AMAN",
   sublabel,
+  subtitle,
   icon,
   accent = "slate",
 }: KpiCardProps) {
   const numericVal = typeof value === "number" ? value : Number(value) || 0;
   const normalizedStatus = String(statusValue).toUpperCase();
+  const isMoney = type === "currency" || type === "money";
 
   let displayValue: string = String(value);
-  let autoSublabel = sublabel;
+  let autoSublabel: ReactNode = sublabel ?? subtitle;
 
-  if (type === "currency" || type === "money") {
+  if (isMoney) {
     displayValue = formatRupiahCompact(numericVal);
     if (!autoSublabel) autoSublabel = formatRupiahFull(numericVal);
+  } else if (type === "number") {
+    displayValue = new Intl.NumberFormat("id-ID").format(numericVal);
   } else if (type === "percent") {
     displayValue = `${numericVal.toFixed(1).replace(".", ",")}%`;
   }
@@ -84,7 +89,7 @@ export default function KpiCard({
         };
 
   return (
-    <div className="relative overflow-hidden rounded-2xl border border-slate-200 bg-white p-5 shadow-xs transition hover:border-slate-300 hover:shadow-sm">
+    <div className="relative overflow-hidden rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:border-slate-300 hover:shadow">
       <span
         className={`absolute inset-x-0 top-0 h-1 ${
           type === "status" ? statusConfig.bar : ACCENT_BAR[accent]
@@ -116,7 +121,10 @@ export default function KpiCard({
         </div>
       ) : (
         <div className="mt-2.5">
-          <p className="text-2xl font-bold tracking-tight text-slate-900 tabular-nums">
+          <p
+            title={isMoney ? formatRupiahFull(numericVal) : undefined}
+            className="text-2xl font-bold tracking-tight text-slate-900 tabular-nums"
+          >
             {displayValue}
           </p>
           {autoSublabel && (
