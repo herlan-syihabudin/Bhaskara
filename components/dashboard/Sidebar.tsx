@@ -19,6 +19,7 @@ import {
   FileCheck2,
   FileSpreadsheet,
   FileText,
+  FileSearch,
   FolderKanban,
   Gavel,
   HandCoins,
