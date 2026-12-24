@@ -1,139 +1,382 @@
 "use client";
 
-import { useState, FormEvent } from "react";
-import { Plus, Loader2 } from "lucide-react";
+import { FormEvent, useMemo, useState } from "react";
+import { Loader2, Plus, RotateCcw, Sparkles } from "lucide-react";
+import {
+  buildItemMasterCode,
+  CATEGORY_COA_RECOMMENDATION,
+  COST_CODES,
+  ITEM_CATEGORIES,
+  ITEM_STATUSES,
+  ITEM_TYPES,
+  ITEM_UNITS,
+  recommendItemClassification,
+  type ItemCategory,
+  type ItemStatus,
+  type ItemType,
+} from "@/lib/purchasing/itemMasterRules";
 
 export function AddItemForm() {
-  const [form, setForm] = useState({
-    kodeProyek: "",
-    namaItem: "",
-    qty: "1",
-    satuan: "unit",
-    hargaSatuan: "0",
-    pic: "",
-    catatan: "",
-  });
+  const [namaItem, setNamaItem] = useState("");
+  const [jenisOverride, setJenisOverride] = useState<ItemType | "">("");
+  const [kategoriOverride, setKategoriOverride] = useState<ItemCategory | "">("");
+
+  const [spesifikasi, setSpesifikasi] = useState("");
+  const [brand, setBrand] = useState("");
+  const [satuanUtama, setSatuanUtama] = useState("batang");
+  const [satuanPembelian, setSatuanPembelian] = useState("");
+
+  const [estimasiHargaStandar, setEstimasiHargaStandar] = useState("");
+  const [catatanHarga, setCatatanHarga] = useState("");
+
+  const [costCodeDefault, setCostCodeDefault] = useState("");
+  const [statusItem, setStatusItem] = useState<ItemStatus>("Pending Review");
+
   const [loading, setLoading] = useState(false);
-  const [message, setMessage] = useState<{
+  const [feedback, setFeedback] = useState<{
     type: "success" | "error";
     text: string;
   } | null>(null);
 
+  const recommended = useMemo(
+    () => recommendItemClassification(namaItem, spesifikasi),
+    [namaItem, spesifikasi]
+  );
+
+  const jenisItem = jenisOverride || recommended.jenisItem;
+  const kategori = kategoriOverride || recommended.kategori;
+  const coaMapping = CATEGORY_COA_RECOMMENDATION[kategori];
+  const kodePreview = `${buildItemMasterCode(jenisItem, 1).slice(0, -4)}XXXX`;
+
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
     setLoading(true);
-    setMessage(null);
+    setFeedback(null);
 
     try {
-      const res = await fetch("/api/items", {
+      const res = await fetch("/api/purchasing/items", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(form),
+        body: JSON.stringify({
+          namaItem,
+          jenisItem,
+          kategori,
+          spesifikasi,
+          brand,
+          satuanUtama,
+          satuanPembelian,
+          estimasiHargaStandar:
+            estimasiHargaStandar === "" ? null : Number(estimasiHargaStandar),
+          catatanHarga,
+          costCodeDefault,
+          coaMapping,
+          statusItem,
+        }),
       });
 
       const data = await res.json();
       if (!res.ok) {
-        setMessage({
+        setFeedback({
           type: "error",
-          text: data.error || "Gagal menyimpan item.",
+          text: data.error || "Gagal menyimpan Item Master.",
         });
         return;
       }
 
-      setMessage({
+      setFeedback({
         type: "success",
-        text: `Item tersimpan (${data.updatedRange || "OK"})`,
+        text: `Tersimpan: ${data.kodeItem} · ${data.kategori} · COA ${data.coaMapping} (menunggu validasi Finance)`,
       });
-      setForm((prev) => ({
-        ...prev,
-        namaItem: "",
-        qty: "1",
-        hargaSatuan: "0",
-        catatan: "",
-      }));
+
+      setNamaItem("");
+      setJenisOverride("");
+      setKategoriOverride("");
+      setSpesifikasi("");
+      setBrand("");
+      setSatuanPembelian("");
+      setEstimasiHargaStandar("");
+      setCatatanHarga("");
+      setCostCodeDefault("");
+      setStatusItem("Pending Review");
     } catch {
-      setMessage({ type: "error", text: "Terjadi kesalahan jaringan." });
+      setFeedback({ type: "error", text: "Terjadi kesalahan jaringan." });
     } finally {
       setLoading(false);
     }
   }
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-3 max-w-md">
-      <input
-        required
-        placeholder="Kode Proyek (mis. PRJ-MWH)"
-        value={form.kodeProyek}
-        onChange={(e) => setForm({ ...form, kodeProyek: e.target.value })}
-        className="w-full rounded-md border px-3 py-2 text-sm"
-      />
-      <input
-        required
-        placeholder="Nama Item"
-        value={form.namaItem}
-        onChange={(e) => setForm({ ...form, namaItem: e.target.value })}
-        className="w-full rounded-md border px-3 py-2 text-sm"
-      />
-      <div className="grid grid-cols-2 gap-2">
-        <input
-          required
-          type="number"
-          step="any"
-          min="0.01"
-          placeholder="Qty"
-          value={form.qty}
-          onChange={(e) => setForm({ ...form, qty: e.target.value })}
-          className="rounded-md border px-3 py-2 text-sm"
-        />
-        <input
-          required
-          placeholder="Satuan"
-          value={form.satuan}
-          onChange={(e) => setForm({ ...form, satuan: e.target.value })}
-          className="rounded-md border px-3 py-2 text-sm"
-        />
+    <form onSubmit={handleSubmit} className="space-y-6">
+      {/* A. IDENTITAS ITEM */}
+      <section className="space-y-3 rounded-lg border border-slate-200 p-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-sm font-semibold text-slate-900">A. IDENTITAS ITEM</h2>
+          {(jenisOverride || kategoriOverride) && (
+            <button
+              type="button"
+              onClick={() => {
+                setJenisOverride("");
+                setKategoriOverride("");
+              }}
+              className="inline-flex items-center gap-1 text-xs text-slate-600 hover:text-slate-900"
+            >
+              <RotateCcw className="h-3.5 w-3.5" />
+              Pakai Rekomendasi Sistem
+            </button>
+          )}
+        </div>
+
+        <div className="grid gap-3 sm:grid-cols-3">
+          <div>
+            <label className="mb-1 block text-xs font-medium text-slate-600">
+              Kode Item
+            </label>
+            <input
+              readOnly
+              value={`${kodePreview} (Otomatis)`}
+              className="w-full rounded-md border bg-slate-50 px-3 py-2 font-mono text-xs text-slate-600"
+            />
+          </div>
+
+          <div className="sm:col-span-2">
+            <label className="mb-1 block text-xs font-medium text-slate-700">
+              Nama Item *
+            </label>
+            <input
+              required
+              placeholder="mis. Besi Beton Ulir D13"
+              value={namaItem}
+              onChange={(e) => setNamaItem(e.target.value)}
+              className="w-full rounded-md border px-3 py-2 text-sm"
+            />
+          </div>
+        </div>
+
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div>
+            <label className="mb-1 block text-xs font-medium text-slate-700">
+              Jenis Item *
+            </label>
+            <select
+              required
+              value={jenisItem}
+              onChange={(e) => setJenisOverride(e.target.value as ItemType)}
+              className="w-full rounded-md border bg-white px-3 py-2 text-sm"
+            >
+              {ITEM_TYPES.map((t) => (
+                <option key={t} value={t}>
+                  {t}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label className="mb-1 block text-xs font-medium text-slate-700">
+              Kategori *
+            </label>
+            <select
+              required
+              value={kategori}
+              onChange={(e) => setKategoriOverride(e.target.value as ItemCategory)}
+              className="w-full rounded-md border bg-white px-3 py-2 text-sm"
+            >
+              {ITEM_CATEGORIES.map((c) => (
+                <option key={c} value={c}>
+                  {c}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+      </section>
+
+      {/* B. SPESIFIKASI ITEM */}
+      <section className="space-y-3 rounded-lg border border-slate-200 p-4">
+        <h2 className="text-sm font-semibold text-slate-900">B. SPESIFIKASI ITEM</h2>
+
+        <div>
+          <label className="mb-1 block text-xs font-medium text-slate-700">
+            Spesifikasi / Deskripsi Teknis *
+          </label>
+          <textarea
+            required
+            rows={2}
+            placeholder="mis. BJTS 420, panjang 12 meter"
+            value={spesifikasi}
+            onChange={(e) => setSpesifikasi(e.target.value)}
+            className="w-full rounded-md border px-3 py-2 text-sm"
+          />
+        </div>
+
+        <div className="grid gap-3 sm:grid-cols-3">
+          <div>
+            <label className="mb-1 block text-xs font-medium text-slate-700">
+              Brand / Merek
+            </label>
+            <input
+              placeholder="Opsional"
+              value={brand}
+              onChange={(e) => setBrand(e.target.value)}
+              className="w-full rounded-md border px-3 py-2 text-sm"
+            />
+          </div>
+
+          <div>
+            <label className="mb-1 block text-xs font-medium text-slate-700">
+              Satuan Utama *
+            </label>
+            <select
+              required
+              value={satuanUtama}
+              onChange={(e) => setSatuanUtama(e.target.value)}
+              className="w-full rounded-md border bg-white px-3 py-2 text-sm"
+            >
+              {ITEM_UNITS.map((u) => (
+                <option key={u} value={u}>
+                  {u}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label className="mb-1 block text-xs font-medium text-slate-700">
+              Satuan Pembelian
+            </label>
+            <select
+              value={satuanPembelian}
+              onChange={(e) => setSatuanPembelian(e.target.value)}
+              className="w-full rounded-md border bg-white px-3 py-2 text-sm"
+            >
+              <option value="">Sama dengan satuan utama</option>
+              {ITEM_UNITS.map((u) => (
+                <option key={u} value={u}>
+                  {u}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+      </section>
+
+      {/* C. REFERENSI HARGA */}
+      <section className="space-y-3 rounded-lg border border-slate-200 p-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-sm font-semibold text-slate-900">C. REFERENSI HARGA</h2>
+          <span className="text-[11px] text-slate-500">
+            Hanya referensi — bukan harga mengikat PO
+          </span>
+        </div>
+
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div>
+            <label className="mb-1 block text-xs font-medium text-slate-700">
+              Estimasi Harga Standar (Rp)
+            </label>
+            <input
+              type="number"
+              min="0"
+              step="any"
+              placeholder="mis. 125000"
+              value={estimasiHargaStandar}
+              onChange={(e) => setEstimasiHargaStandar(e.target.value)}
+              className="w-full rounded-md border px-3 py-2 text-sm"
+            />
+          </div>
+
+          <div>
+            <label className="mb-1 block text-xs font-medium text-slate-700">
+              Catatan Harga
+            </label>
+            <input
+              placeholder="Referensi harga, belum termasuk PPN/ongkir"
+              value={catatanHarga}
+              onChange={(e) => setCatatanHarga(e.target.value)}
+              className="w-full rounded-md border px-3 py-2 text-sm"
+            />
+          </div>
+        </div>
+      </section>
+
+      {/* D. KLASIFIKASI INTERNAL */}
+      <section className="space-y-3 rounded-lg border border-slate-200 p-4">
+        <h2 className="text-sm font-semibold text-slate-900">D. KLASIFIKASI INTERNAL</h2>
+
+        <div className="grid gap-3 sm:grid-cols-3">
+          <div>
+            <label className="mb-1 block text-xs font-medium text-slate-700">
+              Cost Code Default
+            </label>
+            <select
+              value={costCodeDefault}
+              onChange={(e) => setCostCodeDefault(e.target.value)}
+              className="w-full rounded-md border bg-white px-3 py-2 text-sm"
+            >
+              <option value="">Pilih cost code (opsional)</option>
+              {COST_CODES.map((cc) => (
+                <option key={cc} value={cc}>
+                  {cc}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label className="mb-1 block text-xs font-medium text-slate-700">
+              COA Mapping
+            </label>
+            <div className="flex items-center gap-1.5 rounded-md border bg-slate-50 px-3 py-2 font-mono text-xs text-slate-800">
+              <Sparkles className="h-3.5 w-3.5 shrink-0 text-indigo-600" />
+              <span className="truncate">{coaMapping}</span>
+            </div>
+            <p className="mt-1 text-[11px] text-slate-500">
+              Rekomendasi sistem, validasi Finance
+            </p>
+          </div>
+
+          <div>
+            <label className="mb-1 block text-xs font-medium text-slate-700">
+              Status Item *
+            </label>
+            <select
+              required
+              value={statusItem}
+              onChange={(e) => setStatusItem(e.target.value as ItemStatus)}
+              className="w-full rounded-md border bg-white px-3 py-2 text-sm"
+            >
+              {ITEM_STATUSES.map((s) => (
+                <option key={s} value={s}>
+                  {s}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+      </section>
+
+      <div className="flex items-center justify-end gap-3">
+        <button
+          type="submit"
+          disabled={loading}
+          className="inline-flex items-center gap-2 rounded-md bg-slate-900 px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
+        >
+          {loading ? (
+            <Loader2 className="h-4 w-4 animate-spin" />
+          ) : (
+            <Plus className="h-4 w-4" />
+          )}
+          {loading ? "Menyimpan..." : "Simpan Item Master"}
+        </button>
       </div>
-      <input
-        required
-        type="number"
-        min="0"
-        placeholder="Harga Satuan"
-        value={form.hargaSatuan}
-        onChange={(e) => setForm({ ...form, hargaSatuan: e.target.value })}
-        className="w-full rounded-md border px-3 py-2 text-sm"
-      />
-      <input
-        required
-        placeholder="PIC"
-        value={form.pic}
-        onChange={(e) => setForm({ ...form, pic: e.target.value })}
-        className="w-full rounded-md border px-3 py-2 text-sm"
-      />
-      <input
-        placeholder="Catatan (opsional)"
-        value={form.catatan}
-        onChange={(e) => setForm({ ...form, catatan: e.target.value })}
-        className="w-full rounded-md border px-3 py-2 text-sm"
-      />
-      <button
-        type="submit"
-        disabled={loading}
-        className="inline-flex items-center gap-2 rounded-md bg-black px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
-      >
-        {loading ? (
-          <Loader2 className="h-4 w-4 animate-spin" />
-        ) : (
-          <Plus className="h-4 w-4" />
-        )}
-        {loading ? "Menyimpan..." : "Tambah Item"}
-      </button>
-      {message && (
+
+      {feedback && (
         <p
-          className={`text-sm ${
-            message.type === "success" ? "text-green-600" : "text-red-600"
+          className={`text-sm font-medium ${
+            feedback.type === "success" ? "text-emerald-700" : "text-rose-700"
           }`}
         >
-          {message.text}
+          {feedback.text}
         </p>
       )}
     </form>
