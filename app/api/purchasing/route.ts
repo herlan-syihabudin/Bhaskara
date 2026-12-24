@@ -46,10 +46,10 @@ function classifyStatus(rawStatus: string): "RECEIVED" | "ORDERED" | "PENDING" {
 export async function GET() {
   try {
     // Pastikan nama env sama persis dengan di .env.local & hosting
-    const sheetId = process.env.GS_SPREADSHEET_ID;
+    const sheetId = process.env.GS_SHEET_ID;
     if (!sheetId) {
       return NextResponse.json(
-        { error: "Environment GS_SPREADSHEET_ID belum diatur." },
+        { error: "Environment GS_SHEET_ID belum diatur." },
         { status: 500 }
       );
     }
