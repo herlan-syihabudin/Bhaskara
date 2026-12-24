@@ -3,7 +3,9 @@ import { z } from "zod";
 import { sheets, SHEET_ID } from "@/lib/googleSheets";
 import {
   buildItemMasterCode,
+  calculateEffectivePpnPrice,
   CATEGORY_COA_RECOMMENDATION,
+  EFFECTIVE_PPN_RATE,
   ITEM_CATEGORIES,
   ITEM_STATUSES,
   ITEM_TYPES,
@@ -25,6 +27,18 @@ const CreateItemMasterSchema = z.object({
     (v) => (v === "" || v === null || v === undefined ? null : Number(v)),
     z.number().nonnegative().nullable().optional().default(null)
   ),
+  estimasiHargaIncludePpn: z.preprocess(
+    (v) => (v === "" || v === null || v === undefined ? null : Number(v)),
+    z.number().nonnegative().nullable().optional().default(null)
+  ),
+  ppnEfektifPersen: z.preprocess(
+    (v) => (v === "" || v === null || v === undefined ? EFFECTIVE_PPN_RATE * 100 : Number(v)),
+    z.number().min(0).max(100).optional().default(EFFECTIVE_PPN_RATE * 100)
+  ),
+  perlakuanHarga: z
+    .enum(["EXCLUDE_PPN", "INCLUDE_PPN"])
+    .optional()
+    .default("EXCLUDE_PPN"),
   catatanHarga: z.string().trim().optional().default(""),
   costCodeDefault: z.string().trim().optional().default(""),
   coaMapping: z.string().trim().optional(),
@@ -80,6 +94,13 @@ export async function POST(req: NextRequest) {
     const coaMapping = d.coaMapping || CATEGORY_COA_RECOMMENDATION[kategori];
     const validasiFinance = "PENDING_FINANCE_CHECK";
 
+    // Hitung ulang di server agar angka DPP & Include PPN selalu konsisten
+    const priceCalc = calculateEffectivePpnPrice(
+      d.estimasiHargaStandar,
+      "EXCLUDE_PPN",
+      (d.ppnEfektifPersen ?? EFFECTIVE_PPN_RATE * 100) / 100
+    );
+
     const seq = await getNextSequence(TAB_NAME);
     const now = new Date();
     const kodeItem = buildItemMasterCode(jenisItem, seq, now);
@@ -93,18 +114,21 @@ export async function POST(req: NextRequest) {
       d.brand, // F: Brand / Merek
       d.satuanUtama, // G: Satuan Utama
       d.satuanPembelian || d.satuanUtama, // H: Satuan Pembelian
-      d.estimasiHargaStandar ?? "", // I: Estimasi Harga Standar (Referensi)
-      d.catatanHarga, // J: Catatan Harga
-      d.costCodeDefault, // K: Cost Code Default
-      coaMapping, // L: COA Mapping (Rekomendasi Sistem)
-      validasiFinance, // M: Validasi Finance
-      d.statusItem, // N: Status Item
-      now.toISOString(), // O: Created At
+      priceCalc.hargaDasar ?? "", // I: Harga Sebelum PPN (DPP)
+      priceCalc.ppn ?? "", // J: PPN Efektif (Rp)
+      priceCalc.totalIncludePpn ?? "", // K: Harga Termasuk PPN
+      d.perlakuanHarga, // L: Perlakuan Harga Input
+      d.catatanHarga, // M: Catatan Harga
+      d.costCodeDefault, // N: Cost Code Default
+      coaMapping, // O: COA Mapping (Rekomendasi Sistem)
+      validasiFinance, // P: Validasi Finance
+      d.statusItem, // Q: Status Item
+      now.toISOString(), // R: Created At
     ];
 
     const res = await sheets.spreadsheets.values.append({
       spreadsheetId: SHEET_ID,
-      range: `${TAB_NAME}!A:O`,
+      range: `${TAB_NAME}!A:R`,
       valueInputOption: "USER_ENTERED",
       insertDataOption: "INSERT_ROWS",
       requestBody: { values: [row] },
@@ -119,6 +143,9 @@ export async function POST(req: NextRequest) {
         coaMapping,
         validasiFinance,
         statusItem: d.statusItem,
+        hargaDasar: priceCalc.hargaDasar,
+        ppn: priceCalc.ppn,
+        totalIncludePpn: priceCalc.totalIncludePpn,
         updatedRange: res.data.updates?.updatedRange ?? null,
       },
       { status: 201 }
