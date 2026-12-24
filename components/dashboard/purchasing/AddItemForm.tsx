@@ -4,8 +4,11 @@ import { FormEvent, useMemo, useState } from "react";
 import { Loader2, Plus, RotateCcw, Sparkles } from "lucide-react";
 import {
   buildItemMasterCode,
+  calculateEffectivePpnPrice,
   CATEGORY_COA_RECOMMENDATION,
+  CATEGORY_DEFAULT_TYPE,
   COST_CODES,
+  EFFECTIVE_PPN_RATE,
   ITEM_CATEGORIES,
   ITEM_STATUSES,
   ITEM_TYPES,
@@ -14,10 +17,16 @@ import {
   type ItemCategory,
   type ItemStatus,
   type ItemType,
+  type PriceTaxMode,
 } from "@/lib/purchasing/itemMasterRules";
 
 const INPUT_CLASS =
   "w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-slate-900 focus:outline-none";
+
+function formatRp(val: number | null) {
+  if (val === null) return "—";
+  return `Rp${val.toLocaleString("id-ID")}`;
+}
 
 export function AddItemForm() {
   const [namaItem, setNamaItem] = useState("");
@@ -26,10 +35,11 @@ export function AddItemForm() {
 
   const [spesifikasi, setSpesifikasi] = useState("");
   const [brand, setBrand] = useState("");
-  const [satuanUtama, setSatuanUtama] = useState(ITEM_UNITS[0] ?? "");
+  const [satuanUtama, setSatuanUtama] = useState(ITEM_UNITS[0] ?? "unit");
   const [satuanPembelian, setSatuanPembelian] = useState("");
 
-  const [estimasiHargaStandar, setEstimasiHargaStandar] = useState("");
+  const [priceTaxMode, setPriceTaxMode] = useState<PriceTaxMode>("EXCLUDE_PPN");
+  const [hargaInput, setHargaInput] = useState("");
   const [catatanHarga, setCatatanHarga] = useState("");
 
   const [costCodeDefault, setCostCodeDefault] = useState("");
@@ -46,27 +56,39 @@ export function AddItemForm() {
     [namaItem, spesifikasi]
   );
 
-  const jenisItem = jenisOverride || recommended.jenisItem;
-  const kategori = kategoriOverride || recommended.kategori;
-  const coaMapping = CATEGORY_COA_RECOMMENDATION[kategori] ?? "—";
+  const kategori: ItemCategory = kategoriOverride || recommended.kategori;
+  const jenisItem: ItemType =
+    jenisOverride ||
+    (kategoriOverride ? CATEGORY_DEFAULT_TYPE[kategoriOverride] : recommended.jenisItem);
 
-  const kodePreview = jenisItem
-    ? buildItemMasterCode(jenisItem, 1).replace(/\d{4}$/, "XXXX")
-    : "AUTO";
+  const coaMapping = CATEGORY_COA_RECOMMENDATION[kategori] ?? "—";
+  const kodePreview = buildItemMasterCode(jenisItem, 1).replace(/\d{4}$/, "XXXX");
+
+  const parsedPrice = useMemo(() => {
+    if (hargaInput.trim() === "") return null;
+    const n = Number(hargaInput);
+    return Number.isFinite(n) && n >= 0 ? n : NaN;
+  }, [hargaInput]);
+
+  const calc = useMemo(
+    () =>
+      calculateEffectivePpnPrice(
+        Number.isNaN(parsedPrice) ? null : parsedPrice,
+        priceTaxMode,
+        EFFECTIVE_PPN_RATE
+      ),
+    [parsedPrice, priceTaxMode]
+  );
 
   async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
 
-    let hargaNum: number | null = null;
-    if (estimasiHargaStandar !== "") {
-      hargaNum = Number(estimasiHargaStandar);
-      if (!Number.isFinite(hargaNum) || hargaNum < 0) {
-        setFeedback({
-          type: "error",
-          text: "Estimasi harga harus berupa angka 0 atau lebih.",
-        });
-        return;
-      }
+    if (Number.isNaN(parsedPrice)) {
+      setFeedback({
+        type: "error",
+        text: "Estimasi harga harus berupa angka 0 atau lebih.",
+      });
+      return;
     }
 
     const finalSatuanPembelian = satuanPembelian || satuanUtama;
@@ -86,7 +108,11 @@ export function AddItemForm() {
           brand,
           satuanUtama,
           satuanPembelian: finalSatuanPembelian,
-          estimasiHargaStandar: hargaNum,
+          // Simpan harga dasar (Exclude PPN) sebagai acuan standar, plus info simulasi PPN
+          estimasiHargaStandar: calc.hargaDasar,
+          estimasiHargaIncludePpn: calc.totalIncludePpn,
+          ppnEfektifPersen: EFFECTIVE_PPN_RATE * 100,
+          perlakuanHarga: priceTaxMode,
           catatanHarga,
           costCodeDefault,
           coaMapping,
@@ -105,7 +131,7 @@ export function AddItemForm() {
 
       setFeedback({
         type: "success",
-        text: `Tersimpan: ${data.kodeItem} · ${data.kategori} · COA ${data.coaMapping} (menunggu validasi Finance)`,
+        text: `Tersimpan: ${data.kodeItem} · ${data.kategori} · COA ${data.coaMapping}`,
       });
 
       setNamaItem("");
@@ -113,9 +139,8 @@ export function AddItemForm() {
       setKategoriOverride("");
       setSpesifikasi("");
       setBrand("");
-      setSatuanUtama(ITEM_UNITS[0] ?? "");
       setSatuanPembelian("");
-      setEstimasiHargaStandar("");
+      setHargaInput("");
       setCatatanHarga("");
       setCostCodeDefault("");
       setStatusItem("Pending Review");
@@ -145,9 +170,14 @@ export function AddItemForm() {
         {/* A. IDENTITAS ITEM */}
         <section className="space-y-3 rounded-lg border border-slate-200 p-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-sm font-semibold text-slate-900">
-              A. IDENTITAS ITEM
-            </h2>
+            <div>
+              <h2 className="text-sm font-semibold text-slate-900">
+                A. IDENTITAS ITEM
+              </h2>
+              <p className="text-[11px] text-slate-500">
+                Rekomendasi sistem: <span className="font-medium">{recommended.kategori}</span>
+              </p>
+            </div>
             {(jenisOverride || kategoriOverride) && (
               <button
                 type="button"
@@ -158,7 +188,7 @@ export function AddItemForm() {
                 className="inline-flex items-center gap-1 text-xs text-slate-600 hover:text-slate-900"
               >
                 <RotateCcw className="h-3.5 w-3.5" />
-                Pakai Rekomendasi Sistem
+                Reset Rekomendasi
               </button>
             )}
           </div>
@@ -215,9 +245,10 @@ export function AddItemForm() {
               <select
                 required
                 value={kategori}
-                onChange={(e) =>
-                  setKategoriOverride(e.target.value as ItemCategory)
-                }
+                onChange={(e) => {
+                  setKategoriOverride(e.target.value as ItemCategory);
+                  setJenisOverride("");
+                }}
                 className={INPUT_CLASS}
               >
                 {ITEM_CATEGORIES.map((c) => (
@@ -235,7 +266,6 @@ export function AddItemForm() {
           <h2 className="text-sm font-semibold text-slate-900">
             B. SPESIFIKASI ITEM
           </h2>
-
           <div>
             <label className="mb-1 block text-xs font-medium text-slate-700">
               Spesifikasi / Deskripsi Teknis *
@@ -249,7 +279,6 @@ export function AddItemForm() {
               className={INPUT_CLASS}
             />
           </div>
-
           <div className="grid gap-3 sm:grid-cols-3">
             <div>
               <label className="mb-1 block text-xs font-medium text-slate-700">
@@ -262,7 +291,6 @@ export function AddItemForm() {
                 className={INPUT_CLASS}
               />
             </div>
-
             <div>
               <label className="mb-1 block text-xs font-medium text-slate-700">
                 Satuan Utama *
@@ -280,7 +308,6 @@ export function AddItemForm() {
                 ))}
               </select>
             </div>
-
             <div>
               <label className="mb-1 block text-xs font-medium text-slate-700">
                 Satuan Pembelian
@@ -303,42 +330,101 @@ export function AddItemForm() {
 
         {/* C. REFERENSI HARGA */}
         <section className="space-y-3 rounded-lg border border-slate-200 p-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
             <h2 className="text-sm font-semibold text-slate-900">
               C. REFERENSI HARGA
             </h2>
-            <span className="text-[11px] text-slate-500">
-              Hanya referensi — bukan harga mengikat PO
-            </span>
+            <p className="text-[11px] text-slate-500">
+              Hanya referensi harga. Harga transaksi aktual mengikuti penawaran vendor dan PO.
+            </p>
           </div>
 
           <div className="grid gap-3 sm:grid-cols-2">
             <div>
               <label className="mb-1 block text-xs font-medium text-slate-700">
-                Estimasi Harga Standar (Rp)
+                Harga yang dimasukkan (Rp)
               </label>
               <input
                 type="number"
                 min={0}
                 step="any"
-                placeholder="mis. 125000"
-                value={estimasiHargaStandar}
-                onChange={(e) => setEstimasiHargaStandar(e.target.value)}
+                placeholder="mis. 1000000 atau 1110000"
+                value={hargaInput}
+                onChange={(e) => setHargaInput(e.target.value)}
                 className={INPUT_CLASS}
               />
             </div>
 
             <div>
               <label className="mb-1 block text-xs font-medium text-slate-700">
-                Catatan Harga
+                Perlakuan Harga
               </label>
-              <input
-                placeholder="Referensi harga, belum termasuk PPN/ongkir"
-                value={catatanHarga}
-                onChange={(e) => setCatatanHarga(e.target.value)}
-                className={INPUT_CLASS}
-              />
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setPriceTaxMode("EXCLUDE_PPN")}
+                  className={`rounded-lg border px-3 py-2 text-left text-xs ${
+                    priceTaxMode === "EXCLUDE_PPN"
+                      ? "border-slate-900 bg-slate-900 text-white"
+                      : "border-slate-300 bg-white text-slate-700"
+                  }`}
+                >
+                  <div className="font-semibold">Exclude PPN</div>
+                  <div className="opacity-80">Sebelum PPN</div>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPriceTaxMode("INCLUDE_PPN")}
+                  className={`rounded-lg border px-3 py-2 text-left text-xs ${
+                    priceTaxMode === "INCLUDE_PPN"
+                      ? "border-slate-900 bg-slate-900 text-white"
+                      : "border-slate-300 bg-white text-slate-700"
+                  }`}
+                >
+                  <div className="font-semibold">Include PPN</div>
+                  <div className="opacity-80">Sudah termasuk PPN</div>
+                </button>
+              </div>
             </div>
+          </div>
+
+          <div className="overflow-hidden rounded-lg border border-slate-200 bg-slate-50 text-xs">
+            <div className="grid grid-cols-2 border-b border-slate-200 bg-slate-100/70 px-3 py-1.5 font-semibold text-slate-700">
+              <span>Komponen</span>
+              <span className="text-right">Simulasi Perhitungan</span>
+            </div>
+            <div className="divide-y divide-slate-200">
+              <div className="grid grid-cols-2 px-3 py-1.5">
+                <span className="text-slate-600">Harga sebelum PPN</span>
+                <span className="text-right font-medium text-slate-900">
+                  {formatRp(calc.hargaDasar)}
+                </span>
+              </div>
+              <div className="grid grid-cols-2 px-3 py-1.5">
+                <span className="text-slate-600">PPN efektif 11%</span>
+                <span className="text-right font-medium text-slate-900">
+                  {formatRp(calc.ppn)}
+                </span>
+              </div>
+              <div className="grid grid-cols-2 px-3 py-1.5">
+                <span className="text-slate-600">Harga termasuk PPN</span>
+                <span className="text-right font-semibold text-slate-900">
+                  {formatRp(calc.totalIncludePpn)}
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <div>
+            <label className="mb-1 block text-xs font-medium text-slate-700">
+              Catatan Harga
+            </label>
+            <input
+              placeholder="Catatan referensi (bukan harga item final yang mengikat PO)"
+              value={catatanHarga}
+              onChange={(e) => setCatatanHarga(e.target.value)}
+              className={INPUT_CLASS}
+            />
           </div>
         </section>
 
@@ -347,7 +433,6 @@ export function AddItemForm() {
           <h2 className="text-sm font-semibold text-slate-900">
             D. KLASIFIKASI INTERNAL
           </h2>
-
           <div className="grid gap-3 sm:grid-cols-3">
             <div>
               <label className="mb-1 block text-xs font-medium text-slate-700">
@@ -366,7 +451,6 @@ export function AddItemForm() {
                 ))}
               </select>
             </div>
-
             <div>
               <label className="mb-1 block text-xs font-medium text-slate-700">
                 COA Mapping
@@ -379,7 +463,6 @@ export function AddItemForm() {
                 Rekomendasi sistem, validasi Finance
               </p>
             </div>
-
             <div>
               <label className="mb-1 block text-xs font-medium text-slate-700">
                 Status Item *
