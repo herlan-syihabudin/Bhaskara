@@ -1,14 +1,14 @@
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { google } from "googleapis";
 
-/* =====================
-   GOOGLE SHEETS AUTH
-===================== */
+function safeStr(v: unknown): string {
+  return typeof v === "string" ? v : v == null ? "" : String(v);
+}
 
-function getSheets() {
+function getSheetsClient(writable: boolean) {
   const clientEmail = process.env.GS_CLIENT_EMAIL;
   const privateKey = process.env.GS_PRIVATE_KEY;
 
@@ -26,147 +26,204 @@ function getSheets() {
       client_email: clientEmail,
       private_key: normalizedPrivateKey,
     },
-    scopes: ["https://www.googleapis.com/auth/spreadsheets.readonly"],
+    scopes: [
+      writable
+        ? "https://www.googleapis.com/auth/spreadsheets"
+        : "https://www.googleapis.com/auth/spreadsheets.readonly",
+    ],
   });
 
   return google.sheets({ version: "v4", auth });
 }
 
-/* =====================
-   HELPER TANGGAL AMAN
-===================== */
-function toValidDate(value?: string): Date | null {
-  if (!value) return null;
-  const d = new Date(value);
-  return Number.isNaN(d.getTime()) ? null : d;
+function findCol(headers: string[], names: string[], fallback: number) {
+  const norm = headers.map((h) => safeStr(h).trim().toLowerCase());
+  for (const name of names) {
+    const idx = norm.indexOf(name.toLowerCase());
+    if (idx !== -1) return idx;
+  }
+  return fallback;
 }
 
-/* =====================
-   GET MATERIAL REQUEST SUMMARY
-===================== */
-export async function GET() {
+async function safeGetValues(
+  sheets: ReturnType<typeof google.sheets>,
+  spreadsheetId: string,
+  range: string
+) {
   try {
-    // Samakan nama env dengan .env.local & hosting (GS_SHEET_ID vs GS_SPREADSHEET_ID)
-    const SHEET_ID = process.env.GS_SHEET_ID;
-    if (!SHEET_ID) {
+    const res = await sheets.spreadsheets.values.get({ spreadsheetId, range });
+    return res.data.values ?? [];
+  } catch {
+    return [];
+  }
+}
+
+export async function GET(req: NextRequest) {
+  try {
+    const sheetId = process.env.GS_SHEET_ID;
+    if (!sheetId) {
       return NextResponse.json(
         { error: "Environment GS_SHEET_ID belum diatur." },
         { status: 500 }
       );
     }
 
-    const sheets = getSheets();
+    const projectIdFilter = safeStr(
+      req.nextUrl.searchParams.get("project_id")
+    )
+      .trim()
+      .toLowerCase();
 
-    // 1x panggilan API untuk mengambil MATERIAL_REQUESTS + lookup nama proyek dari PROJECTS
-    const res = await sheets.spreadsheets.values.batchGet({
-      spreadsheetId: SHEET_ID,
-      ranges: ["MATERIAL_REQUESTS!A:L", "PROJECTS!A:B"],
-    });
+    const sheets = getSheetsClient(false);
+    const logRows = await safeGetValues(sheets, sheetId, "LOGISTIK!A1:Z500");
+    if (logRows.length === 0) {
+      return NextResponse.json({ items: [], totalRawRows: 0 });
+    }
 
-    const [, ...mrRows] = res.data.valueRanges?.[0]?.values ?? [];
-    const [, ...projectRows] = res.data.valueRanges?.[1]?.values ?? [];
+    const [mrRows, vendorRows] = await Promise.all([
+      safeGetValues(sheets, sheetId, "MATERIAL_REQUESTS!A1:L500"),
+      safeGetValues(sheets, sheetId, "MASTER_VENDOR!A1:Q500"),
+    ]);
 
-    // Peta project_id -> nama_proyek
-    const projectNameMap: Record<string, string> = {};
-    projectRows.forEach((p) => {
-      const id = String(p[0] ?? "").trim();
-      const name = String(p[1] ?? "").trim();
-      if (id) projectNameMap[id] = name;
-    });
-
-    /* ===== PRIORITY STATUS (UPPERCASE) ===== */
-    // PENDING ditaruh paling tinggi agar yang butuh ACC tidak ketimpa
-    const priority: Record<string, number> = {
-      PENDING: 4,
-      REVISION: 3,
-      REJECTED: 2,
-      APPROVED: 1,
-      ORDERED: 0,
-      ON_DELIVERY: 0,
-      "ON DELIVERY": 0,
-      DELIVERED: 0,
-      PARTIAL: 0,
-      RECEIVED: 0,
-      DONE: 0,
-    };
-
-    const grouped: Record<
+    const mrMap = new Map<
       string,
-      {
-        project_id: string;
-        project_name: string;
-        totalRequest: number;
-        totalQty: number;
-        pendingCount: number;
-        approvedCount: number;
-        status: string;
-        lastUpdate: string;
-      }
-    > = {};
+      { nama_item: string; qty: string; satuan: string }
+    >();
+    for (const r of mrRows.slice(1)) {
+      const mrId = safeStr(r?.[0]).trim();
+      if (!mrId) continue;
+      mrMap.set(mrId, {
+        nama_item: safeStr(r?.[3]).trim(),
+        qty: safeStr(r?.[4]).trim(),
+        satuan: safeStr(r?.[5]).trim(),
+      });
+    }
 
-    // Kolom MATERIAL_REQUESTS di DB_BBM_ERP:
-    // A(0): mr_id | B(1): tanggal | C(2): project_id | D(3): nama_item
-    // E(4): qty   | F(5): satuan  | G(6): prioritas  | H(7): status
-    // I(8): requester | J(9): tgl_dibutuhkan | K(10): file_url | L(11): catatan
-    mrRows.forEach((r) => {
-      const project_id = String(r[2] ?? "").trim();
-      if (!project_id) return;
+    const vendorMap = new Map<string, string>();
+    for (const r of vendorRows.slice(1)) {
+      const vId = safeStr(r?.[0]).trim();
+      if (!vId) continue;
+      vendorMap.set(vId, safeStr(r?.[1]).trim());
+    }
 
-      const project_name = projectNameMap[project_id] ?? "";
-      const requestDate = String(r[1] ?? "").trim();
-      const qtyRaw = Number(String(r[4] ?? "0").trim());
-      const qty = Number.isNaN(qtyRaw) ? 0 : qtyRaw;
+    const headers = (logRows[0] ?? []).map((h) => safeStr(h).trim());
+    const idxLogId = findCol(headers, ["log_id", "id"], 0);
+    const idxMrId = findCol(headers, ["mr_id", "req_id"], 1);
+    const idxProject = findCol(headers, ["project_id", "kode_proyek"], 2);
+    const idxNoPo = findCol(headers, ["no_po", "po_no"], 3);
+    const idxNoSj = findCol(headers, ["no_sj", "sj_no"], 4);
+    const idxVendor = findCol(headers, ["vendor_id"], 5);
+    const idxTglKirim = findCol(headers, ["tgl_kirim"], 6);
+    const idxTglTerima = findCol(headers, ["tgl_terima"], 7);
+    const idxQtyTerima = findCol(headers, ["qty_terima"], 8);
+    const idxStatus = findCol(headers, ["status_terima", "status"], 9);
+    const idxFileUrl = findCol(headers, ["file_url", "url"], 10);
 
-      const statusRaw = String(r[7] || "PENDING").trim().toUpperCase();
-      const status = priority[statusRaw] !== undefined ? statusRaw : "PENDING";
+    const allItems = logRows
+      .slice(1)
+      .map((r, idx) => {
+        const rowNumber = idx + 2;
+        const log_id = safeStr(r?.[idxLogId]).trim();
+        const mr_id = safeStr(r?.[idxMrId]).trim();
+        const project_id = safeStr(r?.[idxProject]).trim();
+        const vendor_id = safeStr(r?.[idxVendor]).trim();
+        const mrInfo = mrMap.get(mr_id);
 
-      if (!grouped[project_id]) {
-        grouped[project_id] = {
+        return {
+          rowNumber,
+          log_id,
+          mr_id,
           project_id,
-          project_name,
-          totalRequest: 0,
-          totalQty: 0,
-          pendingCount: 0,
-          approvedCount: 0,
-          status,
-          lastUpdate: "",
+          no_po: safeStr(r?.[idxNoPo]).trim(),
+          no_sj: safeStr(r?.[idxNoSj]).trim(),
+          vendor_id,
+          tgl_kirim: safeStr(r?.[idxTglKirim]).trim(),
+          tgl_terima: safeStr(r?.[idxTglTerima]).trim(),
+          qty_terima: safeStr(r?.[idxQtyTerima]).trim(),
+          status_terima: safeStr(r?.[idxStatus]).trim(),
+          file_url: safeStr(r?.[idxFileUrl]).trim(),
+          nama_item: mrInfo?.nama_item ?? "",
+          qty_mr: mrInfo?.qty ?? "",
+          satuan: mrInfo?.satuan ?? "",
+          nama_vendor: vendorMap.get(vendor_id) ?? "",
         };
-      }
+      })
+      .filter((item) => item.log_id || item.mr_id || item.project_id);
 
-      const item = grouped[project_id];
+    const items = projectIdFilter
+      ? allItems.filter(
+          (item) => item.project_id.toLowerCase() === projectIdFilter
+        )
+      : allItems;
 
-      /* ===== HITUNGAN ===== */
-      item.totalRequest += 1;
-      item.totalQty += qty;
+    return NextResponse.json({
+      items,
+      totalRawRows: allItems.length,
+    });
+  } catch (err) {
+    console.error("LOGISTIK GET ERROR:", err);
+    return NextResponse.json(
+      { error: "Gagal mengambil data LOGISTIK." },
+      { status: 500 }
+    );
+  }
+}
 
-      if (status === "PENDING") item.pendingCount += 1;
-      // Status lanjutan (ORDERED / RECEIVED / DONE) ikut dihitung sudah lolos approval
-      if (priority[status] <= 1) item.approvedCount += 1;
+export async function POST(req: NextRequest) {
+  try {
+    const sheetId = process.env.GS_SHEET_ID;
+    if (!sheetId) {
+      return NextResponse.json(
+        { error: "Environment GS_SHEET_ID belum diatur." },
+        { status: 500 }
+      );
+    }
 
-      /* ===== STATUS PRIORITY (ANTI KETIMPA) ===== */
-      if (priority[status] > priority[item.status]) {
-        item.status = status;
-      }
+    const body = await req.json();
+    const rowNumber = Number(body?.rowNumber);
+    if (!Number.isInteger(rowNumber) || rowNumber < 2) {
+      return NextResponse.json(
+        { error: "rowNumber tidak valid." },
+        { status: 400 }
+      );
+    }
 
-      /* ===== LAST UPDATE (dari kolom tanggal) ===== */
-      const candidateDate = toValidDate(requestDate);
-      if (candidateDate) {
-        const prevDate = toValidDate(item.lastUpdate);
-        if (!prevDate || candidateDate > prevDate) {
-          item.lastUpdate = requestDate;
-        }
-      }
+    const no_sj = safeStr(body?.no_sj).trim();
+    const tgl_terima =
+      safeStr(body?.tgl_terima).trim() ||
+      new Date().toISOString().slice(0, 10);
+    const qty_terima =
+      body?.qty_terima === "" || body?.qty_terima == null
+        ? ""
+        : Number(body.qty_terima);
+    const status_terima =
+      safeStr(body?.status_terima).trim() || "Diterima (GR)";
+
+    const sheets = getSheetsClient(true);
+    await sheets.spreadsheets.values.batchUpdate({
+      spreadsheetId: sheetId,
+      requestBody: {
+        valueInputOption: "USER_ENTERED",
+        data: [
+          { range: `LOGISTIK!E${rowNumber}`, values: [[no_sj]] },
+          {
+            range: `LOGISTIK!H${rowNumber}:J${rowNumber}`,
+            values: [[tgl_terima, qty_terima, status_terima]],
+          },
+        ],
+      },
     });
 
-    const result = Object.values(grouped).sort((a, b) =>
-      a.project_id.localeCompare(b.project_id, "id")
-    );
-
-    return NextResponse.json(result);
-  } catch (error) {
-    console.error("MATERIAL REQUEST API ERROR:", error);
+    return NextResponse.json({ ok: true, rowNumber, status_terima });
+  } catch (err) {
+    console.error("LOGISTIK POST ERROR:", err);
     return NextResponse.json(
-      { error: "Failed load material request data" },
+      {
+        error:
+          err instanceof Error
+            ? err.message
+            : "Gagal mengupdate status LOGISTIK.",
+      },
       { status: 500 }
     );
   }
