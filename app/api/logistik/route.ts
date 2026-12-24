@@ -7,6 +7,7 @@ import { google } from "googleapis";
 /* =====================
    GOOGLE SHEETS AUTH
 ===================== */
+
 function getSheets() {
   const clientEmail = process.env.GS_CLIENT_EMAIL;
   const privateKey = process.env.GS_PRIVATE_KEY;
@@ -15,10 +16,15 @@ function getSheets() {
     throw new Error("Environment GS_CLIENT_EMAIL / GS_PRIVATE_KEY belum diatur.");
   }
 
+  const normalizedPrivateKey = privateKey
+    .replace(/^["']|["']$/g, "")
+    .replace(/\\n/g, "\n")
+    .trim();
+
   const auth = new google.auth.GoogleAuth({
     credentials: {
       client_email: clientEmail,
-      private_key: privateKey.replace(/\\n/g, "\n"),
+      private_key: normalizedPrivateKey,
     },
     scopes: ["https://www.googleapis.com/auth/spreadsheets.readonly"],
   });
