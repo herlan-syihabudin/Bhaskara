@@ -45,10 +45,11 @@ function classifyStatus(rawStatus: string): "RECEIVED" | "ORDERED" | "PENDING" {
 
 export async function GET() {
   try {
-    const sheetId = process.env.GS_SHEET_ID;
+    // Pastikan nama env sama persis dengan di .env.local & hosting
+    const sheetId = process.env.GS_SPREADSHEET_ID;
     if (!sheetId) {
       return NextResponse.json(
-        { error: "Environment GS_SHEET_ID belum diatur." },
+        { error: "Environment GS_SPREADSHEET_ID belum diatur." },
         { status: 500 }
       );
     }
@@ -56,7 +57,7 @@ export async function GET() {
     const sheets = getSheetsClient();
     const res = await sheets.spreadsheets.values.get({
       spreadsheetId: sheetId,
-      range: "MATERIAL_REQUEST!A:G",
+      range: "MATERIAL_REQUESTS!A:L",
     });
 
     const [, ...rows] = res.data.values ?? [];
@@ -72,11 +73,14 @@ export async function GET() {
       }
     > = {};
 
+    // Kolom MATERIAL_REQUESTS di DB_BBM_ERP:
+    // A(0): mr_id | B(1): tanggal | C(2): project_id | D(3): nama_item
+    // E(4): qty   | F(5): satuan  | G(6): prioritas  | H(7): status
     rows.forEach((row) => {
-      const projectId = String(row[1] ?? "").trim();
+      const projectId = String(row[2] ?? "").trim();
       if (!projectId) return; // Skip baris kosong
 
-      const statusBucket = classifyStatus(String(row[6] ?? ""));
+      const statusBucket = classifyStatus(String(row[7] ?? ""));
 
       if (!grouped[projectId]) {
         grouped[projectId] = {
