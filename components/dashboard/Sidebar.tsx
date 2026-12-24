@@ -243,7 +243,7 @@ function buildSections(pendingApprovalCount = 0): NavSection[] {
           ],
         },
         {
-          href: "dashboard/purchasing/items",
+          href: "/dashboard/purchasing/items",
           label: "Tambah Item",
           icon: PackagePlus,
         },
