@@ -1,81 +1,269 @@
 "use client";
 
+import Link from "next/link";
 import { useParams } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { ArrowLeft, CheckCircle2, FileSpreadsheet, Truck } from "lucide-react";
+
+type LogistikRow = {
+  rowNumber: number;
+  log_id: string;
+  mr_id: string;
+  project_id: string;
+  no_po: string;
+  no_sj: string;
+  vendor_id: string;
+  tgl_kirim: string;
+  tgl_terima: string;
+  qty_terima: string;
+  status_terima: string;
+  file_url: string;
+  nama_item?: string;
+  qty_mr?: string;
+  satuan?: string;
+  nama_vendor?: string;
+};
+
+function isDeliveredStatus(status: string) {
+  const s = status.trim().toUpperCase();
+  return (
+    s.includes("RECEIVED") ||
+    s.includes("DELIVERED") ||
+    s.includes("DITERIMA") ||
+    s.includes("SELESAI")
+  );
+}
+
+function isUrl(val: string) {
+  return /^https?:\/\//i.test(val.trim());
+}
 
 export default function LogistikPage() {
-  const { id } = useParams<{ id: string }>();
-  const [mrList, setMrList] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
+  const params = useParams<{ id: string }>();
+  const projectId = decodeURIComponent(params?.id ?? "");
 
-  useEffect(() => {
-    async function load() {
-      const res = await fetch(`/api/logistik?project_id=${id}`);
+  const [rows, setRows] = useState<LogistikRow[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [submittingId, setSubmittingId] = useState<string | null>(null);
+
+  const loadData = useCallback(async () => {
+    if (!projectId) return;
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await fetch(
+        `/api/logistik?project_id=${encodeURIComponent(projectId)}`,
+        { cache: "no-store" }
+      );
+      if (!res.ok) {
+        throw new Error(`Gagal memuat data logistik (HTTP ${res.status})`);
+      }
       const json = await res.json();
-      setMrList(json);
+      const list: LogistikRow[] = Array.isArray(json)
+        ? json
+        : Array.isArray(json?.items)
+        ? json.items
+        : [];
+      setRows(list);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Terjadi kesalahan");
+    } finally {
       setLoading(false);
     }
-    load();
-  }, [id]);
+  }, [projectId]);
 
-  if (loading) return <p>Loading...</p>;
+  useEffect(() => {
+    loadData();
+  }, [loadData]);
+
+  const groupedByMr = useMemo(() => {
+    const map = new Map<string, LogistikRow[]>();
+    for (const row of rows) {
+      const key = row.mr_id || "TANPA-MR";
+      const arr = map.get(key) ?? [];
+      arr.push(row);
+      map.set(key, arr);
+    }
+    return Array.from(map.entries());
+  }, [rows]);
+
+  async function handleMarkDelivered(row: LogistikRow) {
+    const noSj = window.prompt("Nomor Surat Jalan (SJ):", row.no_sj || "");
+    if (noSj === null) return;
+
+    const qtyInput = window.prompt(
+      "Qty diterima:",
+      row.qty_terima || row.qty_mr || "1"
+    );
+    if (qtyInput === null) return;
+
+    setSubmittingId(row.log_id);
+    try {
+      const res = await fetch("/api/logistik", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          rowNumber: row.rowNumber,
+          log_id: row.log_id,
+          mr_id: row.mr_id,
+          project_id: row.project_id,
+          no_sj: noSj.trim(),
+          qty_terima: Number(qtyInput) || 0,
+          tgl_terima: new Date().toISOString().slice(0, 10),
+          status_terima: "Diterima (GR)",
+        }),
+      });
+      if (!res.ok) {
+        const errJson = await res.json().catch(() => ({}));
+        throw new Error(errJson?.error || `Gagal update status (${res.status})`);
+      }
+      await loadData();
+    } catch (err) {
+      alert(err instanceof Error ? err.message : "Gagal menyimpan GR");
+    } finally {
+      setSubmittingId(null);
+    }
+  }
+
+  if (loading) {
+    return (
+      <section className="mx-auto max-w-6xl px-4 py-10 text-sm text-slate-500">
+        Memuat data logistik proyek {projectId}...
+      </section>
+    );
+  }
 
   return (
-    <section className="container-bbm py-10 space-y-8">
-      <h1 className="text-2xl font-semibold">
-        Logistik – Proyek {id}
-      </h1>
+    <section className="mx-auto max-w-6xl space-y-6 px-4 py-8">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <Link
+            href={`/dashboard/purchasing/${encodeURIComponent(projectId)}`}
+            className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 hover:text-slate-900"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" />
+            Kembali ke Detail MR Proyek
+          </Link>
+          <h1 className="mt-2 flex items-center gap-2 text-2xl font-bold text-slate-900">
+            <Truck className="h-6 w-6 text-indigo-600" />
+            Logistik – Proyek {projectId}
+          </h1>
+          <p className="text-sm text-slate-500">
+            Sumber: tab <code>LOGISTIK</code> di <code>DB_BBM_ERP</code>
+          </p>
+        </div>
 
-      {mrList.length === 0 && (
-        <p className="text-gray-500">
-          Belum ada pengiriman
-        </p>
+        <span className="inline-flex items-center gap-1.5 self-start rounded-full bg-slate-100 px-3 py-1 text-xs font-medium text-slate-600">
+          <FileSpreadsheet className="h-3.5 w-3.5" />
+          {rows.length} baris PO/PR
+        </span>
+      </div>
+
+      {error && (
+        <div className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800">
+          {error}
+        </div>
       )}
 
-      {mrList.map((mr) => (
-        <div key={mr.mr_id} className="card p-6 space-y-4">
-          <p className="font-medium">
-            MR: {mr.mr_id}
-          </p>
+      {!error && groupedByMr.length === 0 && (
+        <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">
+          Belum ada data logistik / pengiriman untuk proyek {projectId}.
+        </div>
+      )}
 
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b">
-                <th>Material</th>
-                <th>Qty</th>
-                <th>Status</th>
-                <th>Aksi</th>
-              </tr>
-            </thead>
-            <tbody>
-              {mr.items.map((item: any, i: number) => (
-                <tr key={i} className="border-b">
-                  <td>{item.name}</td>
-                  <td>{item.qty}</td>
-                  <td>{item.status}</td>
-                  <td>
-                    {item.status === "ORDERED" && (
-                      <button
-                        onClick={async () => {
-                          await fetch("/api/logistik", {
-                            method: "POST",
-                            body: JSON.stringify({
-                              mr_id: mr.mr_id,
-                              index: i,
-                            }),
-                          });
-                          location.reload();
-                        }}
-                        className="text-xs bg-black text-white px-2 py-1 rounded"
-                      >
-                        Delivered
-                      </button>
-                    )}
-                  </td>
+      {groupedByMr.map(([mrId, items]) => (
+        <div
+          key={mrId}
+          className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50 px-5 py-3">
+            <p className="text-sm font-semibold text-slate-900">MR: {mrId}</p>
+            <span className="text-xs text-slate-500">{items.length} item</span>
+          </div>
+
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[780px] border-collapse text-left text-sm">
+              <thead>
+                <tr className="border-b border-slate-200 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                  <th className="px-4 py-3">Log ID</th>
+                  <th className="px-4 py-3">Material / No. PO</th>
+                  <th className="px-4 py-3">Vendor</th>
+                  <th className="px-4 py-3">No. SJ</th>
+                  <th className="px-4 py-3">Qty Terima</th>
+                  <th className="px-4 py-3">Status Terima</th>
+                  <th className="px-4 py-3">File</th>
+                  <th className="px-4 py-3 text-right">Aksi</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {items.map((row) => {
+                  const done = isDeliveredStatus(row.status_terima);
+                  return (
+                    <tr key={`${row.rowNumber}-${row.log_id}`}>
+                      <td className="whitespace-nowrap px-4 py-3 font-medium text-slate-900">
+                        {row.log_id}
+                      </td>
+                      <td className="px-4 py-3">
+                        <div className="font-medium text-slate-800">
+                          {row.nama_item || row.no_po || "—"}
+                        </div>
+                        <div className="text-xs text-slate-500">
+                          PO/PR: {row.no_po || "—"}
+                          {row.qty_mr ? ` · MR Qty: ${row.qty_mr} ${row.satuan ?? ""}` : ""}
+                        </div>
+                      </td>
+                      <td className="whitespace-nowrap px-4 py-3 text-slate-700">
+                        {row.nama_vendor || row.vendor_id || "—"}
+                      </td>
+                      <td className="whitespace-nowrap px-4 py-3 text-slate-700">
+                        {row.no_sj || "—"}
+                      </td>
+                      <td className="whitespace-nowrap px-4 py-3 tabular-nums text-slate-700">
+                        {row.qty_terima || "—"}
+                      </td>
+                      <td className="px-4 py-3 text-xs text-slate-700">
+                        {row.status_terima || "—"}
+                      </td>
+                      <td className="whitespace-nowrap px-4 py-3">
+                        {row.file_url && isUrl(row.file_url) ? (
+                          <a
+                            href={row.file_url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="font-medium text-indigo-600 underline"
+                          >
+                            Buka File
+                          </a>
+                        ) : (
+                          <span className="text-slate-400">—</span>
+                        )}
+                      </td>
+                      <td className="whitespace-nowrap px-4 py-3 text-right">
+                        {done ? (
+                          <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700">
+                            <CheckCircle2 className="h-3.5 w-3.5" />
+                            Delivered
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            disabled={submittingId === row.log_id}
+                            onClick={() => handleMarkDelivered(row)}
+                            className="rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
+                          >
+                            {submittingId === row.log_id
+                              ? "Menyimpan..."
+                              : "Delivered"}
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
         </div>
       ))}
     </section>
