@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowLeft,
   Building2,
@@ -35,6 +35,30 @@ type VendorItem = {
 };
 
 type VendorFormState = Omit<VendorItem, "rowNumber">;
+
+type DuplicateCandidate = {
+  rowNumber: number;
+  vendor_id: string;
+  nama_vendor: string;
+  npwp: string;
+  no_rekening: string;
+};
+
+type VendorCompleteness = {
+  isComplete: boolean;
+  missingFields: string[];
+};
+
+const CATEGORY_DEFAULTS: Record<
+  string,
+  { tarif_pph: string; top_hari: string }
+> = {
+  Material: { tarif_pph: "Non-Final / Cek PKP", top_hari: "30" },
+  Subkon: { tarif_pph: "2.65%", top_hari: "14" },
+  Mandor: { tarif_pph: "2%", top_hari: "7" },
+  "Sewa Alat": { tarif_pph: "2%", top_hari: "30" },
+  Jasa: { tarif_pph: "2%", top_hari: "30" },
+};
 
 const EMPTY_FORM: VendorFormState = {
   vendor_id: "",
@@ -71,6 +95,24 @@ function statusBadgeClass(status: string) {
   return "bg-slate-100 text-slate-600 ring-1 ring-slate-200";
 }
 
+function getVendorCompleteness(v: VendorItem): VendorCompleteness {
+  const missing: string[] = [];
+  if (!safeStr(v.npwp).trim()) missing.push("NPWP");
+  if (!safeStr(v.bank).trim() || !safeStr(v.no_rekening).trim()) {
+    missing.push("Rekening");
+  }
+  if (!safeStr(v.atas_nama).trim()) missing.push("Atas Nama");
+  if (!safeStr(v.no_tlp).trim() && !safeStr(v.email).trim()) {
+    missing.push("Kontak");
+  }
+  if (!safeStr(v.tarif_pph).trim()) missing.push("PPh");
+
+  return {
+    isComplete: missing.length === 0,
+    missingFields: missing,
+  };
+}
+
 export default function VendorManagementPage() {
   const [vendors, setVendors] = useState<VendorItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -84,6 +126,14 @@ export default function VendorManagementPage() {
   const [form, setForm] = useState<VendorFormState>(EMPTY_FORM);
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+
+  // Duplicate warning (409)
+  const [duplicates, setDuplicates] = useState<DuplicateCandidate[]>([]);
+  const [showForceCreate, setShowForceCreate] = useState(false);
+
+  // Track whether user has touched tarif_pph / top_hari
+  const touchedPphRef = useRef(false);
+  const touchedTopRef = useRef(false);
 
   const loadVendors = useCallback(async () => {
     setLoading(true);
@@ -111,11 +161,18 @@ export default function VendorManagementPage() {
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return vendors.filter((v) => {
+      const completeness = getVendorCompleteness(v);
+
       const matchStatus =
-        statusFilter === "ALL" ||
-        safeStr(v.status).toUpperCase() === statusFilter;
+        statusFilter === "ALL"
+          ? true
+          : statusFilter === "INCOMPLETE"
+          ? !completeness.isComplete
+          : safeStr(v.status).toUpperCase() === statusFilter;
+
       if (!matchStatus) return false;
       if (!q) return true;
+
       return [
         v.vendor_id,
         v.nama_vendor,
@@ -136,17 +193,34 @@ export default function VendorManagementPage() {
     const active = vendors.filter((v) =>
       ["ACTIVE", "AKTIF"].includes(safeStr(v.status).toUpperCase())
     ).length;
-    const withNpwp = vendors.filter((v) => Boolean(safeStr(v.npwp).trim())).length;
+    const withNpwp = vendors.filter((v) =>
+      Boolean(safeStr(v.npwp).trim())
+    ).length;
     const withSbu = vendors.filter((v) =>
       Boolean(safeStr(v.no_sbu_kualifikasi).trim())
     ).length;
-    return { total, active, withNpwp, withSbu };
+    const incompleteActive = vendors.filter((v) => {
+      const isActive = ["ACTIVE", "AKTIF"].includes(
+        safeStr(v.status).toUpperCase()
+      );
+      return isActive && !getVendorCompleteness(v).isComplete;
+    }).length;
+
+    return { total, active, withNpwp, withSbu, incompleteActive };
   }, [vendors]);
+
+  function resetModalState() {
+    setFormError(null);
+    setDuplicates([]);
+    setShowForceCreate(false);
+    touchedPphRef.current = false;
+    touchedTopRef.current = false;
+  }
 
   function openCreateModal() {
     setEditingRowNumber(null);
     setForm(EMPTY_FORM);
-    setFormError(null);
+    resetModalState();
     setModalOpen(true);
   }
 
@@ -171,32 +245,60 @@ export default function VendorManagementPage() {
       status: item.status || "ACTIVE",
       catatan: item.catatan,
     });
-    setFormError(null);
+    resetModalState();
+    touchedPphRef.current = Boolean(safeStr(item.tarif_pph).trim());
+    touchedTopRef.current = Boolean(safeStr(item.top_hari).trim());
     setModalOpen(true);
   }
 
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    if (!form.nama_vendor.trim()) {
-      setFormError("Nama vendor wajib diisi.");
-      return;
-    }
+  function handleCategoryChange(nextKategori: string) {
+    setForm((prev) => {
+      const defaults =
+        CATEGORY_DEFAULTS[nextKategori] ?? CATEGORY_DEFAULTS["Material"];
+      const next = { ...prev, kategori: nextKategori };
 
+      // Auto-fill tarif_pph only if user hasn't touched it and it's empty
+      if (!touchedPphRef.current && !safeStr(prev.tarif_pph).trim()) {
+        next.tarif_pph = defaults.tarif_pph;
+      }
+      // Auto-fill top_hari only if user hasn't touched it and it's empty
+      if (!touchedTopRef.current && !safeStr(prev.top_hari).trim()) {
+        next.top_hari = defaults.top_hari;
+      }
+      return next;
+    });
+  }
+
+  async function submitVendor(forceCreate: boolean) {
     setSaving(true);
     setFormError(null);
     try {
       const isEdit = editingRowNumber !== null;
+      const payload = isEdit
+        ? { rowNumber: editingRowNumber, ...form }
+        : { ...form, forceCreate };
+
       const res = await fetch("/api/purchasing/vendors", {
         method: isEdit ? "PATCH" : "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(
-          isEdit ? { rowNumber: editingRowNumber, ...form } : form
-        ),
+        body: JSON.stringify(payload),
       });
+
       const json = await res.json().catch(() => ({}));
+
+      if (res.status === 409 && safeStr(json?.code) === "DUPLICATE_WARNING") {
+        const dups = Array.isArray(json?.duplicates)
+          ? (json.duplicates as DuplicateCandidate[])
+          : [];
+        setDuplicates(dups);
+        setShowForceCreate(true);
+        return;
+      }
+
       if (!res.ok) {
         throw new Error(safeStr(json?.error) || "Gagal menyimpan vendor.");
       }
+
       setModalOpen(false);
       await loadVendors();
     } catch (err) {
@@ -205,6 +307,35 @@ export default function VendorManagementPage() {
       setSaving(false);
     }
   }
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!form.nama_vendor.trim()) {
+      setFormError("Nama vendor wajib diisi.");
+      return;
+    }
+    await submitVendor(showForceCreate);
+  }
+
+  // Modal completeness check
+  const modalCompleteness = useMemo(() => {
+    const missing: string[] = [];
+    if (!safeStr(form.npwp).trim()) missing.push("NPWP");
+    if (!safeStr(form.bank).trim() || !safeStr(form.no_rekening).trim()) {
+      missing.push("Rekening");
+    }
+    if (!safeStr(form.atas_nama).trim()) missing.push("Atas Nama");
+    if (!safeStr(form.no_tlp).trim() && !safeStr(form.email).trim()) {
+      missing.push("Kontak");
+    }
+    if (!safeStr(form.tarif_pph).trim()) missing.push("PPh");
+    return {
+      isComplete: missing.length === 0,
+      missingFields: missing,
+    };
+  }, [form]);
+
+  const isEditing = editingRowNumber !== null;
 
   return (
     <section className="space-y-6">
@@ -249,10 +380,12 @@ export default function VendorManagementPage() {
       </div>
 
       {/* KPI */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
         <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
           <p className="text-xs font-medium text-slate-500">Total Vendor</p>
-          <p className="mt-1 text-2xl font-bold text-slate-900">{stats.total}</p>
+          <p className="mt-1 text-2xl font-bold text-slate-900">
+            {stats.total}
+          </p>
         </div>
         <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
           <p className="text-xs font-medium text-slate-500">Vendor Aktif</p>
@@ -261,16 +394,31 @@ export default function VendorManagementPage() {
           </p>
         </div>
         <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-          <p className="text-xs font-medium text-slate-500">Terdaftar NPWP</p>
+          <p className="text-xs font-medium text-slate-500">
+            Terdaftar NPWP
+          </p>
           <p className="mt-1 text-2xl font-bold text-indigo-700">
             {stats.withNpwp}
           </p>
         </div>
         <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-          <p className="text-xs font-medium text-slate-500">Punya SBU / Kualifikasi</p>
+          <p className="text-xs font-medium text-slate-500">
+            Punya SBU / Kualifikasi
+          </p>
           <p className="mt-1 flex items-center gap-1.5 text-2xl font-bold text-slate-900">
             <ShieldCheck className="h-5 w-5 text-slate-400" />
             {stats.withSbu}
+          </p>
+        </div>
+        <div className="rounded-2xl border border-amber-200 bg-amber-50/60 p-4 shadow-sm">
+          <p className="text-xs font-medium text-amber-800">
+            Aktif · Belum Lengkap
+          </p>
+          <p className="mt-1 text-2xl font-bold text-amber-800">
+            {stats.incompleteActive}
+          </p>
+          <p className="mt-0.5 text-[11px] text-amber-700">
+            Perlu dilengkapi sebelum terbit PO
           </p>
         </div>
       </div>
@@ -297,6 +445,9 @@ export default function VendorManagementPage() {
           <option value="ACTIVE">ACTIVE</option>
           <option value="INACTIVE">INACTIVE</option>
           <option value="BLACKLIST">BLACKLIST</option>
+          <option value="INCOMPLETE">
+            Belum Lengkap (Siap Audit)
+          </option>
         </select>
       </div>
 
@@ -325,74 +476,112 @@ export default function VendorManagementPage() {
             <tbody className="divide-y divide-slate-100">
               {loading ? (
                 <tr>
-                  <td colSpan={8} className="px-5 py-10 text-center text-slate-400">
+                  <td
+                    colSpan={8}
+                    className="px-5 py-10 text-center text-slate-400"
+                  >
                     Memuat data vendor...
                   </td>
                 </tr>
               ) : filtered.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="px-5 py-10 text-center text-slate-400">
+                  <td
+                    colSpan={8}
+                    className="px-5 py-10 text-center text-slate-400"
+                  >
                     Tidak ada data vendor yang cocok.
                   </td>
                 </tr>
               ) : (
-                filtered.map((v) => (
-                  <tr key={`${v.rowNumber}-${v.vendor_id}`} className="hover:bg-slate-50/70">
-                    <td className="whitespace-nowrap px-4 py-3 font-mono text-xs font-semibold text-slate-900">
-                      {v.vendor_id || "—"}
-                    </td>
-                    <td className="px-4 py-3">
-                      <div className="font-semibold text-slate-900">
-                        {v.nama_vendor || "—"}
-                      </div>
-                      <div className="text-xs text-slate-500">
-                        {v.kategori || "Umum"}
-                        {v.kota ? ` · ${v.kota}` : ""}
-                      </div>
-                    </td>
-                    <td className="px-4 py-3 text-xs text-slate-700">
-                      <div className="font-medium">{v.pic_nama || "—"}</div>
-                      <div className="text-slate-500">
-                        {v.no_tlp || v.email || "—"}
-                      </div>
-                    </td>
-                    <td className="px-4 py-3 text-xs text-slate-700">
-                      <div className="font-medium">
-                        {v.bank ? `${v.bank} · ${v.no_rekening}` : "—"}
-                      </div>
-                      <div className="text-slate-500">{v.atas_nama || ""}</div>
-                    </td>
-                    <td className="px-4 py-3 text-xs text-slate-700">
-                      <div>NPWP: {v.npwp || "—"}</div>
-                      <div className="text-slate-500">
-                        PPh: {v.tarif_pph || "—"}
-                        {v.no_sbu_kualifikasi ? ` · SBU: ${v.no_sbu_kualifikasi}` : ""}
-                      </div>
-                    </td>
-                    <td className="whitespace-nowrap px-4 py-3 text-center text-xs tabular-nums text-slate-700">
-                      {v.top_hari ? `${v.top_hari} hr` : "—"}
-                    </td>
-                    <td className="whitespace-nowrap px-4 py-3 text-center">
-                      <span
-                        className={`inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${statusBadgeClass(
-                          v.status
-                        )}`}
-                      >
-                        {v.status || "ACTIVE"}
-                      </span>
-                    </td>
-                    <td className="whitespace-nowrap px-4 py-3 text-right">
-                      <button
-                        type="button"
-                        onClick={() => openEditModal(v)}
-                        className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-                      >
-                        <Pencil className="h-3.5 w-3.5" />
-                        Edit
-                      </button>
-                    </td>
-                  </tr>
-                ))
+                filtered.map((v) => {
+                  const completeness = getVendorCompleteness(v);
+                  const isActive = ["ACTIVE", "AKTIF"].includes(
+                    safeStr(v.status).toUpperCase()
+                  );
+
+                  return (
+                    <tr
+                      key={`${v.rowNumber}-${v.vendor_id}`}
+                      className="hover:bg-slate-50/70"
+                    >
+                      <td className="whitespace-nowrap px-4 py-3 font-mono text-xs font-semibold text-slate-900">
+                        {v.vendor_id || "—"}
+                      </td>
+                      <td className="px-4 py-3">
+                        <div className="font-semibold text-slate-900">
+                          {v.nama_vendor || "—"}
+                        </div>
+                        <div className="text-xs text-slate-500">
+                          {v.kategori || "Umum"}
+                          {v.kota ? ` · ${v.kota}` : ""}
+                        </div>
+                        {!completeness.isComplete && (
+                          <span
+                            title={`Kurang: ${completeness.missingFields.join(
+                              ", "
+                            )}`}
+                            className="mt-1 inline-flex items-center rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-700 ring-1 ring-amber-200"
+                          >
+                            Belum Lengkap ·{" "}
+                            {completeness.missingFields.join(", ")}
+                          </span>
+                        )}
+                      </td>
+                      <td className="px-4 py-3 text-xs text-slate-700">
+                        <div className="font-medium">{v.pic_nama || "—"}</div>
+                        <div className="text-slate-500">
+                          {v.no_tlp || v.email || "—"}
+                        </div>
+                      </td>
+                      <td className="px-4 py-3 text-xs text-slate-700">
+                        <div className="font-medium">
+                          {v.bank
+                            ? `${v.bank} · ${v.no_rekening}`
+                            : "—"}
+                        </div>
+                        <div className="text-slate-500">
+                          {v.atas_nama || ""}
+                        </div>
+                      </td>
+                      <td className="px-4 py-3 text-xs text-slate-700">
+                        <div>NPWP: {v.npwp || "—"}</div>
+                        <div className="text-slate-500">
+                          PPh: {v.tarif_pph || "—"}
+                          {v.no_sbu_kualifikasi
+                            ? ` · SBU: ${v.no_sbu_kualifikasi}`
+                            : ""}
+                        </div>
+                      </td>
+                      <td className="whitespace-nowrap px-4 py-3 text-center text-xs tabular-nums text-slate-700">
+                        {v.top_hari ? `${v.top_hari} hr` : "—"}
+                      </td>
+                      <td className="whitespace-nowrap px-4 py-3 text-center">
+                        <span
+                          className={`inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${statusBadgeClass(
+                            v.status
+                          )}`}
+                        >
+                          {v.status || "ACTIVE"}
+                        </span>
+                        {isActive && !completeness.isComplete && (
+                          <div className="mt-1 text-[10px] font-medium text-amber-700">
+                            ⚠ PO diblok sampai lengkap
+                          </div>
+                        )}
+                      </td>
+                      <td className="whitespace-nowrap px-4 py-3 text-right">
+                        <button
+                          type="button"
+                          onClick={() => openEditModal(v)}
+                          className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                        >
+                          <Pencil className="h-3.5 w-3.5" />
+                          Edit
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })
               )}
             </tbody>
           </table>
@@ -406,12 +595,12 @@ export default function VendorManagementPage() {
             <div className="flex items-center justify-between border-b border-slate-200 pb-3">
               <div>
                 <h2 className="text-lg font-bold text-slate-900">
-                  {editingRowNumber !== null ? "Edit Vendor" : "Tambah Vendor Baru"}
+                  {isEditing ? "Edit Vendor" : "Tambah Vendor Baru"}
                 </h2>
                 <p className="text-xs text-slate-500">
-                  {editingRowNumber !== null
+                  {isEditing
                     ? `Baris Sheet #${editingRowNumber}`
-                    : "ID vendor (VND-xxx) dibuat otomatis jika dikosongkan."}
+                    : "ID vendor dibuat otomatis oleh server."}
                 </p>
               </div>
               <button
@@ -423,23 +612,85 @@ export default function VendorManagementPage() {
               </button>
             </div>
 
-            <form onSubmit={handleSubmit} className="mt-4 space-y-4 text-sm">
+            <form
+              onSubmit={handleSubmit}
+              className="mt-4 space-y-4 text-sm"
+            >
               {formError && (
                 <div className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
                   {formError}
                 </div>
               )}
 
+              {/* Banner kelengkapan untuk vendor ACTIVE */}
+              {form.status === "ACTIVE" && !modalCompleteness.isComplete && (
+                <div className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+                  <p className="font-semibold">
+                    Vendor aktif ini belum punya:{" "}
+                    {modalCompleteness.missingFields.join(", ")}.
+                  </p>
+                  <p className="mt-0.5 text-amber-700">
+                    Disarankan lengkapi sebelum dipakai terbit PO.
+                  </p>
+                </div>
+              )}
+
+              {/* Duplicate warning */}
+              {showForceCreate && duplicates.length > 0 && (
+                <div className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800">
+                  <p className="font-semibold">
+                    Terdeteksi potensi vendor duplikat:
+                  </p>
+                  <ul className="mt-1 list-inside list-disc space-y-0.5">
+                    {duplicates.map((d) => (
+                      <li key={`${d.rowNumber}-${d.vendor_id}`}>
+                        {d.vendor_id || "—"} · {d.nama_vendor || "—"}
+                        {d.npwp ? ` · NPWP: ${d.npwp}` : ""}
+                        {d.no_rekening
+                          ? ` · Rek: ${d.no_rekening}`
+                          : ""}
+                      </li>
+                    ))}
+                  </ul>
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowForceCreate(false);
+                        setDuplicates([]);
+                      }}
+                      className="rounded-lg border border-rose-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-rose-700 hover:bg-rose-50"
+                    >
+                      Batal / Cek Ulang
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => submitVendor(true)}
+                      disabled={saving}
+                      className="rounded-lg bg-rose-700 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-rose-800 disabled:opacity-50"
+                    >
+                      {saving
+                        ? "Menyimpan..."
+                        : "Tetap Simpan (Bukan Duplikat)"}
+                    </button>
+                  </div>
+                </div>
+              )}
+
               <div className="grid gap-3 sm:grid-cols-3">
                 <label className="block">
-                  <span className="text-xs font-medium text-slate-600">Vendor ID</span>
+                  <span className="text-xs font-medium text-slate-600">
+                    Vendor ID
+                  </span>
                   <input
                     type="text"
-                    value={form.vendor_id}
-                    onChange={(e) => setForm({ ...form, vendor_id: e.target.value })}
-                    placeholder="Auto (VND-xxx)"
-                    disabled={editingRowNumber !== null}
-                    className="mt-1 h-9 w-full rounded-xl border border-slate-200 px-3 disabled:bg-slate-50"
+                    value={
+                      isEditing
+                        ? form.vendor_id
+                        : form.vendor_id || "AUTO (VND-xxx)"
+                    }
+                    readOnly
+                    className="mt-1 h-9 w-full cursor-not-allowed rounded-xl border border-slate-200 bg-slate-50 px-3 text-slate-600"
                   />
                 </label>
                 <label className="block sm:col-span-2">
@@ -460,30 +711,44 @@ export default function VendorManagementPage() {
 
               <div className="grid gap-3 sm:grid-cols-3">
                 <label className="block">
-                  <span className="text-xs font-medium text-slate-600">Kategori</span>
-                  <input
-                    type="text"
+                  <span className="text-xs font-medium text-slate-600">
+                    Kategori
+                  </span>
+                  <select
                     value={form.kategori}
-                    onChange={(e) => setForm({ ...form, kategori: e.target.value })}
-                    placeholder="Material / Jasa / Subkon"
-                    className="mt-1 h-9 w-full rounded-xl border border-slate-200 px-3"
-                  />
+                    onChange={(e) => handleCategoryChange(e.target.value)}
+                    className="mt-1 h-9 w-full rounded-xl border border-slate-200 bg-white px-3"
+                  >
+                    <option value="Material">Material</option>
+                    <option value="Subkon">Subkon</option>
+                    <option value="Mandor">Mandor</option>
+                    <option value="Sewa Alat">Sewa Alat</option>
+                    <option value="Jasa">Jasa</option>
+                  </select>
                 </label>
                 <label className="block">
-                  <span className="text-xs font-medium text-slate-600">PIC Nama</span>
+                  <span className="text-xs font-medium text-slate-600">
+                    PIC Nama
+                  </span>
                   <input
                     type="text"
                     value={form.pic_nama}
-                    onChange={(e) => setForm({ ...form, pic_nama: e.target.value })}
+                    onChange={(e) =>
+                      setForm({ ...form, pic_nama: e.target.value })
+                    }
                     className="mt-1 h-9 w-full rounded-xl border border-slate-200 px-3"
                   />
                 </label>
                 <label className="block">
-                  <span className="text-xs font-medium text-slate-600">No. Telepon</span>
+                  <span className="text-xs font-medium text-slate-600">
+                    No. Telepon
+                  </span>
                   <input
                     type="text"
                     value={form.no_tlp}
-                    onChange={(e) => setForm({ ...form, no_tlp: e.target.value })}
+                    onChange={(e) =>
+                      setForm({ ...form, no_tlp: e.target.value })
+                    }
                     className="mt-1 h-9 w-full rounded-xl border border-slate-200 px-3"
                   />
                 </label>
@@ -491,57 +756,80 @@ export default function VendorManagementPage() {
 
               <div className="grid gap-3 sm:grid-cols-3">
                 <label className="block">
-                  <span className="text-xs font-medium text-slate-600">Email</span>
+                  <span className="text-xs font-medium text-slate-600">
+                    Email
+                  </span>
                   <input
                     type="email"
                     value={form.email}
-                    onChange={(e) => setForm({ ...form, email: e.target.value })}
+                    onChange={(e) =>
+                      setForm({ ...form, email: e.target.value })
+                    }
                     className="mt-1 h-9 w-full rounded-xl border border-slate-200 px-3"
                   />
                 </label>
                 <label className="block">
-                  <span className="text-xs font-medium text-slate-600">Kota</span>
+                  <span className="text-xs font-medium text-slate-600">
+                    Kota
+                  </span>
                   <input
                     type="text"
                     value={form.kota}
-                    onChange={(e) => setForm({ ...form, kota: e.target.value })}
+                    onChange={(e) =>
+                      setForm({ ...form, kota: e.target.value })
+                    }
                     className="mt-1 h-9 w-full rounded-xl border border-slate-200 px-3"
                   />
                 </label>
                 <label className="block">
-                  <span className="text-xs font-medium text-slate-600">TOP (Hari)</span>
+                  <span className="text-xs font-medium text-slate-600">
+                    TOP (Hari)
+                  </span>
                   <input
                     type="text"
                     value={form.top_hari}
-                    onChange={(e) => setForm({ ...form, top_hari: e.target.value })}
+                    onChange={(e) => {
+                      touchedTopRef.current = true;
+                      setForm({ ...form, top_hari: e.target.value });
+                    }}
                     className="mt-1 h-9 w-full rounded-xl border border-slate-200 px-3"
                   />
                 </label>
               </div>
 
               <label className="block">
-                <span className="text-xs font-medium text-slate-600">Alamat</span>
+                <span className="text-xs font-medium text-slate-600">
+                  Alamat
+                </span>
                 <input
                   type="text"
                   value={form.alamat}
-                  onChange={(e) => setForm({ ...form, alamat: e.target.value })}
+                  onChange={(e) =>
+                    setForm({ ...form, alamat: e.target.value })
+                  }
                   className="mt-1 h-9 w-full rounded-xl border border-slate-200 px-3"
                 />
               </label>
 
               <div className="grid gap-3 sm:grid-cols-3">
                 <label className="block">
-                  <span className="text-xs font-medium text-slate-600">Bank</span>
+                  <span className="text-xs font-medium text-slate-600">
+                    Bank
+                  </span>
                   <input
                     type="text"
                     value={form.bank}
-                    onChange={(e) => setForm({ ...form, bank: e.target.value })}
+                    onChange={(e) =>
+                      setForm({ ...form, bank: e.target.value })
+                    }
                     placeholder="BCA / Mandiri / BNI"
                     className="mt-1 h-9 w-full rounded-xl border border-slate-200 px-3"
                   />
                 </label>
                 <label className="block">
-                  <span className="text-xs font-medium text-slate-600">No. Rekening</span>
+                  <span className="text-xs font-medium text-slate-600">
+                    No. Rekening
+                  </span>
                   <input
                     type="text"
                     value={form.no_rekening}
@@ -552,11 +840,29 @@ export default function VendorManagementPage() {
                   />
                 </label>
                 <label className="block">
-                  <span className="text-xs font-medium text-slate-600">Atas Nama</span>
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-medium text-slate-600">
+                      Atas Nama
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setForm({
+                          ...form,
+                          atas_nama: form.nama_vendor,
+                        })
+                      }
+                      className="text-[10px] font-semibold text-indigo-600 hover:text-indigo-800"
+                    >
+                      Samakan dgn Nama Vendor
+                    </button>
+                  </div>
                   <input
                     type="text"
                     value={form.atas_nama}
-                    onChange={(e) => setForm({ ...form, atas_nama: e.target.value })}
+                    onChange={(e) =>
+                      setForm({ ...form, atas_nama: e.target.value })
+                    }
                     className="mt-1 h-9 w-full rounded-xl border border-slate-200 px-3"
                   />
                 </label>
@@ -564,40 +870,58 @@ export default function VendorManagementPage() {
 
               <div className="grid gap-3 sm:grid-cols-4">
                 <label className="block">
-                  <span className="text-xs font-medium text-slate-600">NPWP</span>
+                  <span className="text-xs font-medium text-slate-600">
+                    NPWP
+                  </span>
                   <input
                     type="text"
                     value={form.npwp}
-                    onChange={(e) => setForm({ ...form, npwp: e.target.value })}
-                    className="mt-1 h-9 w-full rounded-xl border border-slate-200 px-3"
-                  />
-                </label>
-                <label className="block">
-                  <span className="text-xs font-medium text-slate-600">No. SBU</span>
-                  <input
-                    type="text"
-                    value={form.no_sbu_kualifikasi}
                     onChange={(e) =>
-                      setForm({ ...form, no_sbu_kualifikasi: e.target.value })
+                      setForm({ ...form, npwp: e.target.value })
                     }
                     className="mt-1 h-9 w-full rounded-xl border border-slate-200 px-3"
                   />
                 </label>
                 <label className="block">
-                  <span className="text-xs font-medium text-slate-600">Tarif PPh</span>
+                  <span className="text-xs font-medium text-slate-600">
+                    No. SBU
+                  </span>
+                  <input
+                    type="text"
+                    value={form.no_sbu_kualifikasi}
+                    onChange={(e) =>
+                      setForm({
+                        ...form,
+                        no_sbu_kualifikasi: e.target.value,
+                      })
+                    }
+                    className="mt-1 h-9 w-full rounded-xl border border-slate-200 px-3"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-slate-600">
+                    Tarif PPh
+                  </span>
                   <input
                     type="text"
                     value={form.tarif_pph}
-                    onChange={(e) => setForm({ ...form, tarif_pph: e.target.value })}
+                    onChange={(e) => {
+                      touchedPphRef.current = true;
+                      setForm({ ...form, tarif_pph: e.target.value });
+                    }}
                     placeholder="1.75% / 2.65% / 2%"
                     className="mt-1 h-9 w-full rounded-xl border border-slate-200 px-3"
                   />
                 </label>
                 <label className="block">
-                  <span className="text-xs font-medium text-slate-600">Status</span>
+                  <span className="text-xs font-medium text-slate-600">
+                    Status
+                  </span>
                   <select
                     value={form.status}
-                    onChange={(e) => setForm({ ...form, status: e.target.value })}
+                    onChange={(e) =>
+                      setForm({ ...form, status: e.target.value })
+                    }
                     className="mt-1 h-9 w-full rounded-xl border border-slate-200 bg-white px-3"
                   >
                     <option value="ACTIVE">ACTIVE</option>
@@ -608,11 +932,15 @@ export default function VendorManagementPage() {
               </div>
 
               <label className="block">
-                <span className="text-xs font-medium text-slate-600">Catatan</span>
+                <span className="text-xs font-medium text-slate-600">
+                  Catatan
+                </span>
                 <textarea
                   rows={2}
                   value={form.catatan}
-                  onChange={(e) => setForm({ ...form, catatan: e.target.value })}
+                  onChange={(e) =>
+                    setForm({ ...form, catatan: e.target.value })
+                  }
                   className="mt-1 w-full rounded-xl border border-slate-200 p-3"
                 />
               </label>
