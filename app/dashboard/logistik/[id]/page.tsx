@@ -24,8 +24,12 @@ type LogistikRow = {
   nama_vendor?: string;
 };
 
-function isDeliveredStatus(status: string) {
-  const s = status.trim().toUpperCase();
+function safeStr(v: unknown): string {
+  return typeof v === "string" ? v : v == null ? "" : String(v);
+}
+
+function isDeliveredStatus(status: unknown) {
+  const s = safeStr(status).trim().toUpperCase();
   return (
     s.includes("RECEIVED") ||
     s.includes("DELIVERED") ||
@@ -34,39 +38,72 @@ function isDeliveredStatus(status: string) {
   );
 }
 
-function isUrl(val: string) {
-  return /^https?:\/\//i.test(val.trim());
+function isUrl(val: unknown) {
+  return /^https?:\/\//i.test(safeStr(val).trim());
 }
 
 export default function LogistikPage() {
-  const params = useParams<{ id: string }>();
-  const projectId = decodeURIComponent(params?.id ?? "");
+  const params = useParams<{ id?: string }>();
+  const projectId = useMemo(() => {
+    const raw = safeStr(params?.id);
+    if (!raw) return "";
+    try {
+      return decodeURIComponent(raw);
+    } catch {
+      return raw;
+    }
+  }, [params?.id]);
 
   const [rows, setRows] = useState<LogistikRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [submittingId, setSubmittingId] = useState<string | null>(null);
+  const [submittingKey, setSubmittingKey] = useState<string | null>(null);
 
   const loadData = useCallback(async () => {
-    if (!projectId) return;
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch(
-        `/api/logistik?project_id=${encodeURIComponent(projectId)}`,
-        { cache: "no-store" }
-      );
+      const query = projectId
+        ? `?project_id=${encodeURIComponent(projectId)}`
+        : "";
+      const res = await fetch(`/api/logistik${query}`, { cache: "no-store" });
+      const json = await res.json().catch(() => null);
+
       if (!res.ok) {
-        throw new Error(`Gagal memuat data logistik (HTTP ${res.status})`);
+        throw new Error(
+          safeStr(json?.error) ||
+            `Gagal memuat data logistik (HTTP ${res.status})`
+        );
       }
-      const json = await res.json();
-      const list: LogistikRow[] = Array.isArray(json)
+
+      const rawList = Array.isArray(json)
         ? json
         : Array.isArray(json?.items)
         ? json.items
         : [];
-      setRows(list);
+
+      const normalized: LogistikRow[] = rawList.map((r: any, i: number) => ({
+        rowNumber: Number(r?.rowNumber) || i + 2,
+        log_id: safeStr(r?.log_id),
+        mr_id: safeStr(r?.mr_id),
+        project_id: safeStr(r?.project_id),
+        no_po: safeStr(r?.no_po),
+        no_sj: safeStr(r?.no_sj),
+        vendor_id: safeStr(r?.vendor_id),
+        tgl_kirim: safeStr(r?.tgl_kirim),
+        tgl_terima: safeStr(r?.tgl_terima),
+        qty_terima: safeStr(r?.qty_terima),
+        status_terima: safeStr(r?.status_terima || r?.status),
+        file_url: safeStr(r?.file_url),
+        nama_item: safeStr(r?.nama_item),
+        qty_mr: safeStr(r?.qty_mr),
+        satuan: safeStr(r?.satuan),
+        nama_vendor: safeStr(r?.nama_vendor),
+      }));
+
+      setRows(normalized);
     } catch (err) {
+      setRows([]);
       setError(err instanceof Error ? err.message : "Terjadi kesalahan");
     } finally {
       setLoading(false);
@@ -80,7 +117,7 @@ export default function LogistikPage() {
   const groupedByMr = useMemo(() => {
     const map = new Map<string, LogistikRow[]>();
     for (const row of rows) {
-      const key = row.mr_id || "TANPA-MR";
+      const key = safeStr(row.mr_id).trim() || "TANPA-MR";
       const arr = map.get(key) ?? [];
       arr.push(row);
       map.set(key, arr);
@@ -88,7 +125,7 @@ export default function LogistikPage() {
     return Array.from(map.entries());
   }, [rows]);
 
-  async function handleMarkDelivered(row: LogistikRow) {
+  async function handleMarkDelivered(row: LogistikRow, key: string) {
     const noSj = window.prompt("Nomor Surat Jalan (SJ):", row.no_sj || "");
     if (noSj === null) return;
 
@@ -98,7 +135,7 @@ export default function LogistikPage() {
     );
     if (qtyInput === null) return;
 
-    setSubmittingId(row.log_id);
+    setSubmittingKey(key);
     try {
       const res = await fetch("/api/logistik", {
         method: "POST",
@@ -108,28 +145,28 @@ export default function LogistikPage() {
           log_id: row.log_id,
           mr_id: row.mr_id,
           project_id: row.project_id,
-          no_sj: noSj.trim(),
+          no_sj: safeStr(noSj).trim(),
           qty_terima: Number(qtyInput) || 0,
           tgl_terima: new Date().toISOString().slice(0, 10),
           status_terima: "Diterima (GR)",
         }),
       });
+      const json = await res.json().catch(() => ({}));
       if (!res.ok) {
-        const errJson = await res.json().catch(() => ({}));
-        throw new Error(errJson?.error || `Gagal update status (${res.status})`);
+        throw new Error(safeStr(json?.error) || `Gagal update (${res.status})`);
       }
       await loadData();
     } catch (err) {
       alert(err instanceof Error ? err.message : "Gagal menyimpan GR");
     } finally {
-      setSubmittingId(null);
+      setSubmittingKey(null);
     }
   }
 
   if (loading) {
     return (
       <section className="mx-auto max-w-6xl px-4 py-10 text-sm text-slate-500">
-        Memuat data logistik proyek {projectId}...
+        Memuat data logistik proyek {projectId || "..."}...
       </section>
     );
   }
@@ -139,7 +176,11 @@ export default function LogistikPage() {
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <Link
-            href={`/dashboard/purchasing/${encodeURIComponent(projectId)}`}
+            href={
+              projectId
+                ? `/dashboard/purchasing/${encodeURIComponent(projectId)}`
+                : "/dashboard/purchasing"
+            }
             className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 hover:text-slate-900"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
@@ -147,7 +188,7 @@ export default function LogistikPage() {
           </Link>
           <h1 className="mt-2 flex items-center gap-2 text-2xl font-bold text-slate-900">
             <Truck className="h-6 w-6 text-indigo-600" />
-            Logistik – Proyek {projectId}
+            Logistik – Proyek {projectId || "Semua"}
           </h1>
           <p className="text-sm text-slate-500">
             Sumber: tab <code>LOGISTIK</code> di <code>DB_BBM_ERP</code>
@@ -168,7 +209,8 @@ export default function LogistikPage() {
 
       {!error && groupedByMr.length === 0 && (
         <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">
-          Belum ada data logistik / pengiriman untuk proyek {projectId}.
+          Belum ada data logistik / pengiriman untuk proyek{" "}
+          {projectId || "ini"}.
         </div>
       )}
 
@@ -197,12 +239,13 @@ export default function LogistikPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {items.map((row) => {
+                {items.map((row, idx) => {
+                  const rowKey = `${row.rowNumber}-${row.log_id || idx}`;
                   const done = isDeliveredStatus(row.status_terima);
                   return (
-                    <tr key={`${row.rowNumber}-${row.log_id}`}>
+                    <tr key={rowKey}>
                       <td className="whitespace-nowrap px-4 py-3 font-medium text-slate-900">
-                        {row.log_id}
+                        {row.log_id || "—"}
                       </td>
                       <td className="px-4 py-3">
                         <div className="font-medium text-slate-800">
@@ -210,7 +253,9 @@ export default function LogistikPage() {
                         </div>
                         <div className="text-xs text-slate-500">
                           PO/PR: {row.no_po || "—"}
-                          {row.qty_mr ? ` · MR Qty: ${row.qty_mr} ${row.satuan ?? ""}` : ""}
+                          {row.qty_mr
+                            ? ` · MR Qty: ${row.qty_mr} ${row.satuan ?? ""}`
+                            : ""}
                         </div>
                       </td>
                       <td className="whitespace-nowrap px-4 py-3 text-slate-700">
@@ -226,7 +271,7 @@ export default function LogistikPage() {
                         {row.status_terima || "—"}
                       </td>
                       <td className="whitespace-nowrap px-4 py-3">
-                        {row.file_url && isUrl(row.file_url) ? (
+                        {isUrl(row.file_url) ? (
                           <a
                             href={row.file_url}
                             target="_blank"
@@ -248,11 +293,11 @@ export default function LogistikPage() {
                         ) : (
                           <button
                             type="button"
-                            disabled={submittingId === row.log_id}
-                            onClick={() => handleMarkDelivered(row)}
+                            disabled={submittingKey === rowKey}
+                            onClick={() => handleMarkDelivered(row, rowKey)}
                             className="rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
                           >
-                            {submittingId === row.log_id
+                            {submittingKey === rowKey
                               ? "Menyimpan..."
                               : "Delivered"}
                           </button>
