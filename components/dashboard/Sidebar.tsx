@@ -176,11 +176,65 @@ function buildSections(pendingApprovalCount = 0): NavSection[] {
       title: "SUPPLY CHAIN",
       items: [
         {
-          // Sementara pakai route live /dashboard/purchasing agar tidak 404.
-          // Pindah ke /dashboard/procurement + redirect saat Tahap 3.
-          href: "/dashboard/purchasing",
-          label: "Procurement",
+          label: "Purchasing & Procurement",
           icon: ShoppingCart,
+          children: [
+            {
+              href: "/dashboard/purchasing",
+              label: "Dashboard Purchasing",
+              icon: LayoutDashboard,
+            },
+            {
+              href: "/dashboard/purchasing/mr",
+              label: "Material Request (MR)",
+              icon: ClipboardList,
+            },
+            {
+              href: "/dashboard/purchasing/pr",
+              label: "Purchase Requisition (PR)",
+              icon: FileSearch,
+            },
+            {
+              href: "/dashboard/purchasing/rfq",
+              label: "RFQ",
+              icon: Send,
+            },
+            {
+              href: "/dashboard/purchasing/comparison",
+              label: "Vendor Comparison",
+              icon: GitCompare,
+            },
+            {
+              href: "/dashboard/purchasing/po",
+              label: "Purchase Order (PO)",
+              icon: FileText,
+            },
+            {
+              href: "/dashboard/logistik",
+              label: "Delivery Monitoring",
+              icon: Truck,
+            },
+            {
+              href: "/dashboard/logistik",
+              label: "Goods Receipt (GR)",
+              icon: Package,
+            },
+            {
+              href: "/dashboard/purchasing/invoices",
+              label: "Invoice Verification",
+              icon: BadgeCheck,
+            },
+            {
+              href: "/dashboard/purchasing/vendors",
+              label: "Vendor Management",
+              icon: Building2,
+            },
+            {
+              href: "/dashboard/purchasing/reports",
+              label: "Purchasing Reports",
+              icon: BarChart3,
+            },
+          ],
         },
         {
           href: "/dashboard/warehouse",
