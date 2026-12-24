@@ -9,26 +9,42 @@ import {
   FileSpreadsheet,
   Truck,
 } from "lucide-react";
-import GrModal, { type GrTargetRow } from "@/components/dashboard/logistik/GrModal";
+import GrModal, {
+  type GrTargetRow,
+} from "@/components/dashboard/logistik/GrModal";
 
-type LogistikRow = GrTargetRow & {
+type LogistikRow = {
+  rowNumber: number;
+  log_id: string;
+  mr_id: string;
+  project_id: string;
+  no_po: string;
+  no_sj: string;
   vendor_id: string;
   tgl_kirim: string;
+  tgl_terima: string;
   qty_terima: string;
   status_terima: string;
+  file_url: string;
+  catatan?: string;
+  nama_item?: string;
+  qty_mr?: string;
+  satuan?: string;
   nama_vendor?: string;
 };
+
+type QueueFilter = "ALL" | "PENDING" | "PARTIAL" | "RECEIVED";
 
 function safeStr(v: unknown): string {
   return typeof v === "string" ? v : v == null ? "" : String(v);
 }
 
-function isPartialStatus(status: unknown) {
+function isPartialStatus(status: unknown): boolean {
   const s = safeStr(status).trim().toUpperCase();
   return s.includes("PARTIAL");
 }
 
-function isDeliveredStatus(status: unknown) {
+function isDeliveredStatus(status: unknown): boolean {
   const s = safeStr(status).trim().toUpperCase();
   return (
     s.includes("RECEIVED") ||
@@ -38,34 +54,38 @@ function isDeliveredStatus(status: unknown) {
   );
 }
 
-function bucketOf(row: LogistikRow): "PARTIAL" | "RECEIVED" | "PENDING" {
+function isUrl(val: unknown): boolean {
+  return /^https?:\/\//i.test(safeStr(val).trim());
+}
+
+function toNumber(v: unknown): number | null {
+  if (v === "" || v == null) return null;
+  const n = Number(String(v).replace(",", "."));
+  return Number.isFinite(n) ? n : null;
+}
+
+function bucketOf(row: LogistikRow): Exclude<QueueFilter, "ALL"> {
   const status = safeStr(row?.status_terima);
   if (isPartialStatus(status)) return "PARTIAL";
   if (isDeliveredStatus(status)) return "RECEIVED";
   return "PENDING";
 }
 
-function isPartialStatus(status: unknown) {
-  const s = safeStr(status).trim().toUpperCase();
-  return s.includes("PARTIAL");
-}
-
-function isUrl(val: unknown) {
-  return /^https?:\/\//i.test(safeStr(val).trim());
-}
-
-function toNumber(v: unknown): number | null {
-  if (v === "" || v == null) return null;
-  const n = Number(v);
-  return Number.isFinite(n) ? n : null;
-}
-
-type QueueFilter = "ALL" | "PENDING" | "PARTIAL" | "RECEIVED";
-
-function bucketOf(row: LogistikRow): Exclude<QueueFilter, "ALL"> {
-  if (isPartialStatus(row.status_terima)) return "PARTIAL";
-  if (isDeliveredStatus(row.status_terima)) return "RECEIVED";
-  return "PENDING";
+function toGrTargetRow(row: LogistikRow): GrTargetRow {
+  return {
+    rowNumber: row.rowNumber,
+    log_id: row.log_id,
+    mr_id: row.mr_id,
+    project_id: row.project_id,
+    no_po: row.no_po,
+    no_sj: row.no_sj,
+    nama_item: row.nama_item,
+    qty_mr: row.qty_mr,
+    satuan: row.satuan,
+    qty_terima: row.qty_terima,
+    tgl_terima: row.tgl_terima,
+    file_url: row.file_url,
+  };
 }
 
 export default function LogistikPage() {
@@ -143,7 +163,12 @@ export default function LogistikPage() {
   }, [loadData]);
 
   const counts = useMemo(() => {
-    const c = { ALL: rows.length, PENDING: 0, PARTIAL: 0, RECEIVED: 0 };
+    const c: Record<QueueFilter, number> = {
+      ALL: rows.length,
+      PENDING: 0,
+      PARTIAL: 0,
+      RECEIVED: 0,
+    };
     for (const r of rows) c[bucketOf(r)] += 1;
     return c;
   }, [rows]);
@@ -358,7 +383,7 @@ export default function LogistikPage() {
                             </span>
                             <button
                               type="button"
-                              onClick={() => setActiveGrRow(row)}
+                              onClick={() => setActiveGrRow(toGrTargetRow(row))}
                               className="rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-600 hover:bg-slate-50"
                             >
                               Update GR
@@ -367,7 +392,7 @@ export default function LogistikPage() {
                         ) : (
                           <button
                             type="button"
-                            onClick={() => setActiveGrRow(row)}
+                            onClick={() => setActiveGrRow(toGrTargetRow(row))}
                             className="rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800"
                           >
                             {done || partial ? "Update GR" : "Input GR"}
@@ -383,7 +408,6 @@ export default function LogistikPage() {
         </div>
       ))}
 
-      {/* Modal Input GR */}
       <GrModal
         row={activeGrRow}
         onClose={() => setActiveGrRow(null)}
