@@ -1,4 +1,5 @@
 export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
 
 import { NextResponse } from "next/server";
 import { google } from "googleapis";
@@ -6,11 +7,18 @@ import { google } from "googleapis";
 /* =====================
    GOOGLE SHEETS AUTH
 ===================== */
-async function getSheets() {
+function getSheets() {
+  const clientEmail = process.env.GS_CLIENT_EMAIL;
+  const privateKey = process.env.GS_PRIVATE_KEY;
+
+  if (!clientEmail || !privateKey) {
+    throw new Error("Environment GS_CLIENT_EMAIL / GS_PRIVATE_KEY belum diatur.");
+  }
+
   const auth = new google.auth.GoogleAuth({
     credentials: {
-      client_email: process.env.GS_CLIENT_EMAIL!,
-      private_key: process.env.GS_PRIVATE_KEY!.replace(/\\n/g, "\n"),
+      client_email: clientEmail,
+      private_key: privateKey.replace(/\\n/g, "\n"),
     },
     scopes: ["https://www.googleapis.com/auth/spreadsheets.readonly"],
   });
@@ -32,24 +40,48 @@ function toValidDate(value?: string): Date | null {
 ===================== */
 export async function GET() {
   try {
-    const sheets = await getSheets();
-    const SHEET_ID = process.env.GS_SHEET_ID!;
+    // Samakan nama env dengan .env.local & hosting (GS_SHEET_ID vs GS_SPREADSHEET_ID)
+    const SHEET_ID = process.env.GS_SHEET_ID;
+    if (!SHEET_ID) {
+      return NextResponse.json(
+        { error: "Environment GS_SHEET_ID belum diatur." },
+        { status: 500 }
+      );
+    }
 
-    // Ganti "MATERIAL_REQUEST" sesuai nama tab asli di Google Sheets
-    const res = await sheets.spreadsheets.values.get({
+    const sheets = getSheets();
+
+    // 1x panggilan API untuk mengambil MATERIAL_REQUESTS + lookup nama proyek dari PROJECTS
+    const res = await sheets.spreadsheets.values.batchGet({
       spreadsheetId: SHEET_ID,
-      range: "MATERIAL_REQUEST!A:N",
+      ranges: ["MATERIAL_REQUESTS!A:L", "PROJECTS!A:B"],
     });
 
-    const [, ...rows] = res.data.values ?? [];
+    const [, ...mrRows] = res.data.valueRanges?.[0]?.values ?? [];
+    const [, ...projectRows] = res.data.valueRanges?.[1]?.values ?? [];
+
+    // Peta project_id -> nama_proyek
+    const projectNameMap: Record<string, string> = {};
+    projectRows.forEach((p) => {
+      const id = String(p[0] ?? "").trim();
+      const name = String(p[1] ?? "").trim();
+      if (id) projectNameMap[id] = name;
+    });
 
     /* ===== PRIORITY STATUS (UPPERCASE) ===== */
     // PENDING ditaruh paling tinggi agar yang butuh ACC tidak ketimpa
     const priority: Record<string, number> = {
-      PENDING: 3,
-      REVISION: 2,
-      REJECTED: 1,
-      APPROVED: 0,
+      PENDING: 4,
+      REVISION: 3,
+      REJECTED: 2,
+      APPROVED: 1,
+      ORDERED: 0,
+      ON_DELIVERY: 0,
+      "ON DELIVERY": 0,
+      DELIVERED: 0,
+      PARTIAL: 0,
+      RECEIVED: 0,
+      DONE: 0,
     };
 
     const grouped: Record<
@@ -66,20 +98,21 @@ export async function GET() {
       }
     > = {};
 
-    rows.forEach((r) => {
-      const project_id = r[2]?.trim();
+    // Kolom MATERIAL_REQUESTS di DB_BBM_ERP:
+    // A(0): mr_id | B(1): tanggal | C(2): project_id | D(3): nama_item
+    // E(4): qty   | F(5): satuan  | G(6): prioritas  | H(7): status
+    // I(8): requester | J(9): tgl_dibutuhkan | K(10): file_url | L(11): catatan
+    mrRows.forEach((r) => {
+      const project_id = String(r[2] ?? "").trim();
       if (!project_id) return;
 
-      const project_name = r[3]?.trim() || "";
-      const requestDate = r[4]?.trim() || "";
-      const qtyRaw = Number(r[7] || 0);
+      const project_name = projectNameMap[project_id] ?? "";
+      const requestDate = String(r[1] ?? "").trim();
+      const qtyRaw = Number(String(r[4] ?? "0").trim());
       const qty = Number.isNaN(qtyRaw) ? 0 : qtyRaw;
 
-      const statusRaw = (r[10] || "PENDING").trim().toUpperCase();
+      const statusRaw = String(r[7] || "PENDING").trim().toUpperCase();
       const status = priority[statusRaw] !== undefined ? statusRaw : "PENDING";
-
-      const createdAt = r[11]?.trim() || "";
-      const approvedAt = r[13]?.trim() || "";
 
       if (!grouped[project_id]) {
         grouped[project_id] = {
@@ -89,7 +122,7 @@ export async function GET() {
           totalQty: 0,
           pendingCount: 0,
           approvedCount: 0,
-          status: "APPROVED",
+          status,
           lastUpdate: "",
         };
       }
@@ -101,26 +134,29 @@ export async function GET() {
       item.totalQty += qty;
 
       if (status === "PENDING") item.pendingCount += 1;
-      if (status === "APPROVED") item.approvedCount += 1;
+      // Status lanjutan (ORDERED / RECEIVED / DONE) ikut dihitung sudah lolos approval
+      if (priority[status] <= 1) item.approvedCount += 1;
 
       /* ===== STATUS PRIORITY (ANTI KETIMPA) ===== */
       if (priority[status] > priority[item.status]) {
         item.status = status;
       }
 
-      /* ===== LAST UPDATE (SKIP NILAI NON-TANGGAL SEPERTI "Herlan") ===== */
-      const candidateStr =
-        [approvedAt, createdAt, requestDate].find((v) => toValidDate(v)) || "";
-      if (candidateStr) {
-        const candidateDate = toValidDate(candidateStr)!;
+      /* ===== LAST UPDATE (dari kolom tanggal) ===== */
+      const candidateDate = toValidDate(requestDate);
+      if (candidateDate) {
         const prevDate = toValidDate(item.lastUpdate);
         if (!prevDate || candidateDate > prevDate) {
-          item.lastUpdate = candidateStr;
+          item.lastUpdate = requestDate;
         }
       }
     });
 
-    return NextResponse.json(Object.values(grouped));
+    const result = Object.values(grouped).sort((a, b) =>
+      a.project_id.localeCompare(b.project_id, "id")
+    );
+
+    return NextResponse.json(result);
   } catch (error) {
     console.error("MATERIAL REQUEST API ERROR:", error);
     return NextResponse.json(
