@@ -16,6 +16,9 @@ import {
   type ItemType,
 } from "@/lib/purchasing/itemMasterRules";
 
+const INPUT_CLASS =
+  "w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-slate-900 focus:outline-none";
+
 export function AddItemForm() {
   const [namaItem, setNamaItem] = useState("");
   const [jenisOverride, setJenisOverride] = useState<ItemType | "">("");
@@ -48,8 +51,8 @@ export function AddItemForm() {
   const coaMapping = CATEGORY_COA_RECOMMENDATION[kategori] ?? "—";
 
   const kodePreview = jenisItem
-  ? buildItemMasterCode(jenisItem, 1).replace(/\d{4}$/, "XXXX")
-  : "AUTO";
+    ? buildItemMasterCode(jenisItem, 1).replace(/\d{4}$/, "XXXX")
+    : "AUTO";
 
   async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -57,8 +60,11 @@ export function AddItemForm() {
     let hargaNum: number | null = null;
     if (estimasiHargaStandar !== "") {
       hargaNum = Number(estimasiHargaStandar);
-      if (!Number.isFinite(hargaNum)) {
-        setFeedback({ type: "error", text: "Estimasi harga harus berupa angka." });
+      if (!Number.isFinite(hargaNum) || hargaNum < 0) {
+        setFeedback({
+          type: "error",
+          text: "Estimasi harga harus berupa angka 0 atau lebih.",
+        });
         return;
       }
     }
@@ -136,7 +142,263 @@ export function AddItemForm() {
       )}
 
       <fieldset disabled={loading} className="space-y-6">
-        {/* ... section A, B, C, D sama, tapi ganti input classes konsisten ... */}
+        {/* A. IDENTITAS ITEM */}
+        <section className="space-y-3 rounded-lg border border-slate-200 p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-sm font-semibold text-slate-900">
+              A. IDENTITAS ITEM
+            </h2>
+            {(jenisOverride || kategoriOverride) && (
+              <button
+                type="button"
+                onClick={() => {
+                  setJenisOverride("");
+                  setKategoriOverride("");
+                }}
+                className="inline-flex items-center gap-1 text-xs text-slate-600 hover:text-slate-900"
+              >
+                <RotateCcw className="h-3.5 w-3.5" />
+                Pakai Rekomendasi Sistem
+              </button>
+            )}
+          </div>
+
+          <div className="grid gap-3 sm:grid-cols-3">
+            <div>
+              <label className="mb-1 block text-xs font-medium text-slate-600">
+                Kode Item
+              </label>
+              <input
+                readOnly
+                value={`${kodePreview} (Otomatis)`}
+                className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 font-mono text-xs text-slate-600"
+              />
+            </div>
+
+            <div className="sm:col-span-2">
+              <label className="mb-1 block text-xs font-medium text-slate-700">
+                Nama Item *
+              </label>
+              <input
+                required
+                placeholder="mis. Besi Beton Ulir D13"
+                value={namaItem}
+                onChange={(e) => setNamaItem(e.target.value)}
+                className={INPUT_CLASS}
+              />
+            </div>
+          </div>
+
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div>
+              <label className="mb-1 block text-xs font-medium text-slate-700">
+                Jenis Item *
+              </label>
+              <select
+                required
+                value={jenisItem}
+                onChange={(e) => setJenisOverride(e.target.value as ItemType)}
+                className={INPUT_CLASS}
+              >
+                {ITEM_TYPES.map((t) => (
+                  <option key={t} value={t}>
+                    {t}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="mb-1 block text-xs font-medium text-slate-700">
+                Kategori *
+              </label>
+              <select
+                required
+                value={kategori}
+                onChange={(e) =>
+                  setKategoriOverride(e.target.value as ItemCategory)
+                }
+                className={INPUT_CLASS}
+              >
+                {ITEM_CATEGORIES.map((c) => (
+                  <option key={c} value={c}>
+                    {c}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+        </section>
+
+        {/* B. SPESIFIKASI ITEM */}
+        <section className="space-y-3 rounded-lg border border-slate-200 p-4">
+          <h2 className="text-sm font-semibold text-slate-900">
+            B. SPESIFIKASI ITEM
+          </h2>
+
+          <div>
+            <label className="mb-1 block text-xs font-medium text-slate-700">
+              Spesifikasi / Deskripsi Teknis *
+            </label>
+            <textarea
+              required
+              rows={2}
+              placeholder="mis. BJTS 420, panjang 12 meter"
+              value={spesifikasi}
+              onChange={(e) => setSpesifikasi(e.target.value)}
+              className={INPUT_CLASS}
+            />
+          </div>
+
+          <div className="grid gap-3 sm:grid-cols-3">
+            <div>
+              <label className="mb-1 block text-xs font-medium text-slate-700">
+                Brand / Merek
+              </label>
+              <input
+                placeholder="Opsional"
+                value={brand}
+                onChange={(e) => setBrand(e.target.value)}
+                className={INPUT_CLASS}
+              />
+            </div>
+
+            <div>
+              <label className="mb-1 block text-xs font-medium text-slate-700">
+                Satuan Utama *
+              </label>
+              <select
+                required
+                value={satuanUtama}
+                onChange={(e) => setSatuanUtama(e.target.value)}
+                className={INPUT_CLASS}
+              >
+                {ITEM_UNITS.map((u) => (
+                  <option key={u} value={u}>
+                    {u}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="mb-1 block text-xs font-medium text-slate-700">
+                Satuan Pembelian
+              </label>
+              <select
+                value={satuanPembelian}
+                onChange={(e) => setSatuanPembelian(e.target.value)}
+                className={INPUT_CLASS}
+              >
+                <option value="">Sama dengan satuan utama</option>
+                {ITEM_UNITS.map((u) => (
+                  <option key={u} value={u}>
+                    {u}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+        </section>
+
+        {/* C. REFERENSI HARGA */}
+        <section className="space-y-3 rounded-lg border border-slate-200 p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-sm font-semibold text-slate-900">
+              C. REFERENSI HARGA
+            </h2>
+            <span className="text-[11px] text-slate-500">
+              Hanya referensi — bukan harga mengikat PO
+            </span>
+          </div>
+
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div>
+              <label className="mb-1 block text-xs font-medium text-slate-700">
+                Estimasi Harga Standar (Rp)
+              </label>
+              <input
+                type="number"
+                min={0}
+                step="any"
+                placeholder="mis. 125000"
+                value={estimasiHargaStandar}
+                onChange={(e) => setEstimasiHargaStandar(e.target.value)}
+                className={INPUT_CLASS}
+              />
+            </div>
+
+            <div>
+              <label className="mb-1 block text-xs font-medium text-slate-700">
+                Catatan Harga
+              </label>
+              <input
+                placeholder="Referensi harga, belum termasuk PPN/ongkir"
+                value={catatanHarga}
+                onChange={(e) => setCatatanHarga(e.target.value)}
+                className={INPUT_CLASS}
+              />
+            </div>
+          </div>
+        </section>
+
+        {/* D. KLASIFIKASI INTERNAL */}
+        <section className="space-y-3 rounded-lg border border-slate-200 p-4">
+          <h2 className="text-sm font-semibold text-slate-900">
+            D. KLASIFIKASI INTERNAL
+          </h2>
+
+          <div className="grid gap-3 sm:grid-cols-3">
+            <div>
+              <label className="mb-1 block text-xs font-medium text-slate-700">
+                Cost Code Default
+              </label>
+              <select
+                value={costCodeDefault}
+                onChange={(e) => setCostCodeDefault(e.target.value)}
+                className={INPUT_CLASS}
+              >
+                <option value="">Pilih cost code (opsional)</option>
+                {COST_CODES.map((cc) => (
+                  <option key={cc} value={cc}>
+                    {cc}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="mb-1 block text-xs font-medium text-slate-700">
+                COA Mapping
+              </label>
+              <div className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 font-mono text-xs text-slate-800">
+                <Sparkles className="h-3.5 w-3.5 shrink-0 text-indigo-600" />
+                <span className="truncate">{coaMapping}</span>
+              </div>
+              <p className="mt-1 text-[11px] text-slate-500">
+                Rekomendasi sistem, validasi Finance
+              </p>
+            </div>
+
+            <div>
+              <label className="mb-1 block text-xs font-medium text-slate-700">
+                Status Item *
+              </label>
+              <select
+                required
+                value={statusItem}
+                onChange={(e) => setStatusItem(e.target.value as ItemStatus)}
+                className={INPUT_CLASS}
+              >
+                {ITEM_STATUSES.map((s) => (
+                  <option key={s} value={s}>
+                    {s}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+        </section>
       </fieldset>
 
       <div className="flex items-center justify-end gap-3">
