@@ -47,7 +47,7 @@ const CreateItemMasterSchema = z.object({
     .default("Pending Review"),
 });
 
-const TAB_NAME = process.env.GS_TAB_ITEM_MASTER || "Item_Master";
+const TAB_NAME = process.env.GS_TAB_ITEM_MASTER || "MASTER_ITEM";
 
 async function getNextSequence(tabName: string): Promise<number> {
   const res = await sheets.spreadsheets.values.get({
