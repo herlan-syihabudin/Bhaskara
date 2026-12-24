@@ -42,6 +42,10 @@ import {
   Wallet,
   Warehouse,
   X,
+  Send,
+  GitCompare,
+  BadgeCheck,
+  BarChart3,
 } from "lucide-react";
 
 type NavLinkItem = {
