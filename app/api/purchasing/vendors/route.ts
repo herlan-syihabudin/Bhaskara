@@ -10,12 +10,62 @@ function safeStr(v: unknown): string {
   return typeof v === "string" ? v : v == null ? "" : String(v);
 }
 
+function normalizeKey(v: unknown): string {
+  return safeStr(v)
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, "");
+}
+
+function categoryCode(kategori: string): string {
+  const k = kategori.trim().toLowerCase();
+  if (k.includes("subkon") || k.includes("mandor")) return "SBK";
+  if (k.includes("mat") || k.includes("supplier") || k.includes("barang"))
+    return "MAT";
+  if (k.includes("jasa") || k.includes("sewa") || k.includes("alat"))
+    return "JSA";
+  return "VND";
+}
+
+function generateSmartVendorId(existingIds: string[], kategori: string): string {
+  const prefix = categoryCode(kategori);
+  const used = new Set(existingIds.map((id) => id.trim().toUpperCase()));
+
+  let maxGlobal = 0;
+  let maxPrefix = 0;
+
+  for (const id of existingIds) {
+    const clean = id.trim().toUpperCase();
+    const globalMatch = clean.match(/(\d+)$/);
+    if (globalMatch) {
+      const n = Number(globalMatch[1]);
+      if (n > maxGlobal) maxGlobal = n;
+    }
+    const scopedMatch = clean.match(new RegExp(`^${prefix}-(\\d+)$`));
+    if (scopedMatch) {
+      const n = Number(scopedMatch[1]);
+      if (n > maxPrefix) maxPrefix = n;
+    }
+  }
+
+  // Pakai VND-XXX kalau mayoritas data lama masih VND-XXX,
+  // atau ganti ke `${prefix}-XXX` kalau mau prefix per kategori.
+  let nextNum = Math.max(maxGlobal, maxPrefix) + 1;
+  let candidate = `VND-${String(nextNum).padStart(3, "0")}`;
+  while (used.has(candidate)) {
+    nextNum += 1;
+    candidate = `VND-${String(nextNum).padStart(3, "0")}`;
+  }
+  return candidate;
+}
+
 function getSheetsClient(writable: boolean) {
   const clientEmail = process.env.GS_CLIENT_EMAIL;
   const privateKey = process.env.GS_PRIVATE_KEY;
 
   if (!clientEmail || !privateKey) {
-    throw new Error("Environment GS_CLIENT_EMAIL / GS_PRIVATE_KEY belum diatur.");
+    throw new Error(
+      "Environment GS_CLIENT_EMAIL / GS_PRIVATE_KEY belum diatur."
+    );
   }
 
   const normalizedPrivateKey = privateKey
@@ -38,18 +88,9 @@ function getSheetsClient(writable: boolean) {
   return google.sheets({ version: "v4", auth });
 }
 
-function generateNextVendorId(existingIds: string[]): string {
-  let maxNum = 0;
-  for (const id of existingIds) {
-    const match = id.match(/^VND-(\d+)$/i);
-    if (match) {
-      const n = Number(match[1]);
-      if (n > maxNum) maxNum = n;
-    }
-  }
-  return `VND-${String(maxNum + 1).padStart(3, "0")}`;
-}
-
+/* ============================================================
+   GET /api/purchasing/vendors
+   ============================================================ */
 export async function GET() {
   try {
     const sheetId = process.env.GS_SHEET_ID;
@@ -101,6 +142,12 @@ export async function GET() {
   }
 }
 
+/* ============================================================
+   POST /api/purchasing/vendors
+   Body: 17 kolom + forceCreate?: boolean
+   - vendor_id selalu server-generated (body.vendor_id diabaikan)
+   - kalau ada duplikat dan forceCreate != true -> 409 DUPLICATE_WARNING
+   ============================================================ */
 export async function POST(req: NextRequest) {
   try {
     const sheetId = process.env.GS_SHEET_ID;
@@ -121,16 +168,58 @@ export async function POST(req: NextRequest) {
     }
 
     const sheets = getSheetsClient(true);
+
+    /* ---------- Ambil existing rows A2:Q1000 ---------- */
     const existingRes = await sheets.spreadsheets.values.get({
       spreadsheetId: sheetId,
-      range: "MASTER_VENDOR!A2:A1000",
+      range: "MASTER_VENDOR!A2:Q1000",
     });
-    const existingIds = (existingRes.data.values ?? []).map((r) =>
-      safeStr(r?.[0]).trim()
-    );
+    const existingRows = existingRes.data.values ?? [];
 
-    const vendor_id =
-      safeStr(body?.vendor_id).trim() || generateNextVendorId(existingIds);
+    const existingIds = existingRows
+      .map((r) => safeStr(r?.[0]).trim())
+      .filter(Boolean);
+
+    /* ---------- Cek duplikat ---------- */
+    const targetNormName = normalizeKey(nama_vendor);
+    const targetNpwp = normalizeKey(body?.npwp);
+    const targetRek = normalizeKey(body?.no_rekening);
+
+    const duplicates = existingRows
+      .map((r, idx) => ({
+        rowNumber: idx + 2,
+        vendor_id: safeStr(r?.[0]).trim(),
+        nama_vendor: safeStr(r?.[1]).trim(),
+        npwp: safeStr(r?.[11]).trim(),
+        no_rekening: safeStr(r?.[9]).trim(),
+      }))
+      .filter((row) => {
+        const sameName =
+          targetNormName && normalizeKey(row.nama_vendor) === targetNormName;
+        const sameNpwp =
+          targetNpwp && normalizeKey(row.npwp) === targetNpwp;
+        const sameRek =
+          targetRek && normalizeKey(row.no_rekening) === targetRek;
+        return sameName || sameNpwp || sameRek;
+      });
+
+    const forceCreate = Boolean(body?.forceCreate);
+    if (duplicates.length > 0 && !forceCreate) {
+      return NextResponse.json(
+        {
+          error: "Terdeteksi potensi vendor duplikat.",
+          code: "DUPLICATE_WARNING",
+          duplicates,
+        },
+        { status: 409 }
+      );
+    }
+
+    /* ---------- Generate vendor_id (server-side) ---------- */
+    const vendor_id = generateSmartVendorId(
+      existingIds,
+      safeStr(body?.kategori)
+    );
 
     const rowValues = [
       vendor_id,
@@ -159,7 +248,14 @@ export async function POST(req: NextRequest) {
       requestBody: { values: [rowValues] },
     });
 
-    return NextResponse.json({ ok: true, vendor_id }, { status: 201 });
+    return NextResponse.json(
+      {
+        ok: true,
+        vendor_id,
+        duplicates, // [] kalau tidak ada; terisi kalau forceCreate = true
+      },
+      { status: 201 }
+    );
   } catch (err) {
     console.error("VENDORS POST ERROR:", err);
     return NextResponse.json(
@@ -169,6 +265,10 @@ export async function POST(req: NextRequest) {
   }
 }
 
+/* ============================================================
+   PATCH /api/purchasing/vendors
+   Body: rowNumber + 17 kolom
+   ============================================================ */
 export async function PATCH(req: NextRequest) {
   try {
     const sheetId = process.env.GS_SHEET_ID;
