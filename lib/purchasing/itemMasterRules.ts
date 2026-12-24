@@ -2,20 +2,26 @@ export type ItemType = "MATERIAL" | "JASA" | "ALAT" | "SUBKON";
 
 export type ItemCategory =
   | "Baja & Besi"
-  | "Semen & Beton"
-  | "Kabel & Elektrikal"
-  | "Pipa & Plumbing"
-  | "Cat & Finishing"
+  | "Semen, Beton & Agregat"
+  | "Elektrikal"
+  | "Mekanikal"
+  | "Plumbing & Perpipaan"
+  | "Arsitektur & Finishing"
+  | "Sipil & Infrastruktur"
   | "BBM & Pelumas"
-  | "APD & K3L"
+  | "APD & K3"
   | "Tools & Consumables"
-  | "Sewa Alat & Heavy Equipment"
-  | "Pembelian Alat & Equipment"
+  | "Alat & Equipment"
+  | "Sewa Alat & Kendaraan"
   | "Jasa Profesional"
   | "Jasa & Subkontraktor"
-  | "Umum / Lainnya";
+  | "Umum & Operasional";
 
 export type ItemStatus = "Active" | "Inactive" | "Pending Review";
+
+export type PriceTaxMode = "EXCLUDE_PPN" | "INCLUDE_PPN";
+
+export const EFFECTIVE_PPN_RATE = 0.11;
 
 export const ITEM_TYPES: ItemType[] = [
   "MATERIAL",
@@ -26,18 +32,20 @@ export const ITEM_TYPES: ItemType[] = [
 
 export const ITEM_CATEGORIES: ItemCategory[] = [
   "Baja & Besi",
-  "Semen & Beton",
-  "Kabel & Elektrikal",
-  "Pipa & Plumbing",
-  "Cat & Finishing",
+  "Semen, Beton & Agregat",
+  "Elektrikal",
+  "Mekanikal",
+  "Plumbing & Perpipaan",
+  "Arsitektur & Finishing",
+  "Sipil & Infrastruktur",
   "BBM & Pelumas",
-  "APD & K3L",
+  "APD & K3",
   "Tools & Consumables",
-  "Sewa Alat & Heavy Equipment",
-  "Pembelian Alat & Equipment",
+  "Alat & Equipment",
+  "Sewa Alat & Kendaraan",
   "Jasa Profesional",
   "Jasa & Subkontraktor",
-  "Umum / Lainnya",
+  "Umum & Operasional",
 ];
 
 export const ITEM_STATUSES: ItemStatus[] = [
@@ -46,7 +54,6 @@ export const ITEM_STATUSES: ItemStatus[] = [
   "Inactive",
 ];
 
-// Satuan dasar item
 export const ITEM_UNITS: string[] = [
   "unit",
   "set",
@@ -69,7 +76,6 @@ export const ITEM_UNITS: string[] = [
   "bulan",
 ];
 
-// Kode biaya proyek
 export const COST_CODES: string[] = [
   "CC-STR-01 (Struktur)",
   "CC-MEP-02 (MEP)",
@@ -79,26 +85,44 @@ export const COST_CODES: string[] = [
   "CC-GEN-99 (Umum / Overhead)",
 ];
 
-// Rekomendasi akun COA.
-// Hanya sebagai saran awal, bukan penentuan akun final.
+// Rekomendasi awal COA (tetap divalidasi Finance)
 export const CATEGORY_COA_RECOMMENDATION: Record<ItemCategory, string> = {
   "Baja & Besi": "5110-MAT-BAJA",
-  "Semen & Beton": "5110-MAT-BETON",
-  "Kabel & Elektrikal": "5120-MAT-MEP",
-  "Pipa & Plumbing": "5120-MAT-PLB",
-  "Cat & Finishing": "5130-MAT-FIN",
+  "Semen, Beton & Agregat": "5110-MAT-BETON",
+  "Elektrikal": "5120-MAT-MEP",
+  "Mekanikal": "5120-MAT-MEP",
+  "Plumbing & Perpipaan": "5120-MAT-PLB",
+  "Arsitektur & Finishing": "5130-MAT-FIN",
+  "Sipil & Infrastruktur": "5110-MAT-SIPIL",
   "BBM & Pelumas": "5140-BBM",
-  "APD & K3L": "5410-K3L",
+  "APD & K3": "5410-K3L",
   "Tools & Consumables": "5990-UMUM",
-  "Sewa Alat & Heavy Equipment": "5210-SEWA-ALAT",
-  "Pembelian Alat & Equipment": "5990-UMUM",
+  "Alat & Equipment": "5990-UMUM",
+  "Sewa Alat & Kendaraan": "5210-SEWA-ALAT",
   "Jasa Profesional": "5310-SUBKON",
   "Jasa & Subkontraktor": "5310-SUBKON",
-  "Umum / Lainnya": "5990-UMUM",
+  "Umum & Operasional": "5990-UMUM",
 };
 
-// Aturan klasifikasi otomatis.
-// Hasilnya hanya rekomendasi dan tetap bisa diubah oleh user.
+// Saran default jenis item berdasarkan kategori (bukan pengganti ItemType)
+export const CATEGORY_DEFAULT_TYPE: Record<ItemCategory, ItemType> = {
+  "Baja & Besi": "MATERIAL",
+  "Semen, Beton & Agregat": "MATERIAL",
+  "Elektrikal": "MATERIAL",
+  "Mekanikal": "MATERIAL",
+  "Plumbing & Perpipaan": "MATERIAL",
+  "Arsitektur & Finishing": "MATERIAL",
+  "Sipil & Infrastruktur": "MATERIAL",
+  "BBM & Pelumas": "MATERIAL",
+  "APD & K3": "MATERIAL",
+  "Tools & Consumables": "MATERIAL",
+  "Alat & Equipment": "ALAT",
+  "Sewa Alat & Kendaraan": "ALAT",
+  "Jasa Profesional": "JASA",
+  "Jasa & Subkontraktor": "SUBKON",
+  "Umum & Operasional": "MATERIAL",
+};
+
 const RULES: Array<{
   category: ItemCategory;
   type: ItemType;
@@ -107,112 +131,81 @@ const RULES: Array<{
   {
     category: "BBM & Pelumas",
     type: "MATERIAL",
-    keywords: [
-      "solar", "bbm", "dexlite", "pertamina",
-      "oli", "pelumas", "grease", "bensin",
-    ],
+    keywords: ["solar", "bbm", "dexlite", "pertamina", "oli", "pelumas", "grease", "bensin"],
   },
   {
     category: "Baja & Besi",
     type: "MATERIAL",
-    keywords: [
-      "besi", "ulir", "polos", "wf", "h-beam",
-      "baja", "plat", "wiremesh", "hollow", "baut",
-    ],
+    keywords: ["besi", "ulir", "polos", "wf", "h-beam", "baja", "plat", "wiremesh", "hollow", "baut"],
   },
   {
-    category: "Semen & Beton",
+    category: "Semen, Beton & Agregat",
     type: "MATERIAL",
-    keywords: [
-      "semen", "readymix", "ready mix", "beton",
-      "pasir", "split", "koral", "grouting",
-    ],
+    keywords: ["semen", "readymix", "ready mix", "beton", "pasir", "split", "koral", "grouting"],
   },
   {
-    category: "Kabel & Elektrikal",
+    category: "Elektrikal",
     type: "MATERIAL",
-    keywords: [
-      "kabel", "nym", "nyy", "mcb", "panel",
-      "lampu", "conduit", "trafo", "grounding",
-    ],
+    keywords: ["kabel", "nym", "nyy", "mcb", "panel", "lampu", "conduit", "trafo", "grounding"],
   },
   {
-    category: "Pipa & Plumbing",
+    category: "Mekanikal",
     type: "MATERIAL",
-    keywords: [
-      "pipa", "pvc", "hdpe", "ppr",
-      "valve", "fitting", "kran", "pompa",
-    ],
+    keywords: ["pompa", "motor", "mesin", "hvac", "chiller", "blower", "ducting"],
   },
   {
-    category: "Cat & Finishing",
+    category: "Plumbing & Perpipaan",
     type: "MATERIAL",
-    keywords: [
-      "cat", "thinner", "plamir", "epoxy",
-      "keramik", "granit", "gypsum", "sealant",
-    ],
+    keywords: ["pipa", "pvc", "hdpe", "ppr", "valve", "fitting", "kran"],
   },
   {
-    category: "APD & K3L",
+    category: "Arsitektur & Finishing",
     type: "MATERIAL",
-    keywords: [
-      "helm", "safety", "sepatu", "rompi",
-      "apar", "harness", "sarung tangan",
-      "rambu", "apd",
-    ],
+    keywords: ["cat", "thinner", "plamir", "epoxy", "keramik", "granit", "gypsum", "sealant"],
+  },
+  {
+    category: "Sipil & Infrastruktur",
+    type: "MATERIAL",
+    keywords: ["paving", "kanstin", "geotextile", "box culvert", "u-ditch", "aspal"],
+  },
+  {
+    category: "APD & K3",
+    type: "MATERIAL",
+    keywords: ["helm", "safety", "sepatu", "rompi", "apar", "harness", "sarung tangan", "rambu", "apd"],
   },
   {
     category: "Tools & Consumables",
     type: "MATERIAL",
-    keywords: [
-      "gerinda", "mata bor", "obeng", "tang",
-      "kunci pas", "amplas", "elektroda las",
-      "kawat las", "cutting wheel",
-    ],
+    keywords: ["gerinda", "mata bor", "obeng", "tang", "kunci pas", "amplas", "elektroda las", "kawat las", "cutting wheel"],
   },
   {
-    category: "Sewa Alat & Heavy Equipment",
+    category: "Sewa Alat & Kendaraan",
     type: "ALAT",
-    keywords: [
-      "sewa excavator", "sewa crane", "sewa genset",
-      "sewa scaffolding", "sewa dump truck",
-      "sewa stamper", "sewa vibro", "rental alat",
-    ],
+    keywords: ["excavator", "crane", "dump truck", "sewa alat", "rental alat", "scaffolding", "stamper", "vibro"],
   },
   {
-    category: "Pembelian Alat & Equipment",
+    category: "Alat & Equipment",
     type: "ALAT",
-    keywords: [
-      "pembelian excavator", "beli genset",
-      "mesin las", "kompresor", "mesin potong",
-      "alat ukur", "theodolite", "total station",
-    ],
+    keywords: ["genset", "mesin las", "kompresor", "mesin potong", "alat ukur", "theodolite", "total station"],
   },
   {
     category: "Jasa Profesional",
     type: "JASA",
-    keywords: [
-      "konsultan", "desain", "perencanaan",
-      "supervisi", "audit", "sertifikasi",
-      "pengujian laboratorium", "jasa inspeksi",
-    ],
+    keywords: ["konsultan", "desain", "perencanaan", "supervisi", "audit", "sertifikasi", "pengujian", "inspeksi"],
   },
   {
     category: "Jasa & Subkontraktor",
     type: "SUBKON",
-    keywords: [
-      "subkon", "mandor", "upah", "borongan",
-      "instalasi", "fabrikasi", "pekerjaan sipil",
-      "pekerjaan struktur", "pekerjaan mekanikal",
-      "pekerjaan elektrikal",
-    ],
+    keywords: ["subkon", "mandor", "upah", "borongan", "instalasi", "fabrikasi", "pekerjaan struktur", "pekerjaan sipil"],
+  },
+  {
+    category: "Umum & Operasional",
+    type: "MATERIAL",
+    keywords: ["atk", "kertas", "tinta", "kebersihan", "sapu", "kantor", "air mineral"],
   },
 ];
 
-export function recommendItemClassification(
-  namaItem: string,
-  spesifikasi = ""
-) {
+export function recommendItemClassification(namaItem: string, spesifikasi = "") {
   const hay = `${namaItem} ${spesifikasi}`.toLowerCase();
 
   for (const rule of RULES) {
@@ -227,14 +220,11 @@ export function recommendItemClassification(
 
   return {
     jenisItem: "MATERIAL" as ItemType,
-    kategori: "Umum / Lainnya" as ItemCategory,
-    coaMapping: CATEGORY_COA_RECOMMENDATION["Umum / Lainnya"],
+    kategori: "Umum & Operasional" as ItemCategory,
+    coaMapping: CATEGORY_COA_RECOMMENDATION["Umum & Operasional"],
   };
 }
 
-// Membuat kode Item Master.
-// Parameter seq harus diberikan oleh backend/database
-// dengan mekanisme sequence yang aman dari duplikasi.
 export function buildItemMasterCode(
   jenisItem: ItemType,
   seq: number,
@@ -256,4 +246,30 @@ export function buildItemMasterCode(
   ).padStart(2, "0")}`;
 
   return `BBM-${prefixMap[jenisItem]}-${yearMonth}-${String(seq).padStart(4, "0")}`;
+}
+
+export function calculateEffectivePpnPrice(
+  inputPrice: number | null,
+  mode: PriceTaxMode,
+  ppnRate = EFFECTIVE_PPN_RATE
+) {
+  if (inputPrice === null || !Number.isFinite(inputPrice) || inputPrice < 0) {
+    return {
+      hargaDasar: null,
+      ppn: null,
+      totalIncludePpn: null,
+    };
+  }
+
+  if (mode === "INCLUDE_PPN") {
+    const totalIncludePpn = Math.round(inputPrice);
+    const hargaDasar = Math.round(totalIncludePpn / (1 + ppnRate));
+    const ppn = totalIncludePpn - hargaDasar;
+    return { hargaDasar, ppn, totalIncludePpn };
+  }
+
+  const hargaDasar = Math.round(inputPrice);
+  const ppn = Math.round(hargaDasar * ppnRate);
+  const totalIncludePpn = hargaDasar + ppn;
+  return { hargaDasar, ppn, totalIncludePpn };
 }
