@@ -8,6 +8,7 @@ import type {
   MaterialRequestRow,
 } from "@/lib/types/purchasing";
 
+const TAB_NAME = "MATERIAL_REQUESTS";
 
 function getSheetsClient() {
   const clientEmail = process.env.GS_CLIENT_EMAIL;
@@ -41,13 +42,35 @@ function safeDecode(value: string) {
   }
 }
 
-function classifyStatus(rawStatus: string): "RECEIVED" | "ORDERED" | "PENDING" {
+function findColIndex(
+  headers: string[],
+  candidates: string[],
+  fallback: number
+): number {
+  const normalized = headers.map((h) => h.trim().toLowerCase());
+  for (const name of candidates) {
+    const idx = normalized.indexOf(name.toLowerCase());
+    if (idx !== -1) return idx;
+  }
+  return fallback;
+}
+
+function classifyStatus(
+  rawStatus: string
+): "RECEIVED" | "ORDERED" | "PENDING" {
   const s = rawStatus.trim().toUpperCase();
-  if (s === "RECEIVED" || s === "DONE" || s === "SELESAI" || s === "CLOSED") {
+  if (
+    s === "RECEIVED" ||
+    s === "DONE" ||
+    s === "SELESAI" ||
+    s === "CLOSED" ||
+    s === "LUNAS"
+  ) {
     return "RECEIVED";
   }
   if (
     s === "ORDERED" ||
+    s === "APPROVED" ||
     s === "ON_DELIVERY" ||
     s === "ON DELIVERY" ||
     s === "DELIVERED" ||
@@ -62,7 +85,7 @@ function classifyStatus(rawStatus: string): "RECEIVED" | "ORDERED" | "PENDING" {
 
 export async function GET(
   _req: NextRequest,
-  { params }: { params: { id: string } }
+  context: { params: Promise<{ id: string }> }
 ) {
   try {
     const sheetId = process.env.GS_SHEET_ID;
@@ -73,11 +96,13 @@ export async function GET(
       );
     }
 
-    const targetProjectId = safeDecode(params.id).trim();
+    const { id } = await context.params;
+    const targetProjectId = safeDecode(id).trim();
     const sheets = getSheetsClient();
+
     const res = await sheets.spreadsheets.values.get({
       spreadsheetId: sheetId,
-      range: "MATERIAL_REQUEST!A1:Z",
+      range: `${TAB_NAME}!A1:Z`,
     });
 
     const values = res.data.values ?? [];
@@ -105,18 +130,22 @@ export async function GET(
       return label || `Kolom ${i + 1}`;
     });
 
+    const idxMrId = findColIndex(headers, ["mr_id", "req_id", "id"], 0);
+    const idxProjectId = findColIndex(headers, ["project_id", "kode_proyek"], 2);
+    const idxStatus = findColIndex(headers, ["status"], 7);
+
     const items: MaterialRequestRow[] = [];
     let received = 0;
     let ordered = 0;
     let pending = 0;
 
     dataRows.forEach((row, idx) => {
-      const projectId = String(row[1] ?? "").trim();
+      const projectId = String(row[idxProjectId] ?? "").trim();
       if (!projectId) return;
       if (projectId.toLowerCase() !== targetProjectId.toLowerCase()) return;
 
-      const reqId = String(row[0] ?? "").trim() || `BARIS-${idx + 2}`;
-      const rawStatus = String(row[6] ?? "").trim() || "PENDING";
+      const reqId = String(row[idxMrId] ?? "").trim() || `BARIS-${idx + 2}`;
+      const rawStatus = String(row[idxStatus] ?? "").trim() || "PENDING";
       const bucket = classifyStatus(rawStatus);
 
       if (bucket === "RECEIVED") received += 1;
@@ -129,7 +158,7 @@ export async function GET(
       }
 
       items.push({
-        rowNumber: idx + 2, // Baris 1 = header
+        rowNumber: idx + 2,
         req_id: reqId,
         project_id: projectId,
         status: rawStatus.toUpperCase(),
