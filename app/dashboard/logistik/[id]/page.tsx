@@ -11,10 +11,21 @@ import {
 } from "lucide-react";
 import GrModal, { type GrTargetRow } from "@/components/dashboard/logistik/GrModal";
 
-type LogistikRow = GrTargetRow;
+type LogistikRow = GrTargetRow & {
+  vendor_id: string;
+  tgl_kirim: string;
+  qty_terima: string;
+  status_terima: string;
+  nama_vendor?: string;
+};
 
 function safeStr(v: unknown): string {
   return typeof v === "string" ? v : v == null ? "" : String(v);
+}
+
+function isPartialStatus(status: unknown) {
+  const s = safeStr(status).trim().toUpperCase();
+  return s.includes("PARTIAL");
 }
 
 function isDeliveredStatus(status: unknown) {
@@ -25,6 +36,13 @@ function isDeliveredStatus(status: unknown) {
     s.includes("DITERIMA") ||
     s.includes("SELESAI")
   );
+}
+
+function bucketOf(row: LogistikRow): "PARTIAL" | "RECEIVED" | "PENDING" {
+  const status = safeStr(row?.status_terima);
+  if (isPartialStatus(status)) return "PARTIAL";
+  if (isDeliveredStatus(status)) return "RECEIVED";
+  return "PENDING";
 }
 
 function isPartialStatus(status: unknown) {
