@@ -27,6 +27,7 @@ import {
   Landmark,
   LayoutDashboard,
   Package,
+  PackagePlus,
   PanelLeftClose,
   PanelLeftOpen,
   Receipt,
@@ -240,6 +241,11 @@ function buildSections(pendingApprovalCount = 0): NavSection[] {
               icon: BarChart3,
             },
           ],
+        },
+        {
+          href: "/purchasing/items",
+          label: "Tambah Item",
+          icon: PackagePlus,
         },
         {
           href: "/dashboard/warehouse",
