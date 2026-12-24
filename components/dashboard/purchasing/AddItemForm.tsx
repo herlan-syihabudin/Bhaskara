@@ -1,7 +1,7 @@
 "use client";
 
 import { FormEvent, useMemo, useState } from "react";
-import { Loader2, Plus, RotateCcw, Sparkles } from "lucide-react";
+import { Loader2, Plus, RotateCcw, Sparkles, X } from "lucide-react";
 import {
   buildItemMasterCode,
   calculateEffectivePpnPrice,
@@ -24,9 +24,11 @@ const INPUT_CLASS =
   "w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-slate-900 focus:outline-none";
 
 function formatRp(val: number | null) {
-  if (val === null) return "—";
+  if (val === null || !Number.isFinite(val)) return "—";
   return `Rp${val.toLocaleString("id-ID")}`;
 }
+
+const PPN_PERCENT = (EFFECTIVE_PPN_RATE * 100).toFixed(0);
 
 export function AddItemForm() {
   const [namaItem, setNamaItem] = useState("");
@@ -59,14 +61,20 @@ export function AddItemForm() {
   const kategori: ItemCategory = kategoriOverride || recommended.kategori;
   const jenisItem: ItemType =
     jenisOverride ||
-    (kategoriOverride ? CATEGORY_DEFAULT_TYPE[kategoriOverride] : recommended.jenisItem);
+    (kategoriOverride
+      ? CATEGORY_DEFAULT_TYPE[kategoriOverride]
+      : recommended.jenisItem);
 
-  const coaMapping = CATEGORY_COA_RECOMMENDATION[kategori] ?? "—";
-  const kodePreview = buildItemMasterCode(jenisItem, 1).replace(/\d{4}$/, "XXXX");
+  const coaMapping = CATEGORY_COA_RECOMMENDATION[kategori] ?? "";
+  const kodePreview = jenisItem
+    ? buildItemMasterCode(jenisItem, 1).replace(/-\d+$/, "-XXXX")
+    : "AUTO";
 
   const parsedPrice = useMemo(() => {
-    if (hargaInput.trim() === "") return null;
-    const n = Number(hargaInput);
+    const raw = hargaInput.trim();
+    if (raw === "") return null;
+    const cleaned = raw.replace(/\./g, "").replace(",", ".");
+    const n = Number(cleaned);
     return Number.isFinite(n) && n >= 0 ? n : NaN;
   }, [hargaInput]);
 
@@ -79,6 +87,22 @@ export function AddItemForm() {
       ),
     [parsedPrice, priceTaxMode]
   );
+
+  function resetForm() {
+    setNamaItem("");
+    setJenisOverride("");
+    setKategoriOverride("");
+    setSpesifikasi("");
+    setBrand("");
+    setSatuanUtama(ITEM_UNITS[0] ?? "unit");
+    setSatuanPembelian("");
+    setPriceTaxMode("EXCLUDE_PPN");
+    setHargaInput("");
+    setCatatanHarga("");
+    setCostCodeDefault("");
+    setStatusItem("Pending Review");
+    setFeedback(null);
+  }
 
   async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -108,7 +132,6 @@ export function AddItemForm() {
           brand,
           satuanUtama,
           satuanPembelian: finalSatuanPembelian,
-          // Simpan harga dasar (Exclude PPN) sebagai acuan standar, plus info simulasi PPN
           estimasiHargaStandar: calc.hargaDasar,
           estimasiHargaIncludePpn: calc.totalIncludePpn,
           ppnEfektifPersen: EFFECTIVE_PPN_RATE * 100,
@@ -139,7 +162,9 @@ export function AddItemForm() {
       setKategoriOverride("");
       setSpesifikasi("");
       setBrand("");
+      setSatuanUtama(ITEM_UNITS[0] ?? "unit");
       setSatuanPembelian("");
+      setPriceTaxMode("EXCLUDE_PPN");
       setHargaInput("");
       setCatatanHarga("");
       setCostCodeDefault("");
@@ -156,13 +181,21 @@ export function AddItemForm() {
       {feedback && (
         <div
           aria-live="polite"
-          className={`rounded-lg border px-3 py-2 text-sm ${
+          className={`flex items-start justify-between gap-3 rounded-lg border px-3 py-2 text-sm ${
             feedback.type === "success"
               ? "border-emerald-200 bg-emerald-50 text-emerald-800"
               : "border-rose-200 bg-rose-50 text-rose-800"
           }`}
         >
-          {feedback.text}
+          <span>{feedback.text}</span>
+          <button
+            type="button"
+            onClick={() => setFeedback(null)}
+            aria-label="Tutup notifikasi"
+            className="shrink-0 rounded p-0.5 opacity-70 hover:opacity-100"
+          >
+            <X className="h-4 w-4" />
+          </button>
         </div>
       )}
 
@@ -175,7 +208,8 @@ export function AddItemForm() {
                 A. IDENTITAS ITEM
               </h2>
               <p className="text-[11px] text-slate-500">
-                Rekomendasi sistem: <span className="font-medium">{recommended.kategori}</span>
+                Rekomendasi sistem:{" "}
+                <span className="font-medium">{recommended.kategori}</span>
               </p>
             </div>
             {(jenisOverride || kategoriOverride) && (
@@ -201,6 +235,7 @@ export function AddItemForm() {
               <input
                 readOnly
                 value={`${kodePreview} (Otomatis)`}
+                title="Kode final dibuat otomatis saat simpan"
                 className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 font-mono text-xs text-slate-600"
               />
             </div>
@@ -211,6 +246,7 @@ export function AddItemForm() {
               </label>
               <input
                 required
+                autoFocus
                 placeholder="mis. Besi Beton Ulir D13"
                 value={namaItem}
                 onChange={(e) => setNamaItem(e.target.value)}
@@ -335,7 +371,8 @@ export function AddItemForm() {
               C. REFERENSI HARGA
             </h2>
             <p className="text-[11px] text-slate-500">
-              Hanya referensi harga. Harga transaksi aktual mengikuti penawaran vendor dan PO.
+              Hanya referensi harga. Harga transaksi aktual mengikuti penawaran
+              vendor dan PO.
             </p>
           </div>
 
@@ -345,9 +382,8 @@ export function AddItemForm() {
                 Harga yang dimasukkan (Rp)
               </label>
               <input
-                type="number"
-                min={0}
-                step="any"
+                type="text"
+                inputMode="numeric"
                 placeholder="mis. 1000000 atau 1110000"
                 value={hargaInput}
                 onChange={(e) => setHargaInput(e.target.value)}
@@ -401,7 +437,9 @@ export function AddItemForm() {
                 </span>
               </div>
               <div className="grid grid-cols-2 px-3 py-1.5">
-                <span className="text-slate-600">PPN efektif 11%</span>
+                <span className="text-slate-600">
+                  PPN efektif {PPN_PERCENT}%
+                </span>
                 <span className="text-right font-medium text-slate-900">
                   {formatRp(calc.ppn)}
                 </span>
@@ -457,7 +495,7 @@ export function AddItemForm() {
               </label>
               <div className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 font-mono text-xs text-slate-800">
                 <Sparkles className="h-3.5 w-3.5 shrink-0 text-indigo-600" />
-                <span className="truncate">{coaMapping}</span>
+                <span className="truncate">{coaMapping || "—"}</span>
               </div>
               <p className="mt-1 text-[11px] text-slate-500">
                 Rekomendasi sistem, validasi Finance
@@ -484,7 +522,16 @@ export function AddItemForm() {
         </section>
       </fieldset>
 
-      <div className="flex items-center justify-end gap-3">
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        <button
+          type="button"
+          onClick={resetForm}
+          disabled={loading}
+          className="inline-flex items-center gap-2 rounded-lg border border-slate-200 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+        >
+          <RotateCcw className="h-4 w-4" />
+          Reset Form
+        </button>
         <button
           type="submit"
           disabled={loading}
