@@ -21,13 +21,45 @@ type LogistikSummaryItem = {
   lastUpdate?: string;
 };
 
+function safeStr(v: unknown): string {
+  return typeof v === "string" ? v : v == null ? "" : String(v);
+}
+
+function normalizeStatus(status: unknown) {
+  return safeStr(status).trim().toUpperCase() || "PENDING";
+}
+
+function classifyProjectStatus(statuses: string[]): string {
+  const upper = statuses.map((s) => s.toUpperCase());
+  if (upper.length === 0) return "PENDING";
+  const allDone = upper.every(
+    (s) =>
+      s.includes("RECEIVED") ||
+      s.includes("DELIVERED") ||
+      s.includes("DITERIMA") ||
+      s.includes("DONE") ||
+      s.includes("SELESAI")
+  );
+  if (allDone) return "RECEIVED";
+  const anyTransit = upper.some(
+    (s) =>
+      s.includes("ON_DELIVERY") ||
+      s.includes("ON DELIVERY") ||
+      s.includes("DELIVERED") ||
+      s.includes("DITERIMA") ||
+      s.includes("PARTIAL")
+  );
+  if (anyTransit) return "ON DELIVERY";
+  return "PENDING";
+}
+
 async function getLogistikSummary(): Promise<{
   data: LogistikSummaryItem[];
   error: string | null;
 }> {
   try {
-    const h = await headers();
-    const host = h.get("host");
+    const h = headers();
+    const host = h.get("x-forwarded-host") || h.get("host");
     if (!host) {
       return { data: [], error: "Host header tidak ditemukan." };
     }
@@ -51,7 +83,47 @@ async function getLogistikSummary(): Promise<{
     }
 
     const json = await res.json();
-    return { data: Array.isArray(json) ? json : [], error: null };
+
+    // Dukungan 1: sudah berbentuk array summary [{ project_id, totalItem, status }]
+    if (Array.isArray(json)) {
+      return { data: json, error: null };
+    }
+
+    // Dukungan 2: berbentuk { items: [...] } dari LOGISTIK -> agregasi per project_id
+    const rawItems = Array.isArray(json?.items) ? json.items : [];
+    const grouped = new Map<
+      string,
+      { statuses: string[]; count: number; lastUpdate: string }
+    >();
+
+    for (const r of rawItems) {
+      const pid = safeStr(r?.project_id).trim();
+      if (!pid) continue;
+      const entry = grouped.get(pid) ?? {
+        statuses: [],
+        count: 0,
+        lastUpdate: "",
+      };
+      entry.count += 1;
+      const st = safeStr(r?.status_terima || r?.status).trim();
+      if (st) entry.statuses.push(st);
+      const dt = safeStr(r?.tgl_terima || r?.tgl_kirim).trim();
+      if (dt && (!entry.lastUpdate || dt > entry.lastUpdate)) {
+        entry.lastUpdate = dt;
+      }
+      grouped.set(pid, entry);
+    }
+
+    const summary: LogistikSummaryItem[] = Array.from(grouped.entries())
+      .map(([project_id, v]) => ({
+        project_id,
+        totalItem: v.count,
+        status: classifyProjectStatus(v.statuses),
+        lastUpdate: v.lastUpdate,
+      }))
+      .sort((a, b) => a.project_id.localeCompare(b.project_id, "id"));
+
+    return { data: summary, error: null };
   } catch (err) {
     return {
       data: [],
@@ -63,15 +135,15 @@ async function getLogistikSummary(): Promise<{
   }
 }
 
-function normalizeStatus(status: string | undefined) {
-  return String(status || "PENDING").trim().toUpperCase();
-}
-
 function getStatusBadge(status: string) {
   if (status === "RECEIVED" || status === "DONE" || status === "SELESAI") {
     return "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200";
   }
-  if (status === "ON DELIVERY" || status === "ON_DELIVERY" || status === "PARTIAL") {
+  if (
+    status === "ON DELIVERY" ||
+    status === "ON_DELIVERY" ||
+    status === "PARTIAL"
+  ) {
     return "bg-indigo-50 text-indigo-700 ring-1 ring-indigo-200";
   }
   return "bg-amber-50 text-amber-700 ring-1 ring-amber-200";
@@ -93,7 +165,7 @@ export default async function LogistikDashboardPage() {
     const s = normalizeStatus(d.status);
     return s === "RECEIVED" || s === "DONE" || s === "SELESAI";
   }).length;
-  const pending = totalProyek - onDelivery - received;
+  const pending = Math.max(0, totalProyek - onDelivery - received);
 
   const statusLabel = error
     ? "ERROR"
@@ -123,7 +195,8 @@ export default async function LogistikDashboardPage() {
             Logistics Dashboard
           </h1>
           <p className="mt-1 text-sm text-slate-500">
-            Pemantauan pengiriman material antar proyek hingga konfirmasi terima (Surat Jalan / GR).
+            Pemantauan pengiriman material antar proyek hingga konfirmasi terima
+            (Surat Jalan / GR).
           </p>
         </div>
 
@@ -207,7 +280,8 @@ export default async function LogistikDashboardPage() {
             Status Pengiriman per Proyek
           </h2>
           <p className="text-xs text-slate-500">
-            Menampilkan {data.length} proyek tercatat di <code>/api/logistik</code>
+            Menampilkan {data.length} proyek tercatat di{" "}
+            <code>/api/logistik</code>
           </p>
         </div>
 
