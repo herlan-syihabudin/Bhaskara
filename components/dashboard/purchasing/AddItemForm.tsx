@@ -48,8 +48,8 @@ export function AddItemForm() {
   const coaMapping = CATEGORY_COA_RECOMMENDATION[kategori] ?? "—";
 
   const kodePreview = jenisItem
-    ? buildItemMasterCode(jenisItem, 0).replace(/\d+$/, "XXXX")
-    : "AUTO";
+  ? buildItemMasterCode(jenisItem, 1).replace(/\d{4}$/, "XXXX")
+  : "AUTO";
 
   async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
