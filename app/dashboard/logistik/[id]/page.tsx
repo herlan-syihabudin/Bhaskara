@@ -3,26 +3,15 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ArrowLeft, CheckCircle2, FileSpreadsheet, Truck } from "lucide-react";
+import {
+  ArrowLeft,
+  CheckCircle2,
+  FileSpreadsheet,
+  Truck,
+} from "lucide-react";
+import GrModal, { type GrTargetRow } from "@/components/dashboard/logistik/GrModal";
 
-type LogistikRow = {
-  rowNumber: number;
-  log_id: string;
-  mr_id: string;
-  project_id: string;
-  no_po: string;
-  no_sj: string;
-  vendor_id: string;
-  tgl_kirim: string;
-  tgl_terima: string;
-  qty_terima: string;
-  status_terima: string;
-  file_url: string;
-  nama_item?: string;
-  qty_mr?: string;
-  satuan?: string;
-  nama_vendor?: string;
-};
+type LogistikRow = GrTargetRow;
 
 function safeStr(v: unknown): string {
   return typeof v === "string" ? v : v == null ? "" : String(v);
@@ -38,8 +27,27 @@ function isDeliveredStatus(status: unknown) {
   );
 }
 
+function isPartialStatus(status: unknown) {
+  const s = safeStr(status).trim().toUpperCase();
+  return s.includes("PARTIAL");
+}
+
 function isUrl(val: unknown) {
   return /^https?:\/\//i.test(safeStr(val).trim());
+}
+
+function toNumber(v: unknown): number | null {
+  if (v === "" || v == null) return null;
+  const n = Number(v);
+  return Number.isFinite(n) ? n : null;
+}
+
+type QueueFilter = "ALL" | "PENDING" | "PARTIAL" | "RECEIVED";
+
+function bucketOf(row: LogistikRow): Exclude<QueueFilter, "ALL"> {
+  if (isPartialStatus(row.status_terima)) return "PARTIAL";
+  if (isDeliveredStatus(row.status_terima)) return "RECEIVED";
+  return "PENDING";
 }
 
 export default function LogistikPage() {
@@ -57,7 +65,8 @@ export default function LogistikPage() {
   const [rows, setRows] = useState<LogistikRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [submittingKey, setSubmittingKey] = useState<string | null>(null);
+  const [filter, setFilter] = useState<QueueFilter>("ALL");
+  const [activeGrRow, setActiveGrRow] = useState<GrTargetRow | null>(null);
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -95,6 +104,7 @@ export default function LogistikPage() {
         qty_terima: safeStr(r?.qty_terima),
         status_terima: safeStr(r?.status_terima || r?.status),
         file_url: safeStr(r?.file_url),
+        catatan: safeStr(r?.catatan),
         nama_item: safeStr(r?.nama_item),
         qty_mr: safeStr(r?.qty_mr),
         satuan: safeStr(r?.satuan),
@@ -114,54 +124,27 @@ export default function LogistikPage() {
     loadData();
   }, [loadData]);
 
+  const counts = useMemo(() => {
+    const c = { ALL: rows.length, PENDING: 0, PARTIAL: 0, RECEIVED: 0 };
+    for (const r of rows) c[bucketOf(r)] += 1;
+    return c;
+  }, [rows]);
+
+  const filteredRows = useMemo(() => {
+    if (filter === "ALL") return rows;
+    return rows.filter((r) => bucketOf(r) === filter);
+  }, [rows, filter]);
+
   const groupedByMr = useMemo(() => {
     const map = new Map<string, LogistikRow[]>();
-    for (const row of rows) {
+    for (const row of filteredRows) {
       const key = safeStr(row.mr_id).trim() || "TANPA-MR";
       const arr = map.get(key) ?? [];
       arr.push(row);
       map.set(key, arr);
     }
     return Array.from(map.entries());
-  }, [rows]);
-
-  async function handleMarkDelivered(row: LogistikRow, key: string) {
-    const noSj = window.prompt("Nomor Surat Jalan (SJ):", row.no_sj || "");
-    if (noSj === null) return;
-
-    const qtyInput = window.prompt(
-      "Qty diterima:",
-      row.qty_terima || row.qty_mr || "1"
-    );
-    if (qtyInput === null) return;
-
-    setSubmittingKey(key);
-    try {
-      const res = await fetch("/api/logistik", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          rowNumber: row.rowNumber,
-          log_id: row.log_id,
-          mr_id: row.mr_id,
-          project_id: row.project_id,
-          no_sj: safeStr(noSj).trim(),
-          qty_terima: Number(qtyInput) || 0,
-          tgl_terima: new Date().toISOString().slice(0, 10),
-          status_terima: "Diterima (GR)",
-        }),
-      });
-      const json = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        throw new Error(safeStr(json?.error) || `Gagal update (${res.status})`);
-      }
-      await loadData();
-    } catch (err) {
-      alert(err instanceof Error ? err.message : "Gagal menyimpan GR");
-    } finally {
-      setSubmittingKey(null);
-    }
-  }
+  }, [filteredRows]);
 
   if (loading) {
     return (
@@ -170,6 +153,13 @@ export default function LogistikPage() {
       </section>
     );
   }
+
+  const FILTERS: { key: QueueFilter; label: string; tone: string }[] = [
+    { key: "ALL", label: "Semua", tone: "bg-slate-900 text-white" },
+    { key: "PENDING", label: "Pending", tone: "bg-amber-600 text-white" },
+    { key: "PARTIAL", label: "Partial", tone: "bg-indigo-600 text-white" },
+    { key: "RECEIVED", label: "Received", tone: "bg-emerald-600 text-white" },
+  ];
 
   return (
     <section className="mx-auto max-w-6xl space-y-6 px-4 py-8">
@@ -201,6 +191,34 @@ export default function LogistikPage() {
         </span>
       </div>
 
+      {/* Filter antrean */}
+      <div className="flex flex-wrap items-center gap-2">
+        {FILTERS.map((f) => {
+          const active = filter === f.key;
+          return (
+            <button
+              key={f.key}
+              type="button"
+              onClick={() => setFilter(f.key)}
+              className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition ${
+                active
+                  ? f.tone
+                  : "bg-white text-slate-600 ring-1 ring-slate-200 hover:bg-slate-50"
+              }`}
+            >
+              {f.label}
+              <span
+                className={`rounded-full px-1.5 text-[10px] ${
+                  active ? "bg-white/20" : "bg-slate-100 text-slate-500"
+                }`}
+              >
+                {counts[f.key]}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+
       {error && (
         <div className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800">
           {error}
@@ -209,8 +227,11 @@ export default function LogistikPage() {
 
       {!error && groupedByMr.length === 0 && (
         <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">
-          Belum ada data logistik / pengiriman untuk proyek{" "}
-          {projectId || "ini"}.
+          {filter === "ALL"
+            ? `Belum ada data logistik / pengiriman untuk proyek ${
+                projectId || "ini"
+              }.`
+            : `Tidak ada item dengan status "${filter}" untuk proyek ini.`}
         </div>
       )}
 
@@ -225,14 +246,16 @@ export default function LogistikPage() {
           </div>
 
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[780px] border-collapse text-left text-sm">
+            <table className="w-full min-w-[900px] border-collapse text-left text-sm">
               <thead>
                 <tr className="border-b border-slate-200 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
                   <th className="px-4 py-3">Log ID</th>
                   <th className="px-4 py-3">Material / No. PO</th>
                   <th className="px-4 py-3">Vendor</th>
                   <th className="px-4 py-3">No. SJ</th>
-                  <th className="px-4 py-3">Qty Terima</th>
+                  <th className="px-4 py-3 text-right">Qty MR</th>
+                  <th className="px-4 py-3 text-right">Qty Terima</th>
+                  <th className="px-4 py-3 text-right">Sisa Qty</th>
                   <th className="px-4 py-3">Status Terima</th>
                   <th className="px-4 py-3">File</th>
                   <th className="px-4 py-3 text-right">Aksi</th>
@@ -242,6 +265,15 @@ export default function LogistikPage() {
                 {items.map((row, idx) => {
                   const rowKey = `${row.rowNumber}-${row.log_id || idx}`;
                   const done = isDeliveredStatus(row.status_terima);
+                  const partial = isPartialStatus(row.status_terima);
+
+                  const mrQty = toNumber(row.qty_mr);
+                  const receivedQty = toNumber(row.qty_terima);
+                  const remaining =
+                    mrQty != null
+                      ? Math.max(0, mrQty - (receivedQty ?? 0))
+                      : null;
+
                   return (
                     <tr key={rowKey}>
                       <td className="whitespace-nowrap px-4 py-3 font-medium text-slate-900">
@@ -264,8 +296,23 @@ export default function LogistikPage() {
                       <td className="whitespace-nowrap px-4 py-3 text-slate-700">
                         {row.no_sj || "—"}
                       </td>
-                      <td className="whitespace-nowrap px-4 py-3 tabular-nums text-slate-700">
+                      <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums text-slate-700">
+                        {row.qty_mr || "—"}
+                        {row.satuan ? ` ${row.satuan}` : ""}
+                      </td>
+                      <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums text-slate-700">
                         {row.qty_terima || "—"}
+                      </td>
+                      <td
+                        className={`whitespace-nowrap px-4 py-3 text-right tabular-nums font-medium ${
+                          remaining == null
+                            ? "text-slate-400"
+                            : remaining > 0
+                            ? "text-amber-700"
+                            : "text-emerald-700"
+                        }`}
+                      >
+                        {remaining == null ? "—" : remaining}
                       </td>
                       <td className="px-4 py-3 text-xs text-slate-700">
                         {row.status_terima || "—"}
@@ -285,21 +332,27 @@ export default function LogistikPage() {
                         )}
                       </td>
                       <td className="whitespace-nowrap px-4 py-3 text-right">
-                        {done ? (
-                          <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700">
-                            <CheckCircle2 className="h-3.5 w-3.5" />
-                            Delivered
-                          </span>
+                        {done && !partial ? (
+                          <div className="inline-flex items-center gap-2">
+                            <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700">
+                              <CheckCircle2 className="h-3.5 w-3.5" />
+                              Delivered
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => setActiveGrRow(row)}
+                              className="rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-600 hover:bg-slate-50"
+                            >
+                              Update GR
+                            </button>
+                          </div>
                         ) : (
                           <button
                             type="button"
-                            disabled={submittingKey === rowKey}
-                            onClick={() => handleMarkDelivered(row, rowKey)}
-                            className="rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
+                            onClick={() => setActiveGrRow(row)}
+                            className="rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800"
                           >
-                            {submittingKey === rowKey
-                              ? "Menyimpan..."
-                              : "Delivered"}
+                            {done || partial ? "Update GR" : "Input GR"}
                           </button>
                         )}
                       </td>
@@ -311,6 +364,13 @@ export default function LogistikPage() {
           </div>
         </div>
       ))}
+
+      {/* Modal Input GR */}
+      <GrModal
+        row={activeGrRow}
+        onClose={() => setActiveGrRow(null)}
+        onSaved={loadData}
+      />
     </section>
   );
 }
