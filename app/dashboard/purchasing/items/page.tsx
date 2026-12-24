@@ -1,5 +1,7 @@
 import { AddItemForm } from "@/components/dashboard/purchasing/AddItemForm";
 
+export const dynamic = "force-dynamic";
+
 export default function PurchasingItemsPage() {
   return (
     <main className="mx-auto max-w-2xl p-6">
