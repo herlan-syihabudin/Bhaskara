@@ -78,12 +78,13 @@ export async function GET(req: NextRequest) {
     const sheets = getSheetsClient(false);
     const logRows = await safeGetValues(sheets, sheetId, "LOGISTIK!A1:Z500");
     if (logRows.length === 0) {
-      return NextResponse.json({ items: [], totalRawRows: 0 });
+      return NextResponse.json({ items: [], totalRawRows: 0, projects: {} });
     }
 
-    const [mrRows, vendorRows] = await Promise.all([
+    const [mrRows, vendorRows, projectRows] = await Promise.all([
       safeGetValues(sheets, sheetId, "MATERIAL_REQUESTS!A1:L500"),
       safeGetValues(sheets, sheetId, "MASTER_VENDOR!A1:Q500"),
+      safeGetValues(sheets, sheetId, "PROJECTS!A1:C300"),
     ]);
 
     const mrMap = new Map<
@@ -108,6 +109,15 @@ export async function GET(req: NextRequest) {
       vendorMap.set(vId, safeStr(r?.[1]).trim());
     }
 
+    const projectMap = new Map<string, string>();
+    for (const r of projectRows.slice(1)) {
+      const pid = safeStr(r?.[0]).trim();
+      const pname = safeStr(r?.[1]).trim();
+      if (pid && pname) {
+        projectMap.set(pid.toLowerCase(), pname);
+      }
+    }
+
     const headers = (logRows[0] ?? []).map((h) => safeStr(h).trim());
     const idxLogId = findCol(headers, ["log_id", "id"], 0);
     const idxMrId = findCol(headers, ["mr_id", "req_id"], 1);
@@ -128,15 +138,17 @@ export async function GET(req: NextRequest) {
         const rowNumber = idx + 2;
         const log_id = safeStr(r?.[idxLogId]).trim();
         const mr_id = safeStr(r?.[idxMrId]).trim();
-        const project_id = safeStr(r?.[idxProject]).trim();
         const vendor_id = safeStr(r?.[idxVendor]).trim();
         const mrInfo = mrMap.get(mr_id);
+        const project_id =
+          safeStr(r?.[idxProject]).trim() || mrInfo?.project_id || "";
 
         return {
           rowNumber,
           log_id,
           mr_id,
           project_id,
+          project_name: projectMap.get(project_id.toLowerCase()) ?? "",
           no_po: safeStr(r?.[idxNoPo]).trim(),
           no_sj: safeStr(r?.[idxNoSj]).trim(),
           vendor_id,
@@ -163,6 +175,7 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({
       items,
       totalRawRows: allItems.length,
+      projects: Object.fromEntries(projectMap),
     });
   } catch (err) {
     console.error("LOGISTIK GET ERROR:", err);
