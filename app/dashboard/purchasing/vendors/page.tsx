@@ -1,21 +1,16 @@
-
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  Search,
+  ArrowLeft,
+  Building2,
+  Pencil,
   Plus,
   RefreshCw,
-  Pencil,
+  Search,
+  ShieldCheck,
   X,
-  Building2,
-  Users,
-  CheckCircle2,
-  Clock3,
-  AlertTriangle,
-  Save,
-  Loader2,
-  FileWarning,
 } from "lucide-react";
 
 type VendorStatus = "PENDING_VERIFY" | "ACTIVE" | "INACTIVE" | "BLACKLIST";
@@ -39,38 +34,36 @@ type VendorItem = {
   top_hari: string;
   status: VendorStatus;
   catatan: string;
-  is_complete?: boolean;
-  missing_fields?: string[];
+  is_complete: boolean;
+  missing_fields: string[];
 };
 
-type VendorForm = {
+type VendorFormState = Omit<
+  VendorItem,
+  "rowNumber" | "is_complete" | "missing_fields"
+>;
+
+type DuplicateCandidate = {
+  vendor_id: string;
   nama_vendor: string;
-  kategori: string;
-  pic_nama: string;
-  no_tlp: string;
-  email: string;
-  alamat: string;
-  kota: string;
-  bank: string;
-  no_rekening: string;
-  atas_nama: string;
-  npwp: string;
-  no_sbu_kualifikasi: string;
-  tarif_pph: string;
-  top_hari: string;
-  catatan: string;
+  status?: string;
 };
 
-type DuplicateInfo = {
-  vendor_id?: string;
-  nama_vendor?: string;
-  npwp?: string;
-  reason?: string;
+const CATEGORY_DEFAULTS: Record<
+  string,
+  { tarif_pph: string; top_hari: string }
+> = {
+  Material: { tarif_pph: "Non-Final / Cek PKP", top_hari: "30" },
+  Subkon: { tarif_pph: "2.65%", top_hari: "14" },
+  Mandor: { tarif_pph: "2%", top_hari: "7" },
+  "Sewa Alat": { tarif_pph: "2%", top_hari: "30" },
+  Jasa: { tarif_pph: "2%", top_hari: "30" },
 };
 
-const EMPTY_FORM: VendorForm = {
+const EMPTY_FORM: VendorFormState = {
+  vendor_id: "",
   nama_vendor: "",
-  kategori: "",
+  kategori: "Material",
   pic_nama: "",
   no_tlp: "",
   email: "",
@@ -83,146 +76,97 @@ const EMPTY_FORM: VendorForm = {
   no_sbu_kualifikasi: "",
   tarif_pph: "",
   top_hari: "30",
+  status: "PENDING_VERIFY",
   catatan: "",
 };
 
-const STATUS_LABEL: Record<VendorStatus, string> = {
-  PENDING_VERIFY: "Menunggu Verifikasi",
-  ACTIVE: "Aktif",
-  INACTIVE: "Tidak Aktif",
-  BLACKLIST: "Blacklist",
-};
-
-const REQUIRED_FIELDS: { key: keyof VendorForm; label: string }[] = [
-  { key: "nama_vendor", label: "Nama vendor" },
-  { key: "kategori", label: "Kategori" },
-  { key: "alamat", label: "Alamat" },
-  { key: "kota", label: "Kota" },
-  { key: "npwp", label: "NPWP" },
-  { key: "bank", label: "Bank" },
-  { key: "no_rekening", label: "Nomor rekening" },
-  { key: "atas_nama", label: "Nama pemilik rekening" },
-  { key: "tarif_pph", label: "Tarif PPh" },
-];
-
-function safeStr(value: unknown): string {
-  return value === null || value === undefined ? "" : String(value).trim();
+function safeStr(v: unknown): string {
+  return typeof v === "string" ? v : v == null ? "" : String(v);
 }
 
-function getMissingFields(vendor: Partial<VendorForm>): string[] {
-  const missing = REQUIRED_FIELDS
-    .filter(({ key }) => !safeStr(vendor[key]))
-    .map(({ label }) => label);
-
-  if (!safeStr(vendor.no_tlp) && !safeStr(vendor.email)) {
-    missing.push("Nomor telepon atau email");
+function statusBadgeClass(status: string) {
+  const s = safeStr(status).toUpperCase();
+  if (s === "ACTIVE") {
+    return "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200";
   }
-
-  return missing;
-}
-
-function getStatusClass(status: VendorStatus) {
-  switch (status) {
-    case "ACTIVE":
-      return "bg-emerald-50 text-emerald-700 ring-emerald-200";
-    case "BLACKLIST":
-      return "bg-red-50 text-red-700 ring-red-200";
-    case "INACTIVE":
-      return "bg-slate-100 text-slate-600 ring-slate-200";
-    default:
-      return "bg-amber-50 text-amber-700 ring-amber-200";
+  if (s === "BLACKLIST") {
+    return "bg-rose-50 text-rose-700 ring-1 ring-rose-200";
   }
-}
-
-function InputField({
-  label,
-  value,
-  onChange,
-  required,
-  placeholder,
-  type = "text",
-}: {
-  label: string;
-  value: string;
-  onChange: (value: string) => void;
-  required?: boolean;
-  placeholder?: string;
-  type?: string;
-}) {
-  return (
-    <label className="block">
-      <span className="mb-1.5 block text-sm font-medium text-slate-700">
-        {label} {required && <span className="text-red-500">*</span>}
-      </span>
-      <input
-        type={type}
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        placeholder={placeholder || `Masukkan ${label.toLowerCase()}`}
-        className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-emerald-600 focus:ring-2 focus:ring-emerald-100"
-      />
-    </label>
-  );
+  if (s === "PENDING_VERIFY") {
+    return "bg-amber-50 text-amber-700 ring-1 ring-amber-200";
+  }
+  return "bg-slate-100 text-slate-600 ring-1 ring-slate-200";
 }
 
 export default function VendorManagementPage() {
   const [vendors, setVendors] = useState<VendorItem[]>([]);
   const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("ALL");
 
   const [modalOpen, setModalOpen] = useState(false);
-  const [editingVendor, setEditingVendor] = useState<VendorItem | null>(null);
-  const [form, setForm] = useState<VendorForm>(EMPTY_FORM);
+  const [editingRowNumber, setEditingRowNumber] = useState<number | null>(null);
+  const [form, setForm] = useState<VendorFormState>(EMPTY_FORM);
+  const [saving, setSaving] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
 
-  const [error, setError] = useState("");
-  const [success, setSuccess] = useState("");
-  const [duplicate, setDuplicate] = useState<DuplicateInfo | null>(null);
+  const [duplicates, setDuplicates] = useState<DuplicateCandidate[]>([]);
+  const [showDuplicateWarning, setShowDuplicateWarning] = useState(false);
+
+  const touchedPphRef = useRef(false);
+  const touchedTopRef = useRef(false);
 
   const loadVendors = useCallback(async () => {
     setLoading(true);
-    setError("");
-
+    setError(null);
     try {
-      const response = await fetch("/api/purchasing/vendors", {
-        method: "GET",
+      const res = await fetch("/api/purchasing/vendors", {
         cache: "no-store",
       });
+      const json = await res.json().catch(() => null);
 
-      const json = await response.json();
-
-      if (!response.ok) {
-        throw new Error(json?.message || json?.error || "Gagal memuat data vendor.");
+      if (!res.ok || !json?.success) {
+        throw new Error(
+          safeStr(json?.message) ||
+            safeStr(json?.error) ||
+            `HTTP ${res.status}`,
+        );
       }
 
       const list = Array.isArray(json?.data) ? json.data : [];
-
-      setVendors(
-        list.map((item: Record<string, unknown>) => ({
-          ...item,
-          rowNumber: Number(item.rowNumber),
-          vendor_id: safeStr(item.vendor_id),
-          nama_vendor: safeStr(item.nama_vendor),
-          kategori: safeStr(item.kategori),
-          pic_nama: safeStr(item.pic_nama),
-          no_tlp: safeStr(item.no_tlp),
-          email: safeStr(item.email),
-          alamat: safeStr(item.alamat),
-          kota: safeStr(item.kota),
-          bank: safeStr(item.bank),
-          no_rekening: safeStr(item.no_rekening),
-          atas_nama: safeStr(item.atas_nama),
-          npwp: safeStr(item.npwp),
-          no_sbu_kualifikasi: safeStr(item.no_sbu_kualifikasi),
-          tarif_pph: safeStr(item.tarif_pph),
-          top_hari: safeStr(item.top_hari),
-          status: safeStr(item.status) as VendorStatus,
-          catatan: safeStr(item.catatan),
-        }))
+      const normalized: VendorItem[] = list.map(
+        (v: any, idx: number): VendorItem => ({
+          rowNumber: Number(v?.rowNumber) || idx + 2,
+          vendor_id: safeStr(v?.vendor_id),
+          nama_vendor: safeStr(v?.nama_vendor),
+          kategori: safeStr(v?.kategori) || "Material",
+          pic_nama: safeStr(v?.pic_nama),
+          no_tlp: safeStr(v?.no_tlp),
+          email: safeStr(v?.email),
+          alamat: safeStr(v?.alamat),
+          kota: safeStr(v?.kota),
+          bank: safeStr(v?.bank),
+          no_rekening: safeStr(v?.no_rekening),
+          atas_nama: safeStr(v?.atas_nama),
+          npwp: safeStr(v?.npwp),
+          no_sbu_kualifikasi: safeStr(v?.no_sbu_kualifikasi),
+          tarif_pph: safeStr(v?.tarif_pph),
+          top_hari: safeStr(v?.top_hari) || "30",
+          status: (safeStr(v?.status) as VendorStatus) || "PENDING_VERIFY",
+          catatan: safeStr(v?.catatan),
+          is_complete: Boolean(v?.is_complete),
+          missing_fields: Array.isArray(v?.missing_fields)
+            ? v.missing_fields
+            : [],
+        }),
       );
+
+      setVendors(normalized);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Terjadi kesalahan saat memuat vendor.");
+      setVendors([]);
+      setError(err instanceof Error ? err.message : "Gagal memuat vendor.");
     } finally {
       setLoading(false);
     }
@@ -232,630 +176,797 @@ export default function VendorManagementPage() {
     loadVendors();
   }, [loadVendors]);
 
-  const filteredVendors = useMemo(() => {
-    const keyword = search.toLowerCase().trim();
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return vendors.filter((v) => {
+      const matchStatus =
+        statusFilter === "ALL"
+          ? true
+          : statusFilter === "INCOMPLETE"
+          ? !v.is_complete
+          : safeStr(v.status).toUpperCase() === statusFilter;
 
-    return vendors.filter((vendor) => {
-      const matchesSearch =
-        !keyword ||
-        [
-          vendor.vendor_id,
-          vendor.nama_vendor,
-          vendor.kategori,
-          vendor.pic_nama,
-          vendor.kota,
-          vendor.npwp,
-        ].some((value) => safeStr(value).toLowerCase().includes(keyword));
+      if (!matchStatus) return false;
+      if (!q) return true;
 
-      const matchesStatus =
-        statusFilter === "ALL" || vendor.status === statusFilter;
-
-      return matchesSearch && matchesStatus;
+      return [
+        v.vendor_id,
+        v.nama_vendor,
+        v.kategori,
+        v.kota,
+        v.pic_nama,
+        v.npwp,
+        v.no_rekening,
+      ]
+        .join(" ")
+        .toLowerCase()
+        .includes(q);
     });
   }, [vendors, search, statusFilter]);
 
-  const stats = useMemo(
-    () => ({
-      total: vendors.length,
-      active: vendors.filter((v) => v.status === "ACTIVE").length,
-      pending: vendors.filter((v) => v.status === "PENDING_VERIFY").length,
-      incomplete: vendors.filter((v) => getMissingFields(v).length > 0).length,
-    }),
-    [vendors]
-  );
+  const stats = useMemo(() => {
+    const total = vendors.length;
+    const active = vendors.filter(
+      (v) => safeStr(v.status).toUpperCase() === "ACTIVE",
+    ).length;
+    const withNpwp = vendors.filter((v) =>
+      Boolean(safeStr(v.npwp).trim()),
+    ).length;
+    const withSbu = vendors.filter((v) =>
+      Boolean(safeStr(v.no_sbu_kualifikasi).trim()),
+    ).length;
+    const incompleteActive = vendors.filter(
+      (v) => safeStr(v.status).toUpperCase() === "ACTIVE" && !v.is_complete,
+    ).length;
+    return { total, active, withNpwp, withSbu, incompleteActive };
+  }, [vendors]);
 
-  const completeness = useMemo(
-    () => getMissingFields(form),
-    [form]
-  );
-
-  function updateField<K extends keyof VendorForm>(key: K, value: VendorForm[K]) {
-    setForm((current) => ({ ...current, [key]: value }));
+  function resetModalState() {
+    setFormError(null);
+    setDuplicates([]);
+    setShowDuplicateWarning(false);
+    touchedPphRef.current = false;
+    touchedTopRef.current = false;
   }
 
   function openCreateModal() {
-    setEditingVendor(null);
+    setEditingRowNumber(null);
     setForm(EMPTY_FORM);
-    setError("");
-    setDuplicate(null);
+    resetModalState();
     setModalOpen(true);
   }
 
-  function openEditModal(vendor: VendorItem) {
-    if (!vendor.rowNumber || !Number.isFinite(vendor.rowNumber)) {
-      setError("Nomor baris vendor tidak tersedia dari API. Periksa rowNumber pada response GET.");
-      return;
-    }
-
-    setEditingVendor(vendor);
+  function openEditModal(item: VendorItem) {
+    setEditingRowNumber(item.rowNumber);
     setForm({
-      nama_vendor: vendor.nama_vendor,
-      kategori: vendor.kategori,
-      pic_nama: vendor.pic_nama,
-      no_tlp: vendor.no_tlp,
-      email: vendor.email,
-      alamat: vendor.alamat,
-      kota: vendor.kota,
-      bank: vendor.bank,
-      no_rekening: vendor.no_rekening,
-      atas_nama: vendor.atas_nama,
-      npwp: vendor.npwp,
-      no_sbu_kualifikasi: vendor.no_sbu_kualifikasi,
-      tarif_pph: vendor.tarif_pph,
-      top_hari: vendor.top_hari,
-      catatan: vendor.catatan,
+      vendor_id: item.vendor_id,
+      nama_vendor: item.nama_vendor,
+      kategori: item.kategori,
+      pic_nama: item.pic_nama,
+      no_tlp: item.no_tlp,
+      email: item.email,
+      alamat: item.alamat,
+      kota: item.kota,
+      bank: item.bank,
+      no_rekening: item.no_rekening,
+      atas_nama: item.atas_nama,
+      npwp: item.npwp,
+      no_sbu_kualifikasi: item.no_sbu_kualifikasi,
+      tarif_pph: item.tarif_pph,
+      top_hari: item.top_hari,
+      status: item.status || "PENDING_VERIFY",
+      catatan: item.catatan,
     });
-    setError("");
-    setDuplicate(null);
+    resetModalState();
+    touchedPphRef.current = Boolean(safeStr(item.tarif_pph).trim());
+    touchedTopRef.current = Boolean(safeStr(item.top_hari).trim());
     setModalOpen(true);
   }
 
-  function closeModal() {
-    if (saving) return;
-    setModalOpen(false);
-    setEditingVendor(null);
-    setForm(EMPTY_FORM);
-    setError("");
-    setDuplicate(null);
+  function handleCategoryChange(nextKategori: string) {
+    setForm((prev) => {
+      const defaults =
+        CATEGORY_DEFAULTS[nextKategori] ?? CATEGORY_DEFAULTS["Material"];
+      const next = { ...prev, kategori: nextKategori };
+      if (!touchedPphRef.current && !safeStr(prev.tarif_pph).trim()) {
+        next.tarif_pph = defaults.tarif_pph;
+      }
+      if (!touchedTopRef.current && !safeStr(prev.top_hari).trim()) {
+        next.top_hari = defaults.top_hari;
+      }
+      return next;
+    });
   }
 
-  async function submitVendor(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setError("");
-    setSuccess("");
-    setDuplicate(null);
-
-    if (completeness.length > 0) {
-      setError(`Data belum lengkap: ${completeness.join(", ")}.`);
-      return;
-    }
-
-    if (!form.no_tlp.trim() && !form.email.trim()) {
-      setError("Isi minimal nomor telepon atau email vendor.");
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!form.nama_vendor.trim()) {
+      setFormError("Nama vendor wajib diisi.");
       return;
     }
 
     setSaving(true);
+    setFormError(null);
+    setShowDuplicateWarning(false);
 
     try {
-      const isEdit = Boolean(editingVendor);
-
+      const isEdit = editingRowNumber !== null;
       const payload = isEdit
-        ? { rowNumber: editingVendor!.rowNumber, ...form }
+        ? { ...form, rowNumber: editingRowNumber }
         : { ...form };
 
-      const response = await fetch("/api/purchasing/vendors", {
+      const res = await fetch("/api/purchasing/vendors", {
         method: isEdit ? "PATCH" : "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
       });
 
-      const json = await response.json();
+      const json = await res.json().catch(() => ({}));
 
-      if (!response.ok) {
-        if (response.status === 409 && json?.code === "DUPLICATE_VENDOR") {
-          setDuplicate(json?.duplicate || null);
-          throw new Error(
-            json?.message ||
-              "Vendor terindikasi sudah terdaftar. Periksa data vendor yang ditemukan."
-          );
-        }
+      if (res.status === 409 && safeStr(json?.code) === "DUPLICATE_VENDOR") {
+        const dup = json?.duplicate
+          ? [json.duplicate as DuplicateCandidate]
+          : [];
+        setDuplicates(dup);
+        setShowDuplicateWarning(true);
+        return;
+      }
 
-        throw new Error(
-          json?.message || json?.error || "Gagal menyimpan data vendor."
+      if (res.status === 422 && safeStr(json?.code) === "INCOMPLETE_VENDOR") {
+        const missing = Array.isArray(json?.missing_fields)
+          ? json.missing_fields.join(", ")
+          : "";
+        setFormError(
+          `${safeStr(json?.message) || "Vendor belum lengkap."}${missing ? ` (${missing})` : ""}`,
         );
+        return;
+      }
+
+      if (!res.ok || !json?.success) {
+        const errMsg =
+          safeStr(json?.message) ||
+          safeStr(json?.error) ||
+          "Gagal menyimpan vendor.";
+        throw new Error(errMsg);
       }
 
       setModalOpen(false);
-      setEditingVendor(null);
-      setForm(EMPTY_FORM);
-      setSuccess(
-        isEdit
-          ? "Data vendor berhasil diperbarui."
-          : "Vendor berhasil didaftarkan dan masuk antrean verifikasi."
-      );
-
       await loadVendors();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Terjadi kesalahan saat menyimpan data.");
+      setFormError(err instanceof Error ? err.message : "Gagal menyimpan.");
     } finally {
       setSaving(false);
     }
   }
 
+  const modalCompleteness = useMemo(() => {
+    const missing: string[] = [];
+    if (!safeStr(form.nama_vendor).trim()) missing.push("Nama Vendor");
+    if (!safeStr(form.kategori).trim()) missing.push("Kategori");
+    if (!safeStr(form.alamat).trim()) missing.push("Alamat");
+    if (!safeStr(form.kota).trim()) missing.push("Kota");
+    if (!safeStr(form.no_tlp).trim() && !safeStr(form.email).trim()) {
+      missing.push("Kontak");
+    }
+    if (!safeStr(form.npwp).trim()) missing.push("NPWP");
+    if (!safeStr(form.bank).trim()) missing.push("Bank");
+    if (!safeStr(form.no_rekening).trim()) missing.push("Rekening");
+    if (!safeStr(form.atas_nama).trim()) missing.push("Atas Nama");
+    if (!safeStr(form.tarif_pph).trim()) missing.push("PPh");
+    return { isComplete: missing.length === 0, missingFields: missing };
+  }, [form]);
+
+  const isEditing = editingRowNumber !== null;
+
   return (
-    <div className="min-h-screen bg-slate-50 p-4 md:p-7">
-      <div className="mx-auto max-w-7xl space-y-6">
-        {/* Header */}
-        <div className="flex flex-col justify-between gap-4 md:flex-row md:items-center">
-          <div>
-            <div className="mb-2 flex items-center gap-2 text-sm text-slate-500">
-              <span>Purchasing</span>
-              <span>/</span>
-              <span className="font-medium text-emerald-700">Vendor Management</span>
-            </div>
-            <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-              Vendor Management
-            </h1>
-            <p className="mt-1 text-sm text-slate-500">
-              Pengelolaan master data, administrasi, dan kelengkapan vendor BBM.
-            </p>
-          </div>
-
-          <div className="flex flex-wrap gap-2">
-            <button
-              onClick={loadVendors}
-              disabled={loading}
-              className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 shadow-sm hover:bg-slate-50 disabled:opacity-50"
-            >
-              <RefreshCw size={16} className={loading ? "animate-spin" : ""} />
-              Refresh
-            </button>
-            <button
-              onClick={openCreateModal}
-              className="inline-flex items-center gap-2 rounded-lg bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-emerald-800"
-            >
-              <Plus size={17} />
-              Tambah Vendor
-            </button>
-          </div>
+    <section className="space-y-6">
+      {/* Header */}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <Link
+            href="/dashboard/purchasing"
+            className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 hover:text-slate-900"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" />
+            Kembali ke Dashboard Purchasing
+          </Link>
+          <h1 className="mt-2 flex items-center gap-2 text-2xl font-bold text-slate-900">
+            <Building2 className="h-6 w-6 text-indigo-600" />
+            Vendor Management
+          </h1>
+          <p className="text-sm text-slate-500">
+            Master supplier &amp; subkon — sinkron langsung ke tab{" "}
+            <code>MASTER_VENDOR</code> (<code>DB_BBM_ERP</code>)
+          </p>
         </div>
 
-        {/* Notifications */}
-        {error && !modalOpen && (
-          <div className="flex items-start gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
-            <AlertTriangle size={18} className="mt-0.5 shrink-0" />
-            <div className="flex-1">{error}</div>
-            <button onClick={() => setError("")} aria-label="Tutup">
-              <X size={17} />
-            </button>
-          </div>
-        )}
-
-        {success && (
-          <div className="flex items-start gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-700">
-            <CheckCircle2 size={18} className="mt-0.5 shrink-0" />
-            <div className="flex-1">{success}</div>
-            <button onClick={() => setSuccess("")} aria-label="Tutup">
-              <X size={17} />
-            </button>
-          </div>
-        )}
-
-        {/* KPI */}
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-            <div className="flex items-center justify-between">
-              <p className="text-sm font-medium text-slate-500">Total Vendor</p>
-              <Building2 className="text-slate-400" size={20} />
-            </div>
-            <p className="mt-3 text-3xl font-bold text-slate-900">{stats.total}</p>
-            <p className="mt-1 text-xs text-slate-400">Seluruh data vendor</p>
-          </div>
-
-          <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-            <div className="flex items-center justify-between">
-              <p className="text-sm font-medium text-slate-500">Vendor Aktif</p>
-              <CheckCircle2 className="text-emerald-600" size={20} />
-            </div>
-            <p className="mt-3 text-3xl font-bold text-emerald-700">{stats.active}</p>
-            <p className="mt-1 text-xs text-slate-400">Status ACTIVE</p>
-          </div>
-
-          <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-            <div className="flex items-center justify-between">
-              <p className="text-sm font-medium text-slate-500">Menunggu Verifikasi</p>
-              <Clock3 className="text-amber-500" size={20} />
-            </div>
-            <p className="mt-3 text-3xl font-bold text-amber-600">{stats.pending}</p>
-            <p className="mt-1 text-xs text-slate-400">Status PENDING_VERIFY</p>
-          </div>
-
-          <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-            <div className="flex items-center justify-between">
-              <p className="text-sm font-medium text-slate-500">Data Belum Lengkap</p>
-              <FileWarning className="text-orange-500" size={20} />
-            </div>
-            <p className="mt-3 text-3xl font-bold text-orange-600">{stats.incomplete}</p>
-            <p className="mt-1 text-xs text-slate-400">Perlu dilengkapi</p>
-          </div>
-        </div>
-
-        {/* Table */}
-        <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
-          <div className="flex flex-col gap-3 border-b border-slate-100 p-4 md:flex-row md:items-center md:justify-between">
-            <div>
-              <h2 className="font-semibold text-slate-900">Database Vendor</h2>
-              <p className="mt-1 text-xs text-slate-500">
-                Daftar vendor yang tersimpan pada Master Vendor.
-              </p>
-            </div>
-
-            <div className="flex flex-col gap-2 sm:flex-row">
-              <div className="relative">
-                <Search
-                  size={16}
-                  className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
-                />
-                <input
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                  placeholder="Cari nama, kode, NPWP..."
-                  className="w-full rounded-lg border border-slate-200 py-2.5 pl-9 pr-3 text-sm outline-none focus:border-emerald-600 sm:w-64"
-                />
-              </div>
-
-              <select
-                value={statusFilter}
-                onChange={(e) => setStatusFilter(e.target.value)}
-                className="rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-700 outline-none focus:border-emerald-600"
-              >
-                <option value="ALL">Semua Status</option>
-                <option value="PENDING_VERIFY">Menunggu Verifikasi</option>
-                <option value="ACTIVE">Aktif</option>
-                <option value="INACTIVE">Tidak Aktif</option>
-                <option value="BLACKLIST">Blacklist</option>
-              </select>
-            </div>
-          </div>
-
-          {loading ? (
-            <div className="flex min-h-64 items-center justify-center gap-3 text-sm text-slate-500">
-              <Loader2 size={20} className="animate-spin" />
-              Memuat database vendor...
-            </div>
-          ) : filteredVendors.length === 0 ? (
-            <div className="flex min-h-64 flex-col items-center justify-center px-4 text-center">
-              <Users size={34} className="text-slate-300" />
-              <p className="mt-3 font-medium text-slate-700">Vendor tidak ditemukan</p>
-              <p className="mt-1 text-sm text-slate-400">
-                Ubah kata pencarian atau tambahkan vendor baru.
-              </p>
-            </div>
-          ) : (
-            <>
-              <div className="overflow-x-auto">
-                <table className="w-full min-w-[900px] text-left text-sm">
-                  <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
-                    <tr>
-                      <th className="px-5 py-3.5 font-semibold">Vendor</th>
-                      <th className="px-5 py-3.5 font-semibold">Kategori</th>
-                      <th className="px-5 py-3.5 font-semibold">Kontak</th>
-                      <th className="px-5 py-3.5 font-semibold">Lokasi</th>
-                      <th className="px-5 py-3.5 font-semibold">Kelengkapan</th>
-                      <th className="px-5 py-3.5 font-semibold">Status</th>
-                      <th className="px-5 py-3.5 text-right font-semibold">Aksi</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {filteredVendors.map((vendor) => {
-                      const missing = getMissingFields(vendor);
-                      const complete = missing.length === 0;
-
-                      return (
-                        <tr key={`${vendor.vendor_id}-${vendor.rowNumber}`} className="hover:bg-slate-50/70">
-                          <td className="px-5 py-4">
-                            <p className="font-semibold text-slate-900">
-                              {vendor.nama_vendor || "-"}
-                            </p>
-                            <p className="mt-1 text-xs text-slate-400">
-                              {vendor.vendor_id || "Kode belum tersedia"}
-                            </p>
-                          </td>
-                          <td className="px-5 py-4 text-slate-600">
-                            {vendor.kategori || "-"}
-                          </td>
-                          <td className="px-5 py-4">
-                            <p className="text-slate-700">{vendor.pic_nama || "-"}</p>
-                            <p className="mt-1 text-xs text-slate-400">
-                              {vendor.no_tlp || vendor.email || "-"}
-                            </p>
-                          </td>
-                          <td className="px-5 py-4 text-slate-600">
-                            {vendor.kota || "-"}
-                          </td>
-                          <td className="px-5 py-4">
-                            <span
-                              className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium ${
-                                complete
-                                  ? "bg-emerald-50 text-emerald-700"
-                                  : "bg-orange-50 text-orange-700"
-                              }`}
-                            >
-                              {complete ? <CheckCircle2 size={13} /> : <AlertTriangle size={13} />}
-                              {complete ? "Lengkap" : `${missing.length} data kurang`}
-                            </span>
-                          </td>
-                          <td className="px-5 py-4">
-                            <span
-                              className={`inline-flex rounded-full px-2.5 py-1 text-xs font-medium ring-1 ring-inset ${
-                                getStatusClass(vendor.status)
-                              }`}
-                            >
-                              {STATUS_LABEL[vendor.status] || vendor.status || "Belum ditentukan"}
-                            </span>
-                          </td>
-                          <td className="px-5 py-4 text-right">
-                            <button
-                              onClick={() => openEditModal(vendor)}
-                              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-2 text-xs font-medium text-slate-700 hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-700"
-                            >
-                              <Pencil size={13} />
-                              Edit
-                            </button>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-
-              <div className="border-t border-slate-100 px-5 py-3 text-xs text-slate-500">
-                Menampilkan {filteredVendors.length} dari {vendors.length} vendor.
-              </div>
-            </>
-          )}
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={loadVendors}
+            className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+          >
+            <RefreshCw className="h-3.5 w-3.5" />
+            Refresh
+          </button>
+          <button
+            type="button"
+            onClick={openCreateModal}
+            className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 text-xs font-semibold text-white hover:bg-slate-800"
+          >
+            <Plus className="h-4 w-4" />
+            Tambah Vendor
+          </button>
         </div>
       </div>
 
-      {/* Modal */}
+      {/* KPI */}
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+        <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+          <p className="text-xs font-medium text-slate-500">Total Vendor</p>
+          <p className="mt-1 text-2xl font-bold text-slate-900">
+            {stats.total}
+          </p>
+        </div>
+        <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+          <p className="text-xs font-medium text-slate-500">Vendor Aktif</p>
+          <p className="mt-1 text-2xl font-bold text-emerald-700">
+            {stats.active}
+          </p>
+        </div>
+        <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+          <p className="text-xs font-medium text-slate-500">
+            Terdaftar NPWP
+          </p>
+          <p className="mt-1 text-2xl font-bold text-indigo-700">
+            {stats.withNpwp}
+          </p>
+        </div>
+        <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+          <p className="text-xs font-medium text-slate-500">
+            Punya SBU / Kualifikasi
+          </p>
+          <p className="mt-1 flex items-center gap-1.5 text-2xl font-bold text-slate-900">
+            <ShieldCheck className="h-5 w-5 text-slate-400" />
+            {stats.withSbu}
+          </p>
+        </div>
+        <div className="rounded-2xl border border-amber-200 bg-amber-50/60 p-4 shadow-sm">
+          <p className="text-xs font-medium text-amber-800">
+            Aktif · Belum Lengkap
+          </p>
+          <p className="mt-1 text-2xl font-bold text-amber-800">
+            {stats.incompleteActive}
+          </p>
+          <p className="mt-0.5 text-[11px] text-amber-700">
+            Perlu dilengkapi sebelum terbit PO
+          </p>
+        </div>
+      </div>
+
+      {/* Toolbar */}
+      <div className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="relative flex-1">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+          <input
+            type="text"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Cari ID, nama vendor, kategori, kota, NPWP, atau rekening..."
+            className="h-9 w-full rounded-xl border border-slate-200 pl-9 pr-3 text-sm text-slate-800 outline-none focus:border-indigo-500"
+          />
+        </div>
+
+        <select
+          value={statusFilter}
+          onChange={(e) => setStatusFilter(e.target.value)}
+          className="h-9 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 outline-none focus:border-indigo-500"
+        >
+          <option value="ALL">Semua Status</option>
+          <option value="PENDING_VERIFY">PENDING_VERIFY</option>
+          <option value="ACTIVE">ACTIVE</option>
+          <option value="INACTIVE">INACTIVE</option>
+          <option value="BLACKLIST">BLACKLIST</option>
+          <option value="INCOMPLETE">Belum Lengkap (Siap Audit)</option>
+        </select>
+      </div>
+
+      {error && (
+        <div className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800">
+          {error}
+        </div>
+      )}
+
+      {/* Table */}
+      <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[960px] border-collapse text-left text-sm">
+            <thead>
+              <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                <th className="px-4 py-3">ID</th>
+                <th className="px-4 py-3">Vendor &amp; Kategori</th>
+                <th className="px-4 py-3">PIC &amp; Kontak</th>
+                <th className="px-4 py-3">Rekening Pembayaran</th>
+                <th className="px-4 py-3">Pajak / SBU</th>
+                <th className="px-4 py-3 text-center">TOP</th>
+                <th className="px-4 py-3 text-center">Status</th>
+                <th className="px-4 py-3 text-right">Aksi</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {loading ? (
+                <tr>
+                  <td
+                    colSpan={8}
+                    className="px-5 py-10 text-center text-slate-400"
+                  >
+                    Memuat data vendor...
+                  </td>
+                </tr>
+              ) : filtered.length === 0 ? (
+                <tr>
+                  <td
+                    colSpan={8}
+                    className="px-5 py-10 text-center text-slate-400"
+                  >
+                    Tidak ada data vendor yang cocok.
+                  </td>
+                </tr>
+              ) : (
+                filtered.map((v) => {
+                  const isActive =
+                    safeStr(v.status).toUpperCase() === "ACTIVE";
+                  return (
+                    <tr
+                      key={`${v.rowNumber}-${v.vendor_id}`}
+                      className="hover:bg-slate-50/70"
+                    >
+                      <td className="whitespace-nowrap px-4 py-3 font-mono text-xs font-semibold text-slate-900">
+                        {v.vendor_id || "—"}
+                      </td>
+                      <td className="px-4 py-3">
+                        <div className="font-semibold text-slate-900">
+                          {v.nama_vendor || "—"}
+                        </div>
+                        <div className="text-xs text-slate-500">
+                          {v.kategori || "Umum"}
+                          {v.kota ? ` · ${v.kota}` : ""}
+                        </div>
+                        {!v.is_complete && v.missing_fields.length > 0 && (
+                          <span
+                            title={`Kurang: ${v.missing_fields.join(", ")}`}
+                            className="mt-1 inline-flex items-center rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-700 ring-1 ring-amber-200"
+                          >
+                            Belum Lengkap · {v.missing_fields.join(", ")}
+                          </span>
+                        )}
+                      </td>
+                      <td className="px-4 py-3 text-xs text-slate-700">
+                        <div className="font-medium">{v.pic_nama || "—"}</div>
+                        <div className="text-slate-500">
+                          {v.no_tlp || v.email || "—"}
+                        </div>
+                      </td>
+                      <td className="px-4 py-3 text-xs text-slate-700">
+                        <div className="font-medium">
+                          {v.bank ? `${v.bank} · ${v.no_rekening}` : "—"}
+                        </div>
+                        <div className="text-slate-500">
+                          {v.atas_nama || ""}
+                        </div>
+                      </td>
+                      <td className="px-4 py-3 text-xs text-slate-700">
+                        <div>NPWP: {v.npwp || "—"}</div>
+                        <div className="text-slate-500">
+                          PPh: {v.tarif_pph || "—"}
+                          {v.no_sbu_kualifikasi
+                            ? ` · SBU: ${v.no_sbu_kualifikasi}`
+                            : ""}
+                        </div>
+                      </td>
+                      <td className="whitespace-nowrap px-4 py-3 text-center text-xs tabular-nums text-slate-700">
+                        {v.top_hari ? `${v.top_hari} hr` : "—"}
+                      </td>
+                      <td className="whitespace-nowrap px-4 py-3 text-center">
+                        <span
+                          className={`inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${statusBadgeClass(
+                            v.status,
+                          )}`}
+                        >
+                          {v.status || "PENDING_VERIFY"}
+                        </span>
+                        {isActive && !v.is_complete && (
+                          <div className="mt-1 text-[10px] font-medium text-amber-700">
+                            ⚠ PO diblok sampai lengkap
+                          </div>
+                        )}
+                      </td>
+                      <td className="whitespace-nowrap px-4 py-3 text-right">
+                        <button
+                          type="button"
+                          onClick={() => openEditModal(v)}
+                          className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                        >
+                          <Pencil className="h-3.5 w-3.5" />
+                          Edit
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {/* Modal Tambah / Edit */}
       {modalOpen && (
-        <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-950/50 p-3 backdrop-blur-sm sm:p-6">
-          <div className="my-auto w-full max-w-4xl overflow-hidden rounded-2xl bg-white shadow-2xl">
-            <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4 sm:px-7">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm">
+          <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-slate-200 bg-white p-6 shadow-xl">
+            <div className="flex items-center justify-between border-b border-slate-200 pb-3">
               <div>
                 <h2 className="text-lg font-bold text-slate-900">
-                  {editingVendor ? "Edit Data Vendor" : "Registrasi Vendor Baru"}
+                  {isEditing
+                    ? "Edit Vendor"
+                    : "Tambah Vendor Baru"}
                 </h2>
-                <p className="mt-1 text-xs text-slate-500">
-                  {editingVendor
-                    ? `Memperbarui ${editingVendor.vendor_id}`
-                    : "Lengkapi informasi administrasi dan pembayaran vendor."}
+                <p className="text-xs text-slate-500">
+                  {isEditing
+                    ? `Baris Sheet #${editingRowNumber}`
+                    : "ID vendor dibuat otomatis oleh server."}
                 </p>
               </div>
               <button
-                onClick={closeModal}
-                disabled={saving}
-                className="rounded-lg p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-700 disabled:opacity-50"
-                aria-label="Tutup modal"
+                type="button"
+                onClick={() => setModalOpen(false)}
+                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
               >
-                <X size={20} />
+                <X className="h-5 w-5" />
               </button>
             </div>
 
-            <form onSubmit={submitVendor}>
-              <div className="max-h-[70vh] space-y-6 overflow-y-auto px-5 py-6 sm:px-7">
-                {error && (
-                  <div className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
-                    <div className="flex items-start gap-2">
-                      <AlertTriangle size={17} className="mt-0.5 shrink-0" />
-                      <span>{error}</span>
-                    </div>
-                    {duplicate && (
-                      <div className="mt-3 rounded-md border border-red-200 bg-white p-3 text-xs">
-                        <p className="font-semibold">Data yang terindikasi duplikat:</p>
-                        <p className="mt-1">Nama: {duplicate.nama_vendor || "-"}</p>
-                        <p>Kode: {duplicate.vendor_id || "-"}</p>
-                        {duplicate.reason && <p>Alasan: {duplicate.reason}</p>}
-                        <p className="mt-2 text-slate-500">
-                          Periksa data tersebut sebelum melakukan pendaftaran ulang.
-                        </p>
-                      </div>
-                    )}
-                  </div>
-                )}
-
-                <section>
-                  <div className="mb-4 border-b border-slate-100 pb-2">
-                    <h3 className="font-semibold text-slate-800">Informasi Perusahaan</h3>
-                    <p className="mt-1 text-xs text-slate-400">Identitas dasar dan alamat vendor.</p>
-                  </div>
-                  <div className="grid gap-4 md:grid-cols-2">
-                    <InputField
-                      label="Nama Vendor"
-                      value={form.nama_vendor}
-                      onChange={(v) => updateField("nama_vendor", v)}
-                      required
-                    />
-                    <InputField
-                      label="Kategori Vendor"
-                      value={form.kategori}
-                      onChange={(v) => updateField("kategori", v)}
-                      placeholder="Contoh: Material, Jasa, Subkontraktor"
-                      required
-                    />
-                    <InputField
-                      label="Nama PIC"
-                      value={form.pic_nama}
-                      onChange={(v) => updateField("pic_nama", v)}
-                    />
-                    <InputField
-                      label="Nomor Telepon"
-                      value={form.no_tlp}
-                      onChange={(v) => updateField("no_tlp", v)}
-                      placeholder="08xxxxxxxxxx"
-                    />
-                    <InputField
-                      label="Email"
-                      value={form.email}
-                      onChange={(v) => updateField("email", v)}
-                      type="email"
-                    />
-                    <InputField
-                      label="Kota"
-                      value={form.kota}
-                      onChange={(v) => updateField("kota", v)}
-                      required
-                    />
-                    <div className="md:col-span-2">
-                      <InputField
-                        label="Alamat Lengkap"
-                        value={form.alamat}
-                        onChange={(v) => updateField("alamat", v)}
-                        required
-                      />
-                    </div>
-                  </div>
-                </section>
-
-                <section>
-                  <div className="mb-4 border-b border-slate-100 pb-2">
-                    <h3 className="font-semibold text-slate-800">Legalitas & Perpajakan</h3>
-                    <p className="mt-1 text-xs text-slate-400">Informasi perpajakan dan kualifikasi vendor.</p>
-                  </div>
-                  <div className="grid gap-4 md:grid-cols-2">
-                    <InputField
-                      label="NPWP"
-                      value={form.npwp}
-                      onChange={(v) => updateField("npwp", v)}
-                      required
-                    />
-                    <InputField
-                      label="Nomor SBU / Kualifikasi"
-                      value={form.no_sbu_kualifikasi}
-                      onChange={(v) => updateField("no_sbu_kualifikasi", v)}
-                    />
-                    <InputField
-                      label="Tarif PPh"
-                      value={form.tarif_pph}
-                      onChange={(v) => updateField("tarif_pph", v)}
-                      placeholder="Contoh: 2%"
-                      required
-                    />
-                  </div>
-                </section>
-
-                <section>
-                  <div className="mb-4 border-b border-slate-100 pb-2">
-                    <h3 className="font-semibold text-slate-800">Informasi Pembayaran</h3>
-                    <p className="mt-1 text-xs text-slate-400">Rekening resmi dan termin pembayaran vendor.</p>
-                  </div>
-                  <div className="grid gap-4 md:grid-cols-2">
-                    <InputField
-                      label="Nama Bank"
-                      value={form.bank}
-                      onChange={(v) => updateField("bank", v)}
-                      required
-                    />
-                    <InputField
-                      label="Nomor Rekening"
-                      value={form.no_rekening}
-                      onChange={(v) => updateField("no_rekening", v)}
-                      required
-                    />
-                    <InputField
-                      label="Atas Nama Rekening"
-                      value={form.atas_nama}
-                      onChange={(v) => updateField("atas_nama", v)}
-                      required
-                    />
-                    <InputField
-                      label="Term of Payment (Hari)"
-                      value={form.top_hari}
-                      onChange={(v) => updateField("top_hari", v)}
-                      type="number"
-                    />
-                  </div>
-                </section>
-
-                <section>
-                  <div className="mb-4 border-b border-slate-100 pb-2">
-                    <h3 className="font-semibold text-slate-800">Catatan Internal</h3>
-                  </div>
-                  <textarea
-                    value={form.catatan}
-                    onChange={(e) => updateField("catatan", e.target.value)}
-                    rows={3}
-                    placeholder="Catatan tambahan mengenai vendor..."
-                    className="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-100"
-                  />
-                </section>
-
-                <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
-                  <div className="flex items-center justify-between gap-3">
-                    <div>
-                      <p className="text-sm font-semibold text-slate-800">Kelengkapan Data</p>
-                      <p className="mt-1 text-xs text-slate-500">
-                        {completeness.length === 0
-                          ? "Persyaratan data wajib telah terpenuhi."
-                          : `${completeness.length} persyaratan masih perlu dilengkapi.`}
-                      </p>
-                    </div>
-                    <span className={`rounded-full px-3 py-1 text-xs font-semibold ${
-                      completeness.length === 0
-                        ? "bg-emerald-100 text-emerald-700"
-                        : "bg-amber-100 text-amber-700"
-                    }`}>
-                      {completeness.length === 0 ? "Lengkap" : "Belum Lengkap"}
-                    </span>
-                  </div>
-                  {completeness.length > 0 && (
-                    <p className="mt-3 text-xs leading-5 text-slate-600">
-                      Belum lengkap: {completeness.join(", ")}.
-                    </p>
-                  )}
+            <form onSubmit={handleSubmit} className="mt-4 space-y-4 text-sm">
+              {formError && (
+                <div className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
+                  {formError}
                 </div>
+              )}
 
-                {!editingVendor && (
-                  <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs leading-5 text-amber-800">
-                    Vendor baru akan disimpan dengan status <strong>PENDING_VERIFY</strong>.
-                    Vendor belum dianggap aktif sebelum proses verifikasi dilakukan.
+              {/* Banner kelengkapan untuk vendor ACTIVE */}
+              {form.status === "ACTIVE" && !modalCompleteness.isComplete && (
+                <div className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+                  <p className="font-semibold">
+                    Vendor aktif ini belum punya:{" "}
+                    {modalCompleteness.missingFields.join(", ")}.
+                  </p>
+                  <p className="mt-0.5 text-amber-700">
+                    Lengkapi dulu sebelum menyimpan status ACTIVE.
+                  </p>
+                </div>
+              )}
+
+              {/* Duplicate warning */}
+              {showDuplicateWarning && duplicates.length > 0 && (
+                <div className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800">
+                  <p className="font-semibold">
+                    Vendor terindikasi sudah terdaftar:
+                  </p>
+                  <ul className="mt-1 list-inside list-disc space-y-0.5">
+                    {duplicates.map((d) => (
+                      <li key={d.vendor_id || d.nama_vendor}>
+                        {d.vendor_id || "—"} · {d.nama_vendor || "—"}
+                      </li>
+                    ))}
+                  </ul>
+                  <div className="mt-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowDuplicateWarning(false);
+                        setDuplicates([]);
+                      }}
+                      className="rounded-lg border border-rose-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-rose-700 hover:bg-rose-50"
+                    >
+                      Tutup &amp; Cek Ulang Data
+                    </button>
                   </div>
-                )}
+                </div>
+              )}
+
+              <div className="grid gap-3 sm:grid-cols-3">
+                <label className="block">
+                  <span className="text-xs font-medium text-slate-600">
+                    Vendor ID
+                  </span>
+                  <input
+                    type="text"
+                    value={
+                      isEditing
+                        ? form.vendor_id
+                        : form.vendor_id || "AUTO (VND-xxxx)"
+                    }
+                    readOnly
+                    className="mt-1 h-9 w-full cursor-not-allowed rounded-xl border border-slate-200 bg-slate-50 px-3 text-slate-600"
+                  />
+                </label>
+                <label className="block sm:col-span-2">
+                  <span className="text-xs font-medium text-slate-600">
+                    Nama Vendor *
+                  </span>
+                  <input
+                    type="text"
+                    required
+                    value={form.nama_vendor}
+                    onChange={(e) =>
+                      setForm({ ...form, nama_vendor: e.target.value })
+                    }
+                    className="mt-1 h-9 w-full rounded-xl border border-slate-200 px-3"
+                  />
+                </label>
               </div>
 
-              <div className="flex flex-col-reverse gap-2 border-t border-slate-100 bg-slate-50 px-5 py-4 sm:flex-row sm:justify-end sm:px-7">
+              <div className="grid gap-3 sm:grid-cols-3">
+                <label className="block">
+                  <span className="text-xs font-medium text-slate-600">
+                    Kategori
+                  </span>
+                  <select
+                    value={form.kategori}
+                    onChange={(e) => handleCategoryChange(e.target.value)}
+                    className="mt-1 h-9 w-full rounded-xl border border-slate-200 bg-white px-3"
+                  >
+                    <option value="Material">Material</option>
+                    <option value="Subkon">Subkon</option>
+                    <option value="Mandor">Mandor</option>
+                    <option value="Sewa Alat">Sewa Alat</option>
+                    <option value="Jasa">Jasa</option>
+                  </select>
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-slate-600">
+                    PIC Nama
+                  </span>
+                  <input
+                    type="text"
+                    value={form.pic_nama}
+                    onChange={(e) =>
+                      setForm({ ...form, pic_nama: e.target.value })
+                    }
+                    className="mt-1 h-9 w-full rounded-xl border border-slate-200 px-3"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-slate-600">
+                    No. Telepon
+                  </span>
+                  <input
+                    type="text"
+                    value={form.no_tlp}
+                    onChange={(e) =>
+                      setForm({ ...form, no_tlp: e.target.value })
+                    }
+                    className="mt-1 h-9 w-full rounded-xl border border-slate-200 px-3"
+                  />
+                </label>
+              </div>
+
+              <div className="grid gap-3 sm:grid-cols-3">
+                <label className="block">
+                  <span className="text-xs font-medium text-slate-600">
+                    Email
+                  </span>
+                  <input
+                    type="email"
+                    value={form.email}
+                    onChange={(e) =>
+                      setForm({ ...form, email: e.target.value })
+                    }
+                    className="mt-1 h-9 w-full rounded-xl border border-slate-200 px-3"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-slate-600">
+                    Kota
+                  </span>
+                  <input
+                    type="text"
+                    value={form.kota}
+                    onChange={(e) =>
+                      setForm({ ...form, kota: e.target.value })
+                    }
+                    className="mt-1 h-9 w-full rounded-xl border border-slate-200 px-3"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-slate-600">
+                    TOP (Hari)
+                  </span>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    value={form.top_hari}
+                    onChange={(e) => {
+                      touchedTopRef.current = true;
+                      setForm({ ...form, top_hari: e.target.value });
+                    }}
+                    className="mt-1 h-9 w-full rounded-xl border border-slate-200 px-3"
+                  />
+                </label>
+              </div>
+
+              <label className="block">
+                <span className="text-xs font-medium text-slate-600">
+                  Alamat
+                </span>
+                <input
+                  type="text"
+                  value={form.alamat}
+                  onChange={(e) =>
+                    setForm({ ...form, alamat: e.target.value })
+                  }
+                  className="mt-1 h-9 w-full rounded-xl border border-slate-200 px-3"
+                />
+              </label>
+
+              <div className="grid gap-3 sm:grid-cols-3">
+                <label className="block">
+                  <span className="text-xs font-medium text-slate-600">
+                    Bank
+                  </span>
+                  <input
+                    type="text"
+                    value={form.bank}
+                    onChange={(e) =>
+                      setForm({ ...form, bank: e.target.value })
+                    }
+                    placeholder="BCA / Mandiri / BNI"
+                    className="mt-1 h-9 w-full rounded-xl border border-slate-200 px-3"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-slate-600">
+                    No. Rekening
+                  </span>
+                  <input
+                    type="text"
+                    value={form.no_rekening}
+                    onChange={(e) =>
+                      setForm({ ...form, no_rekening: e.target.value })
+                    }
+                    className="mt-1 h-9 w-full rounded-xl border border-slate-200 px-3"
+                  />
+                </label>
+                <label className="block">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-medium text-slate-600">
+                      Atas Nama
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setForm({
+                          ...form,
+                          atas_nama: form.nama_vendor,
+                        })
+                      }
+                      className="text-[10px] font-semibold text-indigo-600 hover:text-indigo-800"
+                    >
+                      Samakan dgn Nama Vendor
+                    </button>
+                  </div>
+                  <input
+                    type="text"
+                    value={form.atas_nama}
+                    onChange={(e) =>
+                      setForm({ ...form, atas_nama: e.target.value })
+                    }
+                    className="mt-1 h-9 w-full rounded-xl border border-slate-200 px-3"
+                  />
+                </label>
+              </div>
+
+              <div className="grid gap-3 sm:grid-cols-4">
+                <label className="block">
+                  <span className="text-xs font-medium text-slate-600">
+                    NPWP
+                  </span>
+                  <input
+                    type="text"
+                    value={form.npwp}
+                    onChange={(e) =>
+                      setForm({ ...form, npwp: e.target.value })
+                    }
+                    className="mt-1 h-9 w-full rounded-xl border border-slate-200 px-3"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-slate-600">
+                    No. SBU
+                  </span>
+                  <input
+                    type="text"
+                    value={form.no_sbu_kualifikasi}
+                    onChange={(e) =>
+                      setForm({
+                        ...form,
+                        no_sbu_kualifikasi: e.target.value,
+                      })
+                    }
+                    className="mt-1 h-9 w-full rounded-xl border border-slate-200 px-3"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-slate-600">
+                    Tarif PPh
+                  </span>
+                  <input
+                    type="text"
+                    value={form.tarif_pph}
+                    onChange={(e) => {
+                      touchedPphRef.current = true;
+                      setForm({ ...form, tarif_pph: e.target.value });
+                    }}
+                    placeholder="1.75% / 2.65% / 2%"
+                    className="mt-1 h-9 w-full rounded-xl border border-slate-200 px-3"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-slate-600">
+                    Status
+                  </span>
+                  <select
+                    value={form.status}
+                    onChange={(e) =>
+                      setForm({
+                        ...form,
+                        status: e.target.value as VendorStatus,
+                      })
+                    }
+                    className="mt-1 h-9 w-full rounded-xl border border-slate-200 bg-white px-3"
+                  >
+                    <option value="PENDING_VERIFY">PENDING_VERIFY</option>
+                    <option value="ACTIVE">ACTIVE</option>
+                    <option value="INACTIVE">INACTIVE</option>
+                    <option value="BLACKLIST">BLACKLIST</option>
+                  </select>
+                </label>
+              </div>
+
+              <label className="block">
+                <span className="text-xs font-medium text-slate-600">
+                  Catatan
+                </span>
+                <textarea
+                  rows={2}
+                  value={form.catatan}
+                  onChange={(e) =>
+                    setForm({ ...form, catatan: e.target.value })
+                  }
+                  className="mt-1 w-full rounded-xl border border-slate-200 p-3"
+                />
+              </label>
+
+              <div className="flex justify-end gap-2 border-t border-slate-200 pt-4">
                 <button
                   type="button"
-                  onClick={closeModal}
-                  disabled={saving}
-                  className="rounded-lg border border-slate-200 bg-white px-5 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                  onClick={() => setModalOpen(false)}
+                  className="h-9 rounded-xl border border-slate-200 px-4 text-xs font-semibold text-slate-700 hover:bg-slate-50"
                 >
                   Batal
                 </button>
                 <button
                   type="submit"
-                  disabled={saving || completeness.length > 0}
-                  className="inline-flex items-center justify-center gap-2 rounded-lg bg-emerald-700 px-5 py-2.5 text-sm font-semibold text-white hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-50"
+                  disabled={saving}
+                  className="h-9 rounded-xl bg-slate-900 px-4 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
                 >
-                  {saving ? (
-                    <>
-                      <Loader2 size={16} className="animate-spin" />
-                      Menyimpan...
-                    </>
-                  ) : (
-                    <>
-                      <Save size={16} />
-                      {editingVendor ? "Simpan Perubahan" : "Daftarkan Vendor"}
-                    </>
-                  )}
+                  {saving ? "Menyimpan..." : "Simpan Vendor"}
                 </button>
               </div>
             </form>
           </div>
         </div>
       )}
-    </div>
+    </section>
   );
 }
