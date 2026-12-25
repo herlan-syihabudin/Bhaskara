@@ -10,7 +10,11 @@ type PoOption = {
   project_id: string;
   vendor_id: string;
   vendor_name: string;
+  qty_po?: number;
   total_po: number;
+  status_po?: string;
+  no_sj?: string;
+  qty_terima?: number;
   status_terima: string;
 };
 
@@ -89,10 +93,53 @@ export default function InvoiceVerificationPage() {
     loadData();
   }, [loadData]);
 
+  const selectedPo = useMemo(
+    () => poList.find((p) => p.no_po === noPo) ?? null,
+    [poList, noPo]
+  );
+
+  const invoicedPoSet = useMemo(
+    () => new Set(invoices.map((i) => (i.no_po || "").trim().toUpperCase())),
+    [invoices]
+  );
+
+  const poBelumInvoice = useMemo(
+    () => poList.filter((p) => !invoicedPoSet.has((p.no_po || "").trim().toUpperCase())),
+    [poList, invoicedPoSet]
+  );
+
   const filtered = useMemo(() => {
     if (filter3Way === "ALL") return invoices;
     return invoices.filter((i) => (i.status_3way || "").toUpperCase() === filter3Way);
   }, [invoices, filter3Way]);
+
+  const stats = useMemo(() => {
+    let matched = 0;
+    let mismatch = 0;
+    let readyAp = 0;
+    for (const inv of invoices) {
+      const st = (inv.status_3way || "").toUpperCase();
+      if (st === "MATCHED") matched++;
+      else if (st === "MISMATCH") mismatch++;
+      else if (st === "READY_AP") readyAp++;
+    }
+    return {
+      poSiap: poBelumInvoice.length,
+      matched,
+      mismatch,
+      readyAp,
+    };
+  }, [invoices, poBelumInvoice]);
+
+  function openModalForPo(po?: PoOption) {
+    if (po) {
+      setNoPo(po.no_po);
+      setNilaiInvoice(po.total_po > 0 ? String(po.total_po) : "");
+    } else if (!noPo && poList[0]) {
+      setNoPo(poList[0].no_po);
+    }
+    setModalOpen(true);
+  }
 
   async function handleCreate(e: React.FormEvent) {
     e.preventDefault();
@@ -118,6 +165,7 @@ export default function InvoiceVerificationPage() {
       setNoInvoice("");
       setNilaiInvoice("");
       setNoFakturPajak("");
+      setFileUrl("");
       setCatatan("");
       setModalOpen(false);
       await loadData();
@@ -159,13 +207,84 @@ export default function InvoiceVerificationPage() {
           <button onClick={loadData} className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700">
             <RefreshCw className="h-3.5 w-3.5" /> Refresh
           </button>
-          <button onClick={() => setModalOpen(true)} className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 text-xs font-semibold text-white">
+          <button onClick={() => openModalForPo()} className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 text-xs font-semibold text-white">
             <Plus className="h-4 w-4" /> Input Invoice
           </button>
         </div>
       </div>
 
-      <div className="flex items-center gap-2">
+      {/* Ringkasan */}
+      <div className="grid gap-3 sm:grid-cols-4">
+        <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+          <div className="text-xs font-medium text-slate-500">PO Belum Di-Invoice</div>
+          <div className="mt-1 text-2xl font-bold text-slate-900">{stats.poSiap}</div>
+        </div>
+        <div className="rounded-2xl border border-sky-200 bg-sky-50/50 p-4 shadow-sm">
+          <div className="text-xs font-medium text-sky-700">MATCHED</div>
+          <div className="mt-1 text-2xl font-bold text-sky-800">{stats.matched}</div>
+        </div>
+        <div className="rounded-2xl border border-rose-200 bg-rose-50/50 p-4 shadow-sm">
+          <div className="text-xs font-medium text-rose-700">MISMATCH</div>
+          <div className="mt-1 text-2xl font-bold text-rose-800">{stats.mismatch}</div>
+        </div>
+        <div className="rounded-2xl border border-emerald-200 bg-emerald-50/50 p-4 shadow-sm">
+          <div className="text-xs font-medium text-emerald-700">READY_AP</div>
+          <div className="mt-1 text-2xl font-bold text-emerald-800">{stats.readyAp}</div>
+        </div>
+      </div>
+
+      {error && <div className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">{error}</div>}
+
+      {/* Daftar PO Siap Invoice */}
+      <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
+        <div className="border-b border-slate-200 px-4 py-3">
+          <h2 className="text-sm font-bold text-slate-900">Antrean PO Siap Invoice (dari PO_REGISTER)</h2>
+          <p className="text-xs text-slate-500">Klik Input Invoice langsung dari baris PO agar otomatis menarik No. PO & nilai total PO.</p>
+        </div>
+        <table className="w-full min-w-[820px] border-collapse text-left text-sm">
+          <thead>
+            <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-semibold uppercase text-slate-500">
+              <th className="px-4 py-2.5">No. PO / MR</th>
+              <th className="px-4 py-2.5">Proyek</th>
+              <th className="px-4 py-2.5">Vendor</th>
+              <th className="px-4 py-2.5 text-right">Total PO</th>
+              <th className="px-4 py-2.5">Status GR</th>
+              <th className="px-4 py-2.5 text-right">Aksi</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-100">
+            {loading ? (
+              <tr><td colSpan={6} className="px-4 py-6 text-center text-slate-400">Memuat PO...</td></tr>
+            ) : poBelumInvoice.length === 0 ? (
+              <tr><td colSpan={6} className="px-4 py-6 text-center text-slate-400">Semua PO sudah memiliki invoice atau belum ada PO.</td></tr>
+            ) : (
+              poBelumInvoice.map((p) => (
+                <tr key={p.no_po} className="hover:bg-slate-50/70">
+                  <td className="px-4 py-2.5 text-xs">
+                    <div className="font-mono font-semibold text-slate-900">{p.no_po}</div>
+                    <div className="text-slate-500">{p.mr_id || "—"}</div>
+                  </td>
+                  <td className="px-4 py-2.5 text-xs text-slate-700">{p.project_id || "—"}</td>
+                  <td className="px-4 py-2.5 text-xs text-slate-700">{p.vendor_name}</td>
+                  <td className="px-4 py-2.5 text-right font-mono text-xs font-semibold text-slate-900">{fmtRp(p.total_po)}</td>
+                  <td className="px-4 py-2.5 text-xs text-slate-600">{p.status_terima}</td>
+                  <td className="px-4 py-2.5 text-right">
+                    <button
+                      onClick={() => openModalForPo(p)}
+                      className="rounded-lg bg-slate-900 px-2.5 py-1 text-xs font-semibold text-white hover:bg-slate-800"
+                    >
+                      Input Invoice
+                    </button>
+                  </td>
+                </tr>
+              ))
+            )}
+          </tbody>
+        </table>
+      </div>
+
+      {/* Filter & Tabel Invoice */}
+      <div className="flex flex-wrap items-center gap-2">
         {["ALL", "PENDING_GR", "MATCHED", "MISMATCH", "READY_AP"].map((st) => (
           <button
             key={st}
@@ -178,8 +297,6 @@ export default function InvoiceVerificationPage() {
           </button>
         ))}
       </div>
-
-      {error && <div className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">{error}</div>}
 
       <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
         <table className="w-full min-w-[980px] border-collapse text-left text-sm">
@@ -267,6 +384,26 @@ export default function InvoiceVerificationPage() {
                   ))}
                 </select>
               </label>
+
+              {selectedPo && (
+                <div className="flex items-center justify-between rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs">
+                  <div>
+                    <span className="text-slate-500">Total PO: </span>
+                    <span className="font-mono font-semibold text-slate-900">{fmtRp(selectedPo.total_po)}</span>
+                    <span className="mx-2 text-slate-300">|</span>
+                    <span className="text-slate-500">GR: </span>
+                    <span className="font-medium text-slate-700">{selectedPo.status_terima}</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setNilaiInvoice(String(selectedPo.total_po))}
+                    className="font-semibold text-indigo-600 hover:underline"
+                  >
+                    Samakan
+                  </button>
+                </div>
+              )}
+
               <div className="grid gap-3 sm:grid-cols-2">
                 <label className="block">
                   <span className="text-xs font-medium text-slate-600">No. Invoice *</span>
