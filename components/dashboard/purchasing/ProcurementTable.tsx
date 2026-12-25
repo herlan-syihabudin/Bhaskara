@@ -8,6 +8,8 @@ import type { PurchasingSummary } from "@/lib/types/purchasing";
 type SortKey = "project_id" | "jumlahItem";
 type FilterKey = "SEMUA" | "BERJALAN" | "DONE";
 
+type StatusBucket = "DONE" | "HOLD_CANCEL" | "BERJALAN";
+
 const FILTERS: { key: FilterKey; label: string }[] = [
   { key: "SEMUA", label: "SEMUA" },
   { key: "BERJALAN", label: "BERJALAN" },
@@ -18,13 +20,32 @@ function normalizeStatus(status: string | undefined) {
   return String(status || "PENDING").trim().toUpperCase();
 }
 
+function classifyBucket(status: string): StatusBucket {
+  if (status === "DONE" || status === "SELESAI" || status === "CLOSED") {
+    return "DONE";
+  }
+  if (
+    status === "CANCEL" ||
+    status === "CANCELLED" ||
+    status === "REJECTED" ||
+    status === "HOLD"
+  ) {
+    return "HOLD_CANCEL";
+  }
+  return "BERJALAN";
+}
+
 function isDoneStatus(status: string) {
-  return status === "DONE" || status === "SELESAI" || status === "CLOSED";
+  return classifyBucket(status) === "DONE";
 }
 
 function getStatusBadge(status: string) {
-  if (isDoneStatus(status)) {
+  const bucket = classifyBucket(status);
+  if (bucket === "DONE") {
     return "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200";
+  }
+  if (bucket === "HOLD_CANCEL") {
+    return "bg-rose-50 text-rose-700 ring-1 ring-rose-200";
   }
   if (
     status === "PARTIAL" ||
@@ -33,9 +54,6 @@ function getStatusBadge(status: string) {
     status === "ORDERED"
   ) {
     return "bg-indigo-50 text-indigo-700 ring-1 ring-indigo-200";
-  }
-  if (status === "CANCEL" || status === "CANCELLED" || status === "REJECTED" || status === "HOLD") {
-    return "bg-rose-50 text-rose-700 ring-1 ring-rose-200";
   }
   return "bg-amber-50 text-amber-700 ring-1 ring-amber-200";
 }
@@ -54,8 +72,9 @@ export default function ProcurementTable({
     let done = 0;
     let berjalan = 0;
     items.forEach((item) => {
-      if (isDoneStatus(normalizeStatus(item.status))) done += 1;
-      else berjalan += 1;
+      const bucket = classifyBucket(normalizeStatus(item.status));
+      if (bucket === "DONE") done += 1;
+      else if (bucket === "BERJALAN") berjalan += 1;
     });
     return { SEMUA: items.length, BERJALAN: berjalan, DONE: done };
   }, [items]);
@@ -66,7 +85,9 @@ export default function ProcurementTable({
     return items
       .map((item, idx) => {
         const projectId = String(item.project_id || "").trim();
-        const projectName = item.project_name ? String(item.project_name).trim() : "";
+        const projectName = item.project_name
+          ? String(item.project_name).trim()
+          : "";
         const jumlahItem = Number(item.jumlahItem) || 0;
         const status = normalizeStatus(item.status);
 
@@ -80,8 +101,9 @@ export default function ProcurementTable({
         };
       })
       .filter((r) => {
-        if (filter === "DONE" && !r.done) return false;
-        if (filter === "BERJALAN" && r.done) return false;
+        const bucket = classifyBucket(r.status);
+        if (filter === "DONE" && bucket !== "DONE") return false;
+        if (filter === "BERJALAN" && bucket !== "BERJALAN") return false;
         if (!q) return true;
         return (
           r.projectId.toLowerCase().includes(q) ||
