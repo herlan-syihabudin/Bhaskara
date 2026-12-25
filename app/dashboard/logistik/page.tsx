@@ -16,6 +16,7 @@ export const dynamic = "force-dynamic";
 
 type LogistikSummaryItem = {
   project_id: string;
+  project_name?: string;
   totalItem: number;
   status: string;
   lastUpdate?: string;
@@ -84,23 +85,40 @@ async function getLogistikSummary(): Promise<{
     }
 
     const json = await res.json();
+    const projectMap = new Map<string, string>();
 
-    // Dukungan 1: sudah berbentuk array summary [{ project_id, totalItem, status }]
+    if (json?.projects && typeof json.projects === "object") {
+      for (const [k, v] of Object.entries(json.projects as Record<string, unknown>)) {
+        const key = safeStr(k).trim().toLowerCase();
+        const name = safeStr(v).trim();
+        if (key && name) projectMap.set(key, name);
+      }
+    }
+
     if (Array.isArray(json)) {
       return { data: json, error: null };
     }
 
-    // Dukungan 2: berbentuk { items: [...] } dari LOGISTIK -> agregasi per project_id
     const rawItems = Array.isArray(json?.items) ? json.items : [];
     const grouped = new Map<
       string,
-      { statuses: string[]; count: number; lastUpdate: string }
+      {
+        project_id: string;
+        project_name: string;
+        statuses: string[];
+        count: number;
+        lastUpdate: string;
+      }
     >();
 
     for (const r of rawItems) {
       const pid = safeStr(r?.project_id).trim();
       if (!pid) continue;
-      const entry = grouped.get(pid) ?? {
+      const key = pid.toLowerCase();
+      const entry = grouped.get(key) ?? {
+        project_id: pid,
+        project_name:
+          safeStr(r?.project_name).trim() || projectMap.get(key) || "",
         statuses: [],
         count: 0,
         lastUpdate: "",
@@ -112,17 +130,23 @@ async function getLogistikSummary(): Promise<{
       if (dt && (!entry.lastUpdate || dt > entry.lastUpdate)) {
         entry.lastUpdate = dt;
       }
-      grouped.set(pid, entry);
+      grouped.set(key, entry);
     }
 
-    const summary: LogistikSummaryItem[] = Array.from(grouped.entries())
-      .map(([project_id, v]) => ({
-        project_id,
+    const summary: LogistikSummaryItem[] = Array.from(grouped.values())
+      .map((v) => ({
+        project_id: v.project_id,
+        project_name: v.project_name,
         totalItem: v.count,
         status: classifyProjectStatus(v.statuses),
         lastUpdate: v.lastUpdate,
       }))
-      .sort((a, b) => a.project_id.localeCompare(b.project_id, "id"));
+      .sort((a, b) =>
+        (a.project_name || a.project_id).localeCompare(
+          b.project_name || b.project_id,
+          "id"
+        )
+      );
 
     return { data: summary, error: null };
   } catch (err) {
@@ -186,7 +210,6 @@ export default async function LogistikDashboardPage() {
 
   return (
     <section className="space-y-6">
-      {/* Header Row */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <p className="text-xs font-semibold uppercase tracking-widest text-indigo-600">
@@ -219,7 +242,6 @@ export default async function LogistikDashboardPage() {
         </div>
       </div>
 
-      {/* API Error Banner */}
       {error && (
         <div className="flex items-start gap-3 rounded-2xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800">
           <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-rose-600" />
@@ -230,7 +252,6 @@ export default async function LogistikDashboardPage() {
         </div>
       )}
 
-      {/* KPI */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <KpiCard
           title="Total Proyek"
@@ -274,7 +295,6 @@ export default async function LogistikDashboardPage() {
         />
       </div>
 
-      {/* Table */}
       <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
         <div className="border-b border-slate-200 p-5">
           <h2 className="text-base font-semibold text-slate-900">
@@ -290,7 +310,7 @@ export default async function LogistikDashboardPage() {
           <table className="w-full min-w-[680px] border-collapse text-left text-sm">
             <thead>
               <tr className="border-b border-slate-200 bg-slate-50/80 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-                <th className="px-5 py-3">Kode Proyek</th>
+                <th className="px-5 py-3">Proyek</th>
                 <th className="px-4 py-3 text-center">Total Item</th>
                 <th className="px-4 py-3 text-center">Status</th>
                 <th className="px-4 py-3 text-right">Last Update</th>
@@ -316,8 +336,17 @@ export default async function LogistikDashboardPage() {
                       key={p.project_id}
                       className="transition hover:bg-slate-50/80"
                     >
-                      <td className="px-5 py-3.5 font-semibold text-slate-900">
-                        {p.project_id}
+                      <td className="px-5 py-3.5">
+                        <div className="flex flex-col">
+                          <span className="font-semibold text-slate-900">
+                            {p.project_name || p.project_id}
+                          </span>
+                          {p.project_name && (
+                            <span className="text-xs text-slate-500">
+                              {p.project_id}
+                            </span>
+                          )}
+                        </div>
                       </td>
                       <td className="px-4 py-3.5 text-center tabular-nums text-slate-700">
                         {new Intl.NumberFormat("id-ID").format(
