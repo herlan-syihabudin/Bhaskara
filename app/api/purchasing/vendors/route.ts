@@ -1,327 +1,447 @@
+
+import { NextRequest, NextResponse } from "next/server";
+import { z } from "zod";
+import { sheets, SHEET_ID } from "@/lib/googleSheets";
+
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-import { NextRequest, NextResponse } from "next/server";
-import { google } from "googleapis";
+const TAB_NAME = process.env.GS_TAB_MASTER_VENDOR || "MASTER_VENDOR";
+const RANGE = `${TAB_NAME}!A:Q`;
+const DATA_RANGE = `${TAB_NAME}!A2:Q`;
 
-const RANGE = "MASTER_VENDOR!A1:Q1000";
+const VENDOR_STATUSES = [
+  "PENDING_VERIFY",
+  "ACTIVE",
+  "INACTIVE",
+  "BLACKLIST",
+] as const;
 
-function safeStr(v: unknown): string {
-  return typeof v === "string" ? v : v == null ? "" : String(v);
+const VendorFieldsSchema = z.object({
+  nama_vendor: z.string().trim().min(2, "Nama vendor minimal 2 karakter"),
+  kategori: z.string().trim().default("Material"),
+  pic_nama: z.string().trim().default(""),
+  no_tlp: z.string().trim().default(""),
+  email: z.string().trim().email("Format email tidak valid").or(z.literal("")).default(""),
+  alamat: z.string().trim().default(""),
+  kota: z.string().trim().default(""),
+  bank: z.string().trim().default(""),
+  no_rekening: z.string().trim().default(""),
+  atas_nama: z.string().trim().default(""),
+  npwp: z.string().trim().default(""),
+  no_sbu_kualifikasi: z.string().trim().default(""),
+  tarif_pph: z.string().trim().default(""),
+  top_hari: z.string().trim().regex(/^\d+$/, "TOP harus berupa angka").default("30"),
+  catatan: z.string().trim().default(""),
+});
+
+const CreateVendorSchema = VendorFieldsSchema;
+
+const UpdateVendorSchema = VendorFieldsSchema.partial().extend({
+  rowNumber: z.number().int().min(2),
+  status: z.enum(VENDOR_STATUSES).optional(),
+});
+
+type VendorFields = z.infer<typeof VendorFieldsSchema>;
+
+type VendorRecord = VendorFields & {
+  vendor_id: string;
+  status: (typeof VENDOR_STATUSES)[number];
+};
+
+function safeStr(value: unknown): string {
+  return String(value ?? "").trim();
 }
 
-function normalizeKey(v: unknown): string {
-  return safeStr(v)
+function normalizeKey(value: unknown): string {
+  return safeStr(value)
     .toLowerCase()
     .replace(/[^a-z0-9]/g, "");
 }
 
-function categoryCode(kategori: string): string {
-  const k = kategori.trim().toLowerCase();
-  if (k.includes("subkon") || k.includes("mandor")) return "SBK";
-  if (k.includes("mat") || k.includes("supplier") || k.includes("barang"))
-    return "MAT";
-  if (k.includes("jasa") || k.includes("sewa") || k.includes("alat"))
-    return "JSA";
-  return "VND";
+function normalizeStatus(value: unknown): VendorRecord["status"] {
+  const status = safeStr(value).toUpperCase();
+
+  if (status === "ACTIVE" || status === "AKTIF") return "ACTIVE";
+  if (status === "INACTIVE" || status === "NONAKTIF") return "INACTIVE";
+  if (status === "BLACKLIST") return "BLACKLIST";
+
+  return "PENDING_VERIFY";
 }
 
-function generateSmartVendorId(existingIds: string[], kategori: string): string {
-  const prefix = categoryCode(kategori);
-  const used = new Set(existingIds.map((id) => id.trim().toUpperCase()));
-
-  let maxGlobal = 0;
-  let maxPrefix = 0;
-
-  for (const id of existingIds) {
-    const clean = id.trim().toUpperCase();
-    const globalMatch = clean.match(/(\d+)$/);
-    if (globalMatch) {
-      const n = Number(globalMatch[1]);
-      if (n > maxGlobal) maxGlobal = n;
-    }
-    const scopedMatch = clean.match(new RegExp(`^${prefix}-(\\d+)$`));
-    if (scopedMatch) {
-      const n = Number(scopedMatch[1]);
-      if (n > maxPrefix) maxPrefix = n;
-    }
-  }
-
-  // Pakai VND-XXX kalau mayoritas data lama masih VND-XXX,
-  // atau ganti ke `${prefix}-XXX` kalau mau prefix per kategori.
-  let nextNum = Math.max(maxGlobal, maxPrefix) + 1;
-  let candidate = `VND-${String(nextNum).padStart(3, "0")}`;
-  while (used.has(candidate)) {
-    nextNum += 1;
-    candidate = `VND-${String(nextNum).padStart(3, "0")}`;
-  }
-  return candidate;
+function rowToVendor(row: unknown[]): VendorRecord {
+  return {
+    vendor_id: safeStr(row[0]),
+    nama_vendor: safeStr(row[1]),
+    kategori: safeStr(row[2]) || "Material",
+    pic_nama: safeStr(row[3]),
+    no_tlp: safeStr(row[4]),
+    email: safeStr(row[5]),
+    alamat: safeStr(row[6]),
+    kota: safeStr(row[7]),
+    bank: safeStr(row[8]),
+    no_rekening: safeStr(row[9]),
+    atas_nama: safeStr(row[10]),
+    npwp: safeStr(row[11]),
+    no_sbu_kualifikasi: safeStr(row[12]),
+    tarif_pph: safeStr(row[13]),
+    top_hari: safeStr(row[14]) || "30",
+    status: normalizeStatus(row[15]),
+    catatan: safeStr(row[16]),
+  };
 }
 
-function getSheetsClient(writable: boolean) {
-  const clientEmail = process.env.GS_CLIENT_EMAIL;
-  const privateKey = process.env.GS_PRIVATE_KEY;
+function vendorToRow(vendor: VendorRecord): string[] {
+  return [
+    vendor.vendor_id,
+    vendor.nama_vendor,
+    vendor.kategori,
+    vendor.pic_nama,
+    vendor.no_tlp,
+    vendor.email,
+    vendor.alamat,
+    vendor.kota,
+    vendor.bank,
+    vendor.no_rekening,
+    vendor.atas_nama,
+    vendor.npwp,
+    vendor.no_sbu_kualifikasi,
+    vendor.tarif_pph,
+    vendor.top_hari,
+    vendor.status,
+    vendor.catatan,
+  ];
+}
 
-  if (!clientEmail || !privateKey) {
-    throw new Error(
-      "Environment GS_CLIENT_EMAIL / GS_PRIVATE_KEY belum diatur."
-    );
+function getMissingVendorFields(vendor: VendorRecord): string[] {
+  const missing: string[] = [];
+
+  if (!vendor.nama_vendor) missing.push("Nama Vendor");
+  if (!vendor.kategori) missing.push("Kategori");
+  if (!vendor.alamat) missing.push("Alamat");
+  if (!vendor.kota) missing.push("Kota");
+
+  if (!vendor.no_tlp && !vendor.email) {
+    missing.push("Nomor Telepon atau Email");
   }
 
-  const normalizedPrivateKey = privateKey
-    .replace(/^["']|["']$/g, "")
-    .replace(/\\n/g, "\n")
-    .trim();
+  if (!vendor.npwp) missing.push("NPWP");
+  if (!vendor.bank) missing.push("Bank");
+  if (!vendor.no_rekening) missing.push("Nomor Rekening");
+  if (!vendor.atas_nama) missing.push("Nama Pemilik Rekening");
+  if (!vendor.tarif_pph) missing.push("Tarif PPh");
 
-  const auth = new google.auth.GoogleAuth({
-    credentials: {
-      client_email: clientEmail,
-      private_key: normalizedPrivateKey,
-    },
-    scopes: [
-      writable
-        ? "https://www.googleapis.com/auth/spreadsheets"
-        : "https://www.googleapis.com/auth/spreadsheets.readonly",
-    ],
+  return missing;
+}
+
+function generateVendorId(rows: unknown[][]): string {
+  let maxNumber = 0;
+
+  for (const row of rows) {
+    const id = safeStr(row[0]);
+    const match = id.match(/^VND-(\d+)$/i);
+
+    if (match) {
+      maxNumber = Math.max(maxNumber, Number(match[1]));
+    }
+  }
+
+  return `VND-${String(maxNumber + 1).padStart(4, "0")}`;
+}
+
+function isDuplicate(
+  candidate: VendorRecord,
+  existing: VendorRecord[],
+): VendorRecord | undefined {
+  const candidateName = normalizeKey(candidate.nama_vendor);
+  const candidateNpwp = normalizeKey(candidate.npwp);
+  const candidateAccount = normalizeKey(candidate.no_rekening);
+  const candidateBank = normalizeKey(candidate.bank);
+
+  return existing.find((vendor) => {
+    const sameName =
+      candidateName && normalizeKey(vendor.nama_vendor) === candidateName;
+
+    const sameNpwp =
+      candidateNpwp && normalizeKey(vendor.npwp) === candidateNpwp;
+
+    const sameAccount =
+      candidateAccount &&
+      candidateBank &&
+      normalizeKey(vendor.no_rekening) === candidateAccount &&
+      normalizeKey(vendor.bank) === candidateBank;
+
+    return Boolean(sameName || sameNpwp || sameAccount);
   });
-
-  return google.sheets({ version: "v4", auth });
 }
 
-/* ============================================================
-   GET /api/purchasing/vendors
-   ============================================================ */
-export async function GET() {
-  try {
-    const sheetId = process.env.GS_SHEET_ID;
-    if (!sheetId) {
-      return NextResponse.json(
-        { error: "Environment GS_SHEET_ID belum diatur." },
-        { status: 500 }
-      );
-    }
+function withCompleteness(vendor: VendorRecord) {
+  const missingFields = getMissingVendorFields(vendor);
 
-    const sheets = getSheetsClient(false);
-    const res = await sheets.spreadsheets.values.get({
-      spreadsheetId: sheetId,
+  return {
+    ...vendor,
+    is_complete: missingFields.length === 0,
+    missing_fields: missingFields,
+  };
+}
+
+function errorResponse(error: unknown) {
+  console.error("MASTER_VENDOR API error:", error);
+
+  return NextResponse.json(
+    { success: false, message: "Terjadi kesalahan pada server." },
+    { status: 500 },
+  );
+}
+
+// GET: Daftar vendor
+export async function GET(request: NextRequest) {
+  try {
+    const { searchParams } = new URL(request.url);
+
+    const search = safeStr(searchParams.get("search")).toLowerCase();
+    const statusFilter = safeStr(searchParams.get("status")).toUpperCase();
+    const completenessFilter = safeStr(searchParams.get("completeness")).toUpperCase();
+
+    const response = await sheets.spreadsheets.values.get({
+      spreadsheetId: SHEET_ID,
       range: RANGE,
     });
 
-    const [, ...rows] = res.data.values ?? [];
+    const rows = response.data.values ?? [];
+    const vendors = rows.slice(1).map(rowToVendor);
 
-    const items = rows
-      .map((r, idx) => ({
-        rowNumber: idx + 2,
-        vendor_id: safeStr(r?.[0]).trim(),
-        nama_vendor: safeStr(r?.[1]).trim(),
-        kategori: safeStr(r?.[2]).trim(),
-        pic_nama: safeStr(r?.[3]).trim(),
-        no_tlp: safeStr(r?.[4]).trim(),
-        email: safeStr(r?.[5]).trim(),
-        alamat: safeStr(r?.[6]).trim(),
-        kota: safeStr(r?.[7]).trim(),
-        bank: safeStr(r?.[8]).trim(),
-        no_rekening: safeStr(r?.[9]).trim(),
-        atas_nama: safeStr(r?.[10]).trim(),
-        npwp: safeStr(r?.[11]).trim(),
-        no_sbu_kualifikasi: safeStr(r?.[12]).trim(),
-        tarif_pph: safeStr(r?.[13]).trim(),
-        top_hari: safeStr(r?.[14]).trim(),
-        status: safeStr(r?.[15]).trim() || "ACTIVE",
-        catatan: safeStr(r?.[16]).trim(),
-      }))
-      .filter((v) => v.vendor_id || v.nama_vendor);
+    const filtered = vendors
+      .map(withCompleteness)
+      .filter((vendor) => {
+        if (
+          statusFilter &&
+          statusFilter !== "ALL" &&
+          vendor.status !== statusFilter
+        ) {
+          return false;
+        }
 
-    return NextResponse.json({ items });
-  } catch (err) {
-    console.error("VENDORS GET ERROR:", err);
-    return NextResponse.json(
-      { error: "Gagal mengambil data MASTER_VENDOR." },
-      { status: 500 }
-    );
+        if (
+          completenessFilter === "COMPLETE" &&
+          !vendor.is_complete
+        ) {
+          return false;
+        }
+
+        if (
+          completenessFilter === "INCOMPLETE" &&
+          vendor.is_complete
+        ) {
+          return false;
+        }
+
+        if (search) {
+          const searchable = [
+            vendor.vendor_id,
+            vendor.nama_vendor,
+            vendor.kategori,
+            vendor.pic_nama,
+            vendor.no_tlp,
+            vendor.email,
+            vendor.kota,
+            vendor.npwp,
+          ]
+            .join(" ")
+            .toLowerCase();
+
+          if (!searchable.includes(search)) return false;
+        }
+
+        return true;
+      });
+
+    return NextResponse.json({
+      success: true,
+      total: filtered.length,
+      data: filtered,
+    });
+  } catch (error) {
+    return errorResponse(error);
   }
 }
 
-/* ============================================================
-   POST /api/purchasing/vendors
-   Body: 17 kolom + forceCreate?: boolean
-   - vendor_id selalu server-generated (body.vendor_id diabaikan)
-   - kalau ada duplikat dan forceCreate != true -> 409 DUPLICATE_WARNING
-   ============================================================ */
-export async function POST(req: NextRequest) {
+// POST: Registrasi vendor baru
+export async function POST(request: NextRequest) {
   try {
-    const sheetId = process.env.GS_SHEET_ID;
-    if (!sheetId) {
-      return NextResponse.json(
-        { error: "Environment GS_SHEET_ID belum diatur." },
-        { status: 500 }
-      );
-    }
+    const body = await request.json();
+    const parsed = CreateVendorSchema.safeParse(body);
 
-    const body = await req.json();
-    const nama_vendor = safeStr(body?.nama_vendor).trim();
-    if (!nama_vendor) {
-      return NextResponse.json(
-        { error: "nama_vendor wajib diisi." },
-        { status: 400 }
-      );
-    }
-
-    const sheets = getSheetsClient(true);
-
-    /* ---------- Ambil existing rows A2:Q1000 ---------- */
-    const existingRes = await sheets.spreadsheets.values.get({
-      spreadsheetId: sheetId,
-      range: "MASTER_VENDOR!A2:Q1000",
-    });
-    const existingRows = existingRes.data.values ?? [];
-
-    const existingIds = existingRows
-      .map((r) => safeStr(r?.[0]).trim())
-      .filter(Boolean);
-
-    /* ---------- Cek duplikat ---------- */
-    const targetNormName = normalizeKey(nama_vendor);
-    const targetNpwp = normalizeKey(body?.npwp);
-    const targetRek = normalizeKey(body?.no_rekening);
-
-    const duplicates = existingRows
-      .map((r, idx) => ({
-        rowNumber: idx + 2,
-        vendor_id: safeStr(r?.[0]).trim(),
-        nama_vendor: safeStr(r?.[1]).trim(),
-        npwp: safeStr(r?.[11]).trim(),
-        no_rekening: safeStr(r?.[9]).trim(),
-      }))
-      .filter((row) => {
-        const sameName =
-          targetNormName && normalizeKey(row.nama_vendor) === targetNormName;
-        const sameNpwp =
-          targetNpwp && normalizeKey(row.npwp) === targetNpwp;
-        const sameRek =
-          targetRek && normalizeKey(row.no_rekening) === targetRek;
-        return sameName || sameNpwp || sameRek;
-      });
-
-    const forceCreate = Boolean(body?.forceCreate);
-    if (duplicates.length > 0 && !forceCreate) {
+    if (!parsed.success) {
       return NextResponse.json(
         {
-          error: "Terdeteksi potensi vendor duplikat.",
-          code: "DUPLICATE_WARNING",
-          duplicates,
+          success: false,
+          message: "Data vendor tidak valid.",
+          errors: parsed.error.flatten(),
         },
-        { status: 409 }
+        { status: 400 },
       );
     }
 
-    /* ---------- Generate vendor_id (server-side) ---------- */
-    const vendor_id = generateSmartVendorId(
-      existingIds,
-      safeStr(body?.kategori)
-    );
+    const response = await sheets.spreadsheets.values.get({
+      spreadsheetId: SHEET_ID,
+      range: DATA_RANGE,
+    });
 
-    const rowValues = [
-      vendor_id,
-      nama_vendor,
-      safeStr(body?.kategori).trim(),
-      safeStr(body?.pic_nama).trim(),
-      safeStr(body?.no_tlp).trim(),
-      safeStr(body?.email).trim(),
-      safeStr(body?.alamat).trim(),
-      safeStr(body?.kota).trim(),
-      safeStr(body?.bank).trim(),
-      safeStr(body?.no_rekening).trim(),
-      safeStr(body?.atas_nama).trim(),
-      safeStr(body?.npwp).trim(),
-      safeStr(body?.no_sbu_kualifikasi).trim(),
-      safeStr(body?.tarif_pph).trim(),
-      safeStr(body?.top_hari).trim(),
-      safeStr(body?.status).trim() || "ACTIVE",
-      safeStr(body?.catatan).trim(),
-    ];
+    const rows = response.data.values ?? [];
+    const existingVendors = rows.map(rowToVendor);
+
+    const vendor: VendorRecord = {
+      vendor_id: generateVendorId(rows),
+      ...parsed.data,
+      status: "PENDING_VERIFY",
+    };
+
+    const duplicate = isDuplicate(vendor, existingVendors);
+
+    if (duplicate) {
+      return NextResponse.json(
+        {
+          success: false,
+          code: "DUPLICATE_VENDOR",
+          message: "Vendor terindikasi sudah terdaftar.",
+          duplicate: {
+            vendor_id: duplicate.vendor_id,
+            nama_vendor: duplicate.nama_vendor,
+            status: duplicate.status,
+          },
+        },
+        { status: 409 },
+      );
+    }
 
     await sheets.spreadsheets.values.append({
-      spreadsheetId: sheetId,
-      range: "MASTER_VENDOR!A:Q",
+      spreadsheetId: SHEET_ID,
+      range: DATA_RANGE,
       valueInputOption: "USER_ENTERED",
-      requestBody: { values: [rowValues] },
+      insertDataOption: "INSERT_ROWS",
+      requestBody: {
+        values: [vendorToRow(vendor)],
+      },
     });
 
     return NextResponse.json(
       {
-        ok: true,
-        vendor_id,
-        duplicates, // [] kalau tidak ada; terisi kalau forceCreate = true
+        success: true,
+        message: "Vendor berhasil didaftarkan dan menunggu verifikasi.",
+        data: withCompleteness(vendor),
       },
-      { status: 201 }
+      { status: 201 },
     );
-  } catch (err) {
-    console.error("VENDORS POST ERROR:", err);
-    return NextResponse.json(
-      { error: "Gagal menambahkan vendor baru." },
-      { status: 500 }
-    );
+  } catch (error) {
+    return errorResponse(error);
   }
 }
 
-/* ============================================================
-   PATCH /api/purchasing/vendors
-   Body: rowNumber + 17 kolom
-   ============================================================ */
-export async function PATCH(req: NextRequest) {
+// PATCH: Update data vendor
+export async function PATCH(request: NextRequest) {
   try {
-    const sheetId = process.env.GS_SHEET_ID;
-    if (!sheetId) {
+    const body = await request.json();
+    const parsed = UpdateVendorSchema.safeParse(body);
+
+    if (!parsed.success) {
       return NextResponse.json(
-        { error: "Environment GS_SHEET_ID belum diatur." },
-        { status: 500 }
+        {
+          success: false,
+          message: "Data update vendor tidak valid.",
+          errors: parsed.error.flatten(),
+        },
+        { status: 400 },
       );
     }
 
-    const body = await req.json();
-    const rowNumber = Number(body?.rowNumber);
-    if (!Number.isInteger(rowNumber) || rowNumber < 2) {
-      return NextResponse.json(
-        { error: "rowNumber tidak valid." },
-        { status: 400 }
-      );
-    }
+    const { rowNumber, status, ...updates } = parsed.data;
 
-    const rowValues = [
-      safeStr(body?.vendor_id).trim(),
-      safeStr(body?.nama_vendor).trim(),
-      safeStr(body?.kategori).trim(),
-      safeStr(body?.pic_nama).trim(),
-      safeStr(body?.no_tlp).trim(),
-      safeStr(body?.email).trim(),
-      safeStr(body?.alamat).trim(),
-      safeStr(body?.kota).trim(),
-      safeStr(body?.bank).trim(),
-      safeStr(body?.no_rekening).trim(),
-      safeStr(body?.atas_nama).trim(),
-      safeStr(body?.npwp).trim(),
-      safeStr(body?.no_sbu_kualifikasi).trim(),
-      safeStr(body?.tarif_pph).trim(),
-      safeStr(body?.top_hari).trim(),
-      safeStr(body?.status).trim() || "ACTIVE",
-      safeStr(body?.catatan).trim(),
-    ];
-
-    const sheets = getSheetsClient(true);
-    await sheets.spreadsheets.values.update({
-      spreadsheetId: sheetId,
-      range: `MASTER_VENDOR!A${rowNumber}:Q${rowNumber}`,
-      valueInputOption: "USER_ENTERED",
-      requestBody: { values: [rowValues] },
+    const currentResponse = await sheets.spreadsheets.values.get({
+      spreadsheetId: SHEET_ID,
+      range: `${TAB_NAME}!A${rowNumber}:Q${rowNumber}`,
     });
 
-    return NextResponse.json({ ok: true, rowNumber });
-  } catch (err) {
-    console.error("VENDORS PATCH ERROR:", err);
-    return NextResponse.json(
-      { error: "Gagal memperbarui data vendor." },
-      { status: 500 }
-    );
+    const currentRow = currentResponse.data.values?.[0];
+
+    if (!currentRow || currentRow.length === 0) {
+      return NextResponse.json(
+        { success: false, message: "Vendor tidak ditemukan." },
+        { status: 404 },
+      );
+    }
+
+    const currentVendor = rowToVendor(currentRow);
+
+    const updatedVendor: VendorRecord = {
+      ...currentVendor,
+      ...updates,
+      status: status ?? currentVendor.status,
+    };
+
+    if (updatedVendor.status === "ACTIVE") {
+      const missingFields = getMissingVendorFields(updatedVendor);
+
+      if (missingFields.length > 0) {
+        return NextResponse.json(
+          {
+            success: false,
+            code: "INCOMPLETE_VENDOR",
+            message: "Vendor belum dapat diaktifkan karena data belum lengkap.",
+            missing_fields: missingFields,
+          },
+          { status: 422 },
+        );
+      }
+    }
+
+    // Cek duplikasi terhadap vendor lain sebelum menyimpan perubahan.
+    const allResponse = await sheets.spreadsheets.values.get({
+      spreadsheetId: SHEET_ID,
+      range: DATA_RANGE,
+    });
+
+    const allRows = allResponse.data.values ?? [];
+    const otherVendors = allRows
+      .map((row, index) => ({
+        rowNumber: index + 2,
+        vendor: rowToVendor(row),
+      }))
+      .filter((item) => item.rowNumber !== rowNumber)
+      .map((item) => item.vendor);
+
+    const duplicate = isDuplicate(updatedVendor, otherVendors);
+
+    if (duplicate) {
+      return NextResponse.json(
+        {
+          success: false,
+          code: "DUPLICATE_VENDOR",
+          message: "Perubahan ditolak karena data terindikasi duplikat.",
+          duplicate: {
+            vendor_id: duplicate.vendor_id,
+            nama_vendor: duplicate.nama_vendor,
+          },
+        },
+        { status: 409 },
+      );
+    }
+
+    await sheets.spreadsheets.values.update({
+      spreadsheetId: SHEET_ID,
+      range: `${TAB_NAME}!A${rowNumber}:Q${rowNumber}`,
+      valueInputOption: "USER_ENTERED",
+      requestBody: {
+        values: [vendorToRow(updatedVendor)],
+      },
+    });
+
+    return NextResponse.json({
+      success: true,
+      message: "Data vendor berhasil diperbarui.",
+      data: withCompleteness(updatedVendor),
+    });
+  } catch (error) {
+    return errorResponse(error);
   }
 }
