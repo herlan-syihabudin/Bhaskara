@@ -1,7 +1,8 @@
+
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import type { LucideIcon } from "lucide-react";
 import {
@@ -55,12 +56,14 @@ type NavLinkItem = {
   icon: LucideIcon;
   badge?: string | number;
   badgeTone?: "slate" | "rose" | "indigo";
+  comingSoon?: boolean;
 };
 
 type NavChildItem = {
   href: string;
   label: string;
   icon: LucideIcon;
+  comingSoon?: boolean;
 };
 
 type NavGroupItem = {
@@ -106,7 +109,10 @@ function buildSections(pendingApprovalCount = 0): NavSection[] {
           href: "/dashboard/approvals",
           label: "Antrean Approval",
           icon: ClipboardCheck,
-          badge: pendingApprovalCount > 0 ? pendingApprovalCount : undefined,
+          badge:
+            pendingApprovalCount > 0
+              ? pendingApprovalCount
+              : undefined,
           badgeTone: "rose",
         },
         {
@@ -232,6 +238,7 @@ function buildSections(pendingApprovalCount = 0): NavSection[] {
               href: "/dashboard/purchasing/invoices",
               label: "Invoice Verification",
               icon: BadgeCheck,
+              comingSoon: true,
             },
             {
               href: "/dashboard/purchasing/vendors",
@@ -248,7 +255,7 @@ function buildSections(pendingApprovalCount = 0): NavSection[] {
         },
         {
           href: "/dashboard/purchasing/items",
-          label: "Master Item",
+          label: "Item Master",
           icon: PackagePlus,
         },
         {
@@ -256,23 +263,6 @@ function buildSections(pendingApprovalCount = 0): NavSection[] {
           label: "Warehouse",
           icon: Warehouse,
           comingSoon: true,
-        },
-        {
-          href: "/dashboard/logistik",
-          label: "Logistics",
-          icon: Truck,
-        },
-      ],
-    },
-        {
-          href: "/dashboard/warehouse",
-          label: "Warehouse",
-          icon: Warehouse,
-        },
-        {
-          href: "/dashboard/logistik",
-          label: "Logistics",
-          icon: Truck,
         },
       ],
     },
@@ -398,9 +388,17 @@ function buildSections(pendingApprovalCount = 0): NavSection[] {
   ];
 }
 
-function badgeClass(tone: NavLinkItem["badgeTone"] = "slate") {
-  if (tone === "rose") return "bg-rose-50 text-rose-700 ring-1 ring-rose-200";
-  if (tone === "indigo") return "bg-indigo-50 text-indigo-700 ring-1 ring-indigo-200";
+function badgeClass(
+  tone: NavLinkItem["badgeTone"] = "slate"
+) {
+  if (tone === "rose") {
+    return "bg-rose-50 text-rose-700 ring-1 ring-rose-200";
+  }
+
+  if (tone === "indigo") {
+    return "bg-indigo-50 text-indigo-700 ring-1 ring-indigo-200";
+  }
+
   return "bg-slate-100 text-slate-600";
 }
 
@@ -412,21 +410,50 @@ export default function Sidebar({
   pendingApprovalCount = 0,
 }: SidebarProps) {
   const pathname = usePathname();
+  const searchParams = useSearchParams();
   const sections = buildSections(pendingApprovalCount);
 
-  // Default kosong agar sidebar tetap ringkas;
-  // grup yang sedang aktif otomatis terbuka lewat (openGroups[label] ?? childActive)
-  // dan langsung bisa ditutup di klik pertama.
-  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({});
+  const [openGroups, setOpenGroups] = useState<
+    Record<string, boolean>
+  >({});
 
   const isActive = (href?: string) => {
     if (!href) return false;
-    if (EXACT_MATCH_ROUTES.has(href)) return pathname === href;
-    return pathname === href || pathname.startsWith(`${href}/`);
+
+    const [path, query] = href.split("?");
+
+    if (EXACT_MATCH_ROUTES.has(path)) {
+      if (pathname !== path) return false;
+    } else {
+      if (
+        pathname !== path &&
+        !pathname.startsWith(`${path}/`)
+      ) {
+        return false;
+      }
+    }
+
+    if (query) {
+      const params = new URLSearchParams(query);
+
+      for (const [key, value] of params.entries()) {
+        if (searchParams.get(key) !== value) {
+          return false;
+        }
+      }
+    }
+
+    return true;
   };
 
-  const toggleGroup = (label: string, currentlyOpen: boolean) => {
-    setOpenGroups((prev) => ({ ...prev, [label]: !currentlyOpen }));
+  const toggleGroup = (
+    label: string,
+    currentlyOpen: boolean
+  ) => {
+    setOpenGroups((prev) => ({
+      ...prev,
+      [label]: !currentlyOpen,
+    }));
   };
 
   const navContent = (isMobileDrawer: boolean) => {
@@ -439,11 +466,14 @@ export default function Sidebar({
           <Link
             href="/dashboard"
             onClick={onCloseMobile}
-            className={`flex items-center gap-3 overflow-hidden ${mini ? "mx-auto" : ""}`}
+            className={`flex items-center gap-3 overflow-hidden ${
+              mini ? "mx-auto" : ""
+            }`}
           >
             <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-slate-900 text-white shadow-sm">
               <Building2 className="h-5 w-5" />
             </div>
+
             {!mini && (
               <div className="min-w-0">
                 <p className="truncate text-[10px] font-semibold uppercase tracking-[0.2em] text-indigo-600">
@@ -507,10 +537,78 @@ export default function Sidebar({
 
               <div className="space-y-0.5">
                 {section.items.map((item) => {
-                  // Single link
+                  // SINGLE LINK
                   if ("href" in item) {
                     const Icon = item.icon;
                     const active = isActive(item.href);
+
+                    const className = `group flex items-center rounded-xl transition ${
+                      mini
+                        ? "justify-center p-2.5"
+                        : "justify-between gap-2.5 px-3 py-2"
+                    } ${
+                      item.comingSoon
+                        ? "cursor-not-allowed text-slate-400"
+                        : active
+                          ? "bg-slate-900 font-medium text-white shadow-sm"
+                          : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                    }`;
+
+                    const content = (
+                      <>
+                        <span className="flex min-w-0 items-center gap-2.5">
+                          <Icon
+                            className={`h-4 w-4 shrink-0 ${
+                              active && !item.comingSoon
+                                ? "text-white"
+                                : "text-slate-400"
+                            }`}
+                          />
+                          {!mini && (
+                            <span className="truncate">
+                              {item.label}
+                            </span>
+                          )}
+                        </span>
+
+                        {!mini && item.comingSoon && (
+                          <span className="shrink-0 rounded-md bg-slate-100 px-1.5 py-0.5 text-[9px] font-semibold text-slate-500">
+                            Segera
+                          </span>
+                        )}
+
+                        {!mini &&
+                          !item.comingSoon &&
+                          item.badge !== undefined && (
+                            <span
+                              className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                                active
+                                  ? "bg-white/20 text-white"
+                                  : badgeClass(item.badgeTone)
+                              }`}
+                            >
+                              {item.badge}
+                            </span>
+                          )}
+                      </>
+                    );
+
+                    if (item.comingSoon) {
+                      return (
+                        <div
+                          key={item.href}
+                          title={
+                            mini
+                              ? `${item.label} - Segera`
+                              : undefined
+                          }
+                          aria-disabled="true"
+                          className={className}
+                        >
+                          {content}
+                        </div>
+                      );
+                    }
 
                     return (
                       <Link
@@ -518,45 +616,22 @@ export default function Sidebar({
                         href={item.href}
                         onClick={onCloseMobile}
                         title={mini ? item.label : undefined}
-                        className={`group flex items-center rounded-xl transition ${
-                          mini
-                            ? "justify-center p-2.5"
-                            : "justify-between gap-2.5 px-3 py-2"
-                        } ${
-                          active
-                            ? "bg-slate-900 font-medium text-white shadow-sm"
-                            : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
-                        }`}
+                        className={className}
                       >
-                        <span className="flex min-w-0 items-center gap-2.5">
-                          <Icon
-                            className={`h-4 w-4 shrink-0 ${
-                              active
-                                ? "text-white"
-                                : "text-slate-400 group-hover:text-slate-700"
-                            }`}
-                          />
-                          {!mini && <span className="truncate">{item.label}</span>}
-                        </span>
-                        {!mini && item.badge !== undefined && (
-                          <span
-                            className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold ${
-                              active
-                                ? "bg-white/20 text-white"
-                                : badgeClass(item.badgeTone)
-                            }`}
-                          >
-                            {item.badge}
-                          </span>
-                        )}
+                        {content}
                       </Link>
                     );
                   }
 
-                  // Collapsible group
+                  // COLLAPSIBLE GROUP
                   const GroupIcon = item.icon;
-                  const childActive = item.children.some((c) => isActive(c.href));
-                  const isOpen = openGroups[item.label] ?? childActive;
+
+                  const childActive = item.children.some(
+                    (child) => isActive(child.href)
+                  );
+
+                  const isOpen =
+                    openGroups[item.label] ?? childActive;
 
                   if (mini) {
                     return (
@@ -579,7 +654,9 @@ export default function Sidebar({
                     <div key={item.label}>
                       <button
                         type="button"
-                        onClick={() => toggleGroup(item.label, isOpen)}
+                        onClick={() =>
+                          toggleGroup(item.label, isOpen)
+                        }
                         aria-expanded={isOpen}
                         className={`group flex w-full items-center justify-between rounded-xl px-3 py-2 text-left transition ${
                           childActive
@@ -595,8 +672,11 @@ export default function Sidebar({
                                 : "text-slate-400 group-hover:text-slate-700"
                             }`}
                           />
-                          <span className="truncate">{item.label}</span>
+                          <span className="truncate">
+                            {item.label}
+                          </span>
                         </span>
+
                         <ChevronDown
                           className={`h-3.5 w-3.5 shrink-0 text-slate-400 transition-transform ${
                             isOpen ? "rotate-180" : ""
@@ -609,25 +689,57 @@ export default function Sidebar({
                           {item.children.map((child) => {
                             const ChildIcon = child.icon;
                             const active = isActive(child.href);
+
+                            const childClass = `group/child flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-[13px] transition ${
+                              child.comingSoon
+                                ? "cursor-not-allowed text-slate-400"
+                                : active
+                                  ? "bg-slate-900 font-medium text-white"
+                                  : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                            }`;
+
+                            const childContent = (
+                              <>
+                                <ChildIcon
+                                  className={`h-3.5 w-3.5 shrink-0 ${
+                                    active && !child.comingSoon
+                                      ? "text-white"
+                                      : "text-slate-400"
+                                  }`}
+                                />
+
+                                <span className="min-w-0 flex-1 truncate">
+                                  {child.label}
+                                </span>
+
+                                {child.comingSoon && (
+                                  <span className="shrink-0 rounded-md bg-slate-100 px-1.5 py-0.5 text-[9px] font-semibold text-slate-500">
+                                    Segera
+                                  </span>
+                                )}
+                              </>
+                            );
+
+                            if (child.comingSoon) {
+                              return (
+                                <div
+                                  key={child.href}
+                                  aria-disabled="true"
+                                  className={childClass}
+                                >
+                                  {childContent}
+                                </div>
+                              );
+                            }
+
                             return (
                               <Link
                                 key={child.href}
                                 href={child.href}
                                 onClick={onCloseMobile}
-                                className={`group/child flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-[13px] transition ${
-                                  active
-                                    ? "bg-slate-900 font-medium text-white"
-                                    : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
-                                }`}
+                                className={childClass}
                               >
-                                <ChildIcon
-                                  className={`h-3.5 w-3.5 shrink-0 ${
-                                    active
-                                      ? "text-white"
-                                      : "text-slate-400 group-hover/child:text-slate-700"
-                                  }`}
-                                />
-                                <span className="truncate">{child.label}</span>
+                                {childContent}
                               </Link>
                             );
                           })}
@@ -644,17 +756,21 @@ export default function Sidebar({
         {/* FOOTER */}
         <div className="border-t border-slate-200 p-3">
           {mini ? (
-            <p className="text-center text-[10px] font-semibold text-slate-400">BB</p>
+            <p className="text-center text-[10px] font-semibold text-slate-400">
+              BB
+            </p>
           ) : (
             <div className="rounded-xl bg-slate-50 px-3 py-2.5 ring-1 ring-slate-200/70">
               <div className="flex items-center justify-between">
                 <span className="text-[11px] font-semibold text-slate-700">
                   ERP Bhaskara v2.0
                 </span>
+
                 <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">
                   Live
                 </span>
               </div>
+
               <p className="mt-0.5 text-[11px] text-slate-500">
                 © {new Date().getFullYear()} PT Bhaskara Buana Mulya
               </p>
@@ -667,7 +783,7 @@ export default function Sidebar({
 
   return (
     <>
-      {/* Desktop Sidebar */}
+      {/* DESKTOP SIDEBAR */}
       <aside
         className={`hidden shrink-0 border-r border-slate-200 transition-[width] duration-200 lg:sticky lg:top-0 lg:block lg:h-screen ${
           collapsed ? "lg:w-[76px]" : "lg:w-64"
@@ -676,13 +792,14 @@ export default function Sidebar({
         {navContent(false)}
       </aside>
 
-      {/* Mobile Drawer */}
+      {/* MOBILE DRAWER */}
       {mobileOpen && (
         <div className="fixed inset-0 z-50 lg:hidden">
           <div
             className="absolute inset-0 bg-slate-900/40 backdrop-blur-sm"
             onClick={onCloseMobile}
           />
+
           <aside className="relative h-full w-72 max-w-[85vw] border-r border-slate-200 shadow-2xl">
             {navContent(true)}
           </aside>
