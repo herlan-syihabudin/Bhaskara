@@ -28,21 +28,6 @@ type EligibleMr = {
   catatan: string;
 };
 
-type PrLineItem = {
-  rowNumber: number;
-  pr_id: string;
-  mr_id: string;
-  project_id: string;
-  kode_item: string;
-  nama_item: string;
-  qty_pr: number;
-  satuan: string;
-  estimasi_harga_ref: number;
-  status_pr: string;
-  verified_by: string;
-  verified_at: string;
-};
-
 type PrRow = {
   rowNumber: number;
   pr_id: string;
@@ -55,19 +40,13 @@ type PrRow = {
   requested_by: string;
   approved_by: string;
   approved_at: string;
-  total_estimasi_ref?: number;
   catatan: string;
-  items?: PrLineItem[];
 };
 
-type PrStatusFilter =
-  | "ALL"
-  | "DRAFT"
-  | "SUBMITTED"
-  | "VERIFIED"
-  | "APPROVED"
-  | "REJECTED"
-  | "PO_ISSUED";
+type ItemOverride = {
+  kode_item: string;
+  estimasi_harga_ref: string;
+};
 
 function safeStr(v: unknown): string {
   return typeof v === "string" ? v : v == null ? "" : String(v);
@@ -87,17 +66,6 @@ function statusBadgeClass(status: string): string {
   return "bg-amber-50 text-amber-700 ring-1 ring-amber-200";
 }
 
-function priorityBadgeClass(prioritas: string): string {
-  const p = prioritas.trim().toUpperCase();
-  if (p === "URGENT") {
-    return "bg-rose-50 text-rose-700 ring-1 ring-rose-200";
-  }
-  if (p === "LOW") {
-    return "bg-slate-100 text-slate-600";
-  }
-  return "bg-sky-50 text-sky-700 ring-1 ring-sky-200";
-}
-
 export default function PurchaseRequisitionPage() {
   const [prs, setPrs] = useState<PrRow[]>([]);
   const [eligibleMr, setEligibleMr] = useState<EligibleMr[]>([]);
@@ -111,15 +79,17 @@ export default function PurchaseRequisitionPage() {
   } | null>(null);
 
   const [search, setSearch] = useState("");
-  const [statusFilter, setStatusFilter] = useState<PrStatusFilter>("ALL");
+  const [statusFilter, setStatusFilter] = useState("ALL");
 
-  // Multi-select MR untuk konversi ke PR
+  // Form / Modal Buat PR
   const [selectedMrIds, setSelectedMrIds] = useState<string[]>([]);
+  const [overrides, setOverrides] = useState<Record<string, ItemOverride>>({});
   const [createModalOpen, setCreateModalOpen] = useState(false);
   const [projectIdInput, setProjectIdInput] = useState("");
+  const [manualMrId, setManualMrId] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
-  // Aksi PATCH (Approve / Reject)
+  // Modal Approve / Reject
   const [actionTarget, setActionTarget] = useState<{
     pr_id: string;
     nextStatus: "APPROVED" | "REJECTED";
@@ -153,10 +123,7 @@ export default function PurchaseRequisitionPage() {
   const filteredPrs = useMemo(() => {
     const q = search.trim().toLowerCase();
     return prs.filter((p) => {
-      if (
-        statusFilter !== "ALL" &&
-        p.status.trim().toUpperCase() !== statusFilter
-      ) {
+      if (statusFilter !== "ALL" && p.status.toUpperCase() !== statusFilter) {
         return false;
       }
       if (!q) return true;
@@ -167,35 +134,69 @@ export default function PurchaseRequisitionPage() {
     });
   }, [prs, search, statusFilter]);
 
-  const counts = useMemo(() => {
-    return {
-      eligibleMr: eligibleMr.length,
-      submitted: prs.filter((p) => p.status.toUpperCase() === "SUBMITTED")
-        .length,
-      approved: prs.filter((p) =>
-        ["APPROVED", "VERIFIED"].includes(p.status.toUpperCase())
-      ).length,
-      total: prs.length,
-    };
-  }, [eligibleMr, prs]);
-
   function toggleMr(mrId: string) {
     setSelectedMrIds((prev) =>
       prev.includes(mrId) ? prev.filter((id) => id !== mrId) : [...prev, mrId]
     );
   }
 
-  function openCreatePrModal() {
-    if (selectedMrIds.length === 0) return;
-    const firstMr = eligibleMr.find((m) => m.mr_id === selectedMrIds[0]);
-    setProjectIdInput(firstMr?.project_id || "");
+  function openCreatePrModal(forceManual = false) {
+    const ids = forceManual ? [] : selectedMrIds;
+    const firstMr = eligibleMr.find((m) => m.mr_id === ids[0]);
+    setProjectIdInput(firstMr?.project_id || eligibleMr[0]?.project_id || "");
+    setManualMrId("");
     setFeedback(null);
     setCreateModalOpen(true);
   }
 
+  function setOverrideField(
+    mrId: string,
+    field: keyof ItemOverride,
+    value: string
+  ) {
+    setOverrides((prev) => ({
+      ...prev,
+      [mrId]: {
+        kode_item: prev[mrId]?.kode_item ?? "",
+        estimasi_harga_ref: prev[mrId]?.estimasi_harga_ref ?? "",
+        [field]: value,
+      },
+    }));
+  }
+
   async function handleCreatePr(e: React.FormEvent) {
     e.preventDefault();
-    if (selectedMrIds.length === 0 || !projectIdInput.trim()) return;
+    const mrIdsToSend =
+      selectedMrIds.length > 0
+        ? selectedMrIds
+        : manualMrId.trim()
+        ? [manualMrId.trim()]
+        : [];
+
+    if (mrIdsToSend.length === 0 || !projectIdInput.trim()) {
+      setFeedback({
+        type: "error",
+        text: "Pilih minimal 1 MR atau isi MR ID manual + Kode Proyek.",
+      });
+      return;
+    }
+
+    const itemOverridesPayload: Record<
+      string,
+      { kode_item?: string; estimasi_harga_ref?: number }
+    > = {};
+    for (const id of mrIdsToSend) {
+      const ov = overrides[id];
+      if (ov) {
+        const harga = Number(String(ov.estimasi_harga_ref).replace(/[^0-9.]/g, ""));
+        itemOverridesPayload[id] = {
+          ...(ov.kode_item.trim() ? { kode_item: ov.kode_item.trim() } : {}),
+          ...(ov.estimasi_harga_ref.trim() && Number.isFinite(harga)
+            ? { estimasi_harga_ref: harga }
+            : {}),
+        };
+      }
+    }
 
     setSubmitting(true);
     setFeedback(null);
@@ -204,8 +205,9 @@ export default function PurchaseRequisitionPage() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          mr_ids: selectedMrIds,
+          mr_ids: mrIdsToSend,
           project_id: projectIdInput.trim(),
+          item_overrides: itemOverridesPayload,
         }),
       });
       const json = await res.json().catch(() => ({}));
@@ -215,9 +217,10 @@ export default function PurchaseRequisitionPage() {
 
       setCreateModalOpen(false);
       setSelectedMrIds([]);
+      setManualMrId("");
       setFeedback({
         type: "success",
-        text: `Berhasil membuat ${json.pr_id} (${json.inserted_rows ?? json.linked_mr?.length ?? 0} baris masuk PR_REGISTER).`,
+        text: `Berhasil membuat ${json.pr_id} (${json.inserted_rows ?? mrIdsToSend.length} baris masuk PR_REGISTER).`,
       });
       await loadData();
     } catch (err) {
@@ -233,14 +236,10 @@ export default function PurchaseRequisitionPage() {
   async function handlePatchPr(e: React.FormEvent) {
     e.preventDefault();
     if (!actionTarget) return;
-
-    if (
-      actionTarget.nextStatus === "APPROVED" &&
-      !verifiedByInput.trim()
-    ) {
+    if (actionTarget.nextStatus === "APPROVED" && !verifiedByInput.trim()) {
       setFeedback({
         type: "error",
-        text: "Nama approver / verifikator wajib diisi saat menyetujui PR.",
+        text: "Verified By wajib diisi saat menyetujui PR.",
       });
       return;
     }
@@ -267,7 +266,7 @@ export default function PurchaseRequisitionPage() {
       setVerifiedByInput("");
       setFeedback({
         type: "success",
-        text: `Status ${json.pr_id} diubah menjadi ${json.status} (${json.updated_rows ?? 1} baris di PR_REGISTER).`,
+        text: `Status ${json.pr_id} diubah menjadi ${json.status}.`,
       });
       await loadData();
     } catch (err) {
@@ -279,6 +278,13 @@ export default function PurchaseRequisitionPage() {
       setPatching(false);
     }
   }
+
+  const activeModalMrIds =
+    selectedMrIds.length > 0
+      ? selectedMrIds
+      : manualMrId.trim()
+      ? [manualMrId.trim()]
+      : [];
 
   return (
     <section className="space-y-6">
@@ -298,8 +304,7 @@ export default function PurchaseRequisitionPage() {
           </h1>
           <p className="text-sm text-slate-500">
             Konversi <code>MATERIAL_REQUESTS</code> menjadi{" "}
-            <code>PR_REGISTER</code> (per item) dan kelola verifikasi sebelum
-            terbit PO.
+            <code>PR_REGISTER</code> (per item).
           </p>
         </div>
 
@@ -314,38 +319,32 @@ export default function PurchaseRequisitionPage() {
           </button>
           <button
             type="button"
-            disabled={selectedMrIds.length === 0 || prTabMissing}
-            onClick={openCreatePrModal}
-            className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-40"
+            onClick={() => openCreatePrModal(false)}
+            className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 text-xs font-semibold text-white hover:bg-slate-800"
           >
             <Plus className="h-4 w-4" />
-            Buat PR ({selectedMrIds.length})
+            {selectedMrIds.length > 0
+              ? `Buat PR (${selectedMrIds.length})`
+              : "Form Buat PR"}
           </button>
         </div>
       </div>
 
-      {/* Warning tab PR_REGISTER belum ada */}
       {prTabMissing && (
         <div className="flex items-start gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
           <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" />
           <div>
             <p className="font-semibold">
-              Tab <code>PR_REGISTER</code> belum ditemukan di Google Sheets
+              Tab <code>PR_REGISTER</code> belum terbaca di Google Sheets
             </p>
             <p className="mt-0.5 text-xs text-amber-800">
-              Buat tab baru bernama <code>PR_REGISTER</code> dengan header
-              A1:K1:{" "}
-              <code>
-                pr_id | mr_id | project_id | kode_item | nama_item | qty_pr |
-                satuan | estimasi_harga_ref | status_pr | verified_by |
-                verified_at
-              </code>
+              Pastikan tab <code>PR_REGISTER</code> ada di spreadsheet (header{" "}
+              <code>A1:K1</code>) dan sudah di-share ke Service Account.
             </p>
           </div>
         </div>
       )}
 
-      {/* Feedback Banner */}
       {feedback && (
         <div
           className={`rounded-xl border px-4 py-3 text-sm ${
@@ -364,43 +363,9 @@ export default function PurchaseRequisitionPage() {
         </div>
       )}
 
-      {/* KPI */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-          <p className="text-xs font-medium text-slate-500">
-            MR Siap Konversi PR
-          </p>
-          <p className="mt-1 text-2xl font-bold text-amber-700">
-            {counts.eligibleMr}
-          </p>
-        </div>
-        <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-          <p className="text-xs font-medium text-slate-500">
-            PR Menunggu Approval
-          </p>
-          <p className="mt-1 text-2xl font-bold text-indigo-700">
-            {counts.submitted}
-          </p>
-        </div>
-        <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-          <p className="text-xs font-medium text-slate-500">
-            PR Approved / Verified
-          </p>
-          <p className="mt-1 text-2xl font-bold text-emerald-700">
-            {counts.approved}
-          </p>
-        </div>
-        <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-          <p className="text-xs font-medium text-slate-500">Total PR</p>
-          <p className="mt-1 text-2xl font-bold text-slate-900">
-            {counts.total}
-          </p>
-        </div>
-      </div>
-
-      {/* Antrean MR siap jadi PR */}
+      {/* Antrean MR */}
       <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50 px-5 py-3">
+        <div className="flex items-center justify-between border-b border-slate-200 bg-slate-50 px-5 py-3">
           <h2 className="text-sm font-semibold text-slate-900">
             Antrean MR Siap Dijadikan PR ({eligibleMr.length})
           </h2>
@@ -410,7 +375,7 @@ export default function PurchaseRequisitionPage() {
               onClick={() => setSelectedMrIds([])}
               className="text-xs font-medium text-slate-600 hover:text-slate-900"
             >
-              Bersihkan pilihan ({selectedMrIds.length})
+              Reset pilihan ({selectedMrIds.length})
             </button>
           )}
         </div>
@@ -424,27 +389,21 @@ export default function PurchaseRequisitionPage() {
                 <th className="px-4 py-2.5">Proyek</th>
                 <th className="px-4 py-2.5">Item</th>
                 <th className="px-4 py-2.5 text-right">Qty</th>
-                <th className="px-4 py-2.5">Prioritas</th>
                 <th className="px-4 py-2.5">Status MR</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {loading ? (
                 <tr>
-                  <td
-                    colSpan={7}
-                    className="px-4 py-8 text-center text-slate-400"
-                  >
+                  <td colSpan={6} className="px-4 py-8 text-center text-slate-400">
                     Memuat antrean MR...
                   </td>
                 </tr>
               ) : eligibleMr.length === 0 ? (
                 <tr>
-                  <td
-                    colSpan={7}
-                    className="px-4 py-8 text-center text-slate-400"
-                  >
-                    Tidak ada MR yang menunggu dibuatkan PR.
+                  <td colSpan={6} className="px-4 py-8 text-center text-slate-400">
+                    Tidak ada MR eligible. Klik <strong>Form Buat PR</strong> untuk
+                    input MR ID manual.
                   </td>
                 </tr>
               ) : (
@@ -453,9 +412,7 @@ export default function PurchaseRequisitionPage() {
                   return (
                     <tr
                       key={m.rowNumber}
-                      className={
-                        checked ? "bg-indigo-50/50" : "hover:bg-slate-50/70"
-                      }
+                      className={checked ? "bg-indigo-50/50" : "hover:bg-slate-50/70"}
                     >
                       <td className="px-4 py-2.5 text-center">
                         <input
@@ -472,24 +429,10 @@ export default function PurchaseRequisitionPage() {
                         {m.project_id}
                       </td>
                       <td className="px-4 py-2.5 text-slate-800">
-                        <div>{m.nama_item || "—"}</div>
-                        {m.requester && (
-                          <div className="text-[11px] text-slate-500">
-                            Req: {m.requester}
-                          </div>
-                        )}
+                        {m.nama_item || "—"}
                       </td>
                       <td className="whitespace-nowrap px-4 py-2.5 text-right tabular-nums text-xs text-slate-700">
                         {m.qty} {m.satuan}
-                      </td>
-                      <td className="whitespace-nowrap px-4 py-2.5">
-                        <span
-                          className={`inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold ${priorityBadgeClass(
-                            m.prioritas
-                          )}`}
-                        >
-                          {m.prioritas}
-                        </span>
                       </td>
                       <td className="whitespace-nowrap px-4 py-2.5 text-xs font-medium text-amber-700">
                         {m.status}
@@ -527,9 +470,7 @@ export default function PurchaseRequisitionPage() {
             </div>
             <select
               value={statusFilter}
-              onChange={(e) =>
-                setStatusFilter(e.target.value as PrStatusFilter)
-              }
+              onChange={(e) => setStatusFilter(e.target.value)}
               className="h-9 rounded-xl border border-slate-200 bg-white px-3 text-xs font-medium"
             >
               <option value="ALL">Semua Status</option>
@@ -538,13 +479,12 @@ export default function PurchaseRequisitionPage() {
               <option value="APPROVED">APPROVED</option>
               <option value="REJECTED">REJECTED</option>
               <option value="PO_ISSUED">PO_ISSUED</option>
-              <option value="DRAFT">DRAFT</option>
             </select>
           </div>
         </div>
 
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[860px] border-collapse text-left text-sm">
+          <table className="w-full min-w-[780px] border-collapse text-left text-sm">
             <thead>
               <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
                 <th className="px-4 py-3">PR ID</th>
@@ -558,11 +498,8 @@ export default function PurchaseRequisitionPage() {
             <tbody className="divide-y divide-slate-100">
               {filteredPrs.length === 0 ? (
                 <tr>
-                  <td
-                    colSpan={6}
-                    className="px-4 py-8 text-center text-slate-400"
-                  >
-                    Belum ada data PR yang sesuai filter.
+                  <td colSpan={6} className="px-4 py-8 text-center text-slate-400">
+                    Belum ada data PR.
                   </td>
                 </tr>
               ) : (
@@ -570,13 +507,8 @@ export default function PurchaseRequisitionPage() {
                   const st = p.status.trim().toUpperCase();
                   return (
                     <tr key={p.pr_id} className="hover:bg-slate-50/70">
-                      <td className="whitespace-nowrap px-4 py-3">
-                        <div className="font-mono text-xs font-semibold text-slate-900">
-                          {p.pr_id}
-                        </div>
-                        <div className="text-[11px] text-slate-500">
-                          {p.tanggal || "—"}
-                        </div>
+                      <td className="whitespace-nowrap px-4 py-3 font-mono text-xs font-semibold text-slate-900">
+                        {p.pr_id}
                       </td>
                       <td className="whitespace-nowrap px-4 py-3 text-xs font-medium text-slate-700">
                         {p.project_id}
@@ -651,13 +583,13 @@ export default function PurchaseRequisitionPage() {
         </div>
       </div>
 
-      {/* Modal Buat PR */}
+      {/* Modal Form Buat PR */}
       {createModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs">
-          <div className="w-full max-w-lg rounded-2xl border border-slate-200 bg-white p-6 shadow-xl">
+          <div className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-2xl border border-slate-200 bg-white p-6 shadow-xl">
             <div className="flex items-center justify-between border-b border-slate-200 pb-3">
               <h2 className="text-lg font-bold text-slate-900">
-                Konversi MR ke PR
+                Form Buat PR (<code>PR_REGISTER</code>)
               </h2>
               <button
                 type="button"
@@ -669,15 +601,6 @@ export default function PurchaseRequisitionPage() {
             </div>
 
             <form onSubmit={handleCreatePr} className="mt-4 space-y-4 text-sm">
-              <div className="rounded-xl bg-slate-50 p-3 text-xs text-slate-700">
-                <p className="font-semibold text-slate-900">
-                  MR Dipilih ({selectedMrIds.length}):
-                </p>
-                <p className="mt-1 font-mono text-slate-600">
-                  {selectedMrIds.join(", ")}
-                </p>
-              </div>
-
               <label className="block">
                 <span className="text-xs font-medium text-slate-600">
                   Kode Proyek *
@@ -690,6 +613,61 @@ export default function PurchaseRequisitionPage() {
                   className="mt-1 h-10 w-full rounded-xl border border-slate-200 px-3"
                 />
               </label>
+
+              {selectedMrIds.length === 0 && (
+                <label className="block">
+                  <span className="text-xs font-medium text-slate-600">
+                    MR ID (jika belum centang dari tabel) *
+                  </span>
+                  <input
+                    value={manualMrId}
+                    onChange={(e) => setManualMrId(e.target.value)}
+                    placeholder="mis. MR-260504-001"
+                    className="mt-1 h-10 w-full rounded-xl border border-slate-200 px-3 font-mono"
+                  />
+                </label>
+              )}
+
+              {activeModalMrIds.length > 0 && (
+                <div className="space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-3">
+                  <p className="text-xs font-semibold text-slate-900">
+                    Detail Item ({activeModalMrIds.length}) — Opsional Kode &amp;
+                    Estimasi Harga Ref
+                  </p>
+                  {activeModalMrIds.map((id) => (
+                    <div
+                      key={id}
+                      className="grid gap-2 rounded-lg bg-white p-2.5 sm:grid-cols-3"
+                    >
+                      <div className="flex items-center font-mono text-xs font-semibold text-slate-800">
+                        {id}
+                      </div>
+                      <input
+                        value={overrides[id]?.kode_item ?? ""}
+                        onChange={(e) =>
+                          setOverrideField(id, "kode_item", e.target.value)
+                        }
+                        placeholder="Kode Item (opsional)"
+                        className="h-9 rounded-lg border border-slate-200 px-2.5 text-xs"
+                      />
+                      <input
+                        type="number"
+                        min={0}
+                        value={overrides[id]?.estimasi_harga_ref ?? ""}
+                        onChange={(e) =>
+                          setOverrideField(
+                            id,
+                            "estimasi_harga_ref",
+                            e.target.value
+                          )
+                        }
+                        placeholder="Est. Harga Ref (Rp)"
+                        className="h-9 rounded-lg border border-slate-200 px-2.5 text-xs"
+                      />
+                    </div>
+                  ))}
+                </div>
+              )}
 
               <div className="flex justify-end gap-2 border-t border-slate-200 pt-4">
                 <button
@@ -704,7 +682,7 @@ export default function PurchaseRequisitionPage() {
                   disabled={submitting}
                   className="h-9 rounded-xl bg-slate-900 px-4 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
                 >
-                  {submitting ? "Membuat PR..." : "Submit PR"}
+                  {submitting ? "Menyimpan..." : "Simpan ke PR_REGISTER"}
                 </button>
               </div>
             </form>
@@ -735,8 +713,7 @@ export default function PurchaseRequisitionPage() {
             <form onSubmit={handlePatchPr} className="mt-4 space-y-4 text-sm">
               <label className="block">
                 <span className="text-xs font-medium text-slate-600">
-                  Verified By{" "}
-                  {actionTarget.nextStatus === "APPROVED" ? "*" : "(Opsional)"}
+                  Verified By *
                 </span>
                 <input
                   required={actionTarget.nextStatus === "APPROVED"}
@@ -764,11 +741,7 @@ export default function PurchaseRequisitionPage() {
                       : "bg-rose-600 hover:bg-rose-700"
                   }`}
                 >
-                  {patching
-                    ? "Menyimpan..."
-                    : actionTarget.nextStatus === "APPROVED"
-                    ? "Konfirmasi Approve"
-                    : "Konfirmasi Reject"}
+                  {patching ? "Menyimpan..." : "Konfirmasi"}
                 </button>
               </div>
             </form>
