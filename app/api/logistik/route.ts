@@ -175,20 +175,6 @@ export async function GET(req: NextRequest) {
 
 /* ============================================================
    POST /api/logistik
-   Body:
-   {
-     rowNumber: number,           // wajib, >= 2
-     log_id?: string,             // guard konflik baris
-     mr_id?: string,              // guard konflik baris
-     project_id?: string,         // guard konflik baris
-     no_sj?: string,
-     tgl_terima?: string,         // default hari ini (YYYY-MM-DD)
-     qty_terima: number,          // wajib, >= 0
-     mode?: "PARTIAL" | "RECEIVED" | "Diterima (GR)",
-     status_terima?: string,      // override teks status
-     catatan?: string,            // opsional
-     file_url?: string            // opsional, tidak menimpa kalau kosong
-   }
    ============================================================ */
 export async function POST(req: NextRequest) {
   try {
@@ -212,7 +198,11 @@ export async function POST(req: NextRequest) {
     }
 
     const qtyNum = Number(body?.qty_terima);
-    if (body?.qty_terima === "" || body?.qty_terima == null || Number.isNaN(qtyNum)) {
+    if (
+      body?.qty_terima === "" ||
+      body?.qty_terima == null ||
+      Number.isNaN(qtyNum)
+    ) {
       return NextResponse.json(
         { error: "qty_terima wajib diisi dan harus berupa angka." },
         { status: 400 }
@@ -228,20 +218,35 @@ export async function POST(req: NextRequest) {
     /* ---------- Normalisasi input ---------- */
     const no_sj = safeStr(body?.no_sj).trim();
     const tgl_terima =
-      safeStr(body?.tgl_terima).trim() ||
-      new Date().toISOString().slice(0, 10);
+      safeStr(body?.tgl_terima).trim() || new Date().toISOString().slice(0, 10);
 
     const rawMode = safeStr(body?.mode).trim().toUpperCase();
-    const mode: "PARTIAL" | "RECEIVED" = rawMode === "PARTIAL" ? "PARTIAL" : "RECEIVED";
+    const mode: "PARTIAL" | "RECEIVED" =
+      rawMode === "PARTIAL" ? "PARTIAL" : "RECEIVED";
+
+    const catatan = safeStr(body?.catatan).trim();
+    const incomingFileUrl = safeStr(body?.file_url).trim();
+
+    /* ---------- Validasi aturan bisnis ---------- */
+    if (mode === "RECEIVED" && !no_sj) {
+      return NextResponse.json(
+        { error: "no_sj wajib diisi untuk konfirmasi Full Received." },
+        { status: 400 }
+      );
+    }
+
+    if (incomingFileUrl && !/^https?:\/\//i.test(incomingFileUrl)) {
+      return NextResponse.json(
+        { error: "file_url harus diawali http:// atau https://." },
+        { status: 400 }
+      );
+    }
 
     const status_terima =
       safeStr(body?.status_terima).trim() ||
       (mode === "PARTIAL"
         ? `Partial GR (SJ: ${no_sj || "-"})`
         : `Diterima (GR) - SJ: ${no_sj || "-"}`);
-
-    const catatan = safeStr(body?.catatan).trim();
-    const incomingFileUrl = safeStr(body?.file_url).trim();
 
     /* ---------- Ambil baris existing untuk guard & preserve ---------- */
     const sheets = getSheetsClient(true);
@@ -252,7 +257,6 @@ export async function POST(req: NextRequest) {
     });
     const existingRow = existingRowRes.data.values?.[0] ?? [];
 
-    // Guard: log_id / mr_id / project_id harus cocok kalau dikirim
     const expectedLogId = safeStr(body?.log_id).trim();
     const expectedMrId = safeStr(body?.mr_id).trim();
     const expectedProjectId = safeStr(body?.project_id).trim();
@@ -263,34 +267,43 @@ export async function POST(req: NextRequest) {
 
     if (expectedLogId && actualLogId && expectedLogId !== actualLogId) {
       return NextResponse.json(
-        { error: "Konflik baris LOGISTIK (log_id tidak cocok). Silakan refresh." },
+        {
+          error:
+            "Konflik baris LOGISTIK (log_id tidak cocok). Silakan refresh.",
+        },
         { status: 409 }
       );
     }
     if (expectedMrId && actualMrId && expectedMrId !== actualMrId) {
       return NextResponse.json(
-        { error: "Konflik baris LOGISTIK (mr_id tidak cocok). Silakan refresh." },
+        {
+          error:
+            "Konflik baris LOGISTIK (mr_id tidak cocok). Silakan refresh.",
+        },
         { status: 409 }
       );
     }
-    if (expectedProjectId && actualProjectId && expectedProjectId !== actualProjectId) {
+    if (
+      expectedProjectId &&
+      actualProjectId &&
+      expectedProjectId !== actualProjectId
+    ) {
       return NextResponse.json(
-        { error: "Konflik baris LOGISTIK (project_id tidak cocok). Silakan refresh." },
+        {
+          error:
+            "Konflik baris LOGISTIK (project_id tidak cocok). Silakan refresh.",
+        },
         { status: 409 }
       );
     }
 
-    // Preserve file_url lama kalau body kosong
     const existingFileUrl = safeStr(existingRow[10]).trim();
     const finalFileUrl = incomingFileUrl || existingFileUrl;
 
-    // Preserve catatan lama kalau body kosong
     const existingCatatan = safeStr(existingRow[11]).trim();
     const finalCatatan = catatan || existingCatatan;
 
     /* ---------- Update ---------- */
-    // E = no_sj, H = tgl_terima, I = qty_terima, J = status_terima,
-    // K = file_url, L = catatan
     await sheets.spreadsheets.values.batchUpdate({
       spreadsheetId: sheetId,
       requestBody: {
@@ -299,7 +312,9 @@ export async function POST(req: NextRequest) {
           { range: `LOGISTIK!E${rowNumber}`, values: [[no_sj]] },
           {
             range: `LOGISTIK!H${rowNumber}:L${rowNumber}`,
-            values: [[tgl_terima, qtyNum, status_terima, finalFileUrl, finalCatatan]],
+            values: [
+              [tgl_terima, qtyNum, status_terima, finalFileUrl, finalCatatan],
+            ],
           },
         ],
       },
@@ -309,6 +324,8 @@ export async function POST(req: NextRequest) {
       ok: true,
       rowNumber,
       mode,
+      no_sj,
+      tgl_terima,
       status_terima,
       qty_terima: qtyNum,
       file_url: finalFileUrl,
