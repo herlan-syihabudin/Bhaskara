@@ -28,7 +28,7 @@ function formatRp(val: number | null) {
 
 const PPN_PERCENT = (EFFECTIVE_PPN_RATE * 100).toFixed(0);
 
-export function AddItemForm() {
+export function AddItemForm({ onSuccess }: { onSuccess?: () => void }) {
   const [namaItem, setNamaItem] = useState("");
   const [jenisOverride, setJenisOverride] = useState<ItemType | "">("");
   const [kategoriOverride, setKategoriOverride] = useState<ItemCategory | "">("");
@@ -163,6 +163,8 @@ export function AddItemForm() {
       setHargaInput("");
       setCatatanHarga("");
       setCostCodeDefault("");
+
+      onSuccess?.();
     } catch {
       setFeedback({ type: "error", text: "Terjadi kesalahan jaringan." });
     } finally {
