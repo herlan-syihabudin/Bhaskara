@@ -50,12 +50,23 @@ function generateNextLogId(existingIds: string[]): string {
   return `LOG-${String(maxNum + 1).padStart(3, "0")}`;
 }
 
-function buildDefaultPoNumber(projectId: string, seq: number): string {
+function buildDefaultPoNumber(projectId: string, existingPoNos: string[]): string {
   const now = new Date();
   const yyyy = now.getFullYear();
   const mm = String(now.getMonth() + 1).padStart(2, "0");
-  const cleanProj = safeStr(projectId).replace(/^PRJ-/i, "") || "GEN";
-  return `PO/${cleanProj}/BBM/${yyyy}${mm}-${String(seq).padStart(3, "0")}`;
+  const yyyymm = `${yyyy}${mm}`;
+  const cleanProj = safeStr(projectId).replace(/^PRJ-/i, "").trim() || "GEN";
+  const prefix = `PO/${cleanProj}/BBM/${yyyymm}-`;
+
+  let maxSeq = 0;
+  for (const raw of existingPoNos) {
+    const val = safeStr(raw).trim().toUpperCase();
+    if (!val.startsWith(prefix.toUpperCase())) continue;
+    const n = Number(val.slice(prefix.length));
+    if (Number.isInteger(n) && n > maxSeq) maxSeq = n;
+  }
+
+  return `${prefix}${String(maxSeq + 1).padStart(3, "0")}`;
 }
 
 function isFinalOrReceivingStatus(statusTerima: string): boolean {
@@ -246,14 +257,14 @@ export async function POST(req: NextRequest) {
       .map((r) => safeStr(r?.[0]).trim())
       .filter(Boolean);
 
-    const existingPoCount = poRows
-      .slice(1)
-      .map((r) => safeStr(r?.[0]).trim())
-      .filter(Boolean).length;
+    const existingPoNos = poRows
+  .slice(1)
+  .map((r) => safeStr(r?.[0]).trim())
+  .filter(Boolean);
 
-    const no_po =
-      safeStr(body?.no_po).trim() ||
-      buildDefaultPoNumber(project_id, existingPoCount + 1);
+const no_po =
+  safeStr(body?.no_po).trim() ||
+  buildDefaultPoNumber(project_id, existingPoNos);
 
     const pr_id = safeStr(body?.pr_id).trim();
     const kode_item = safeStr(body?.kode_item).trim();
