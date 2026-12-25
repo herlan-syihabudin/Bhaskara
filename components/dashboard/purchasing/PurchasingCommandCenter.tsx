@@ -98,7 +98,10 @@ export type ApprovalQueueItem = {
   tanggal: string;
   aging_hours: number | null;
   aging_days: number | null;
+  aging_label?: string;
   is_stalled: boolean;
+  escalation_status?: string;
+  review_url?: string;
 };
 
 export type PurchasingOverviewPayload = {
@@ -116,6 +119,10 @@ export type PurchasingOverviewPayload = {
     readyApCount: number;
     matchRate: number;
     exceptionCount: number;
+    financialExceptionCount?: number;
+    processExceptionCount?: number;
+    stalledApprovalCount?: number;
+
   };
   pipeline: {
     mr: { count: number; pending: number };
@@ -617,14 +624,33 @@ export default function PurchasingCommandCenter({
           icon={<CheckCircle2 className="h-4 w-4" />}
           accent="emerald"
         />
-        <KpiCard
-          title="Exceptions"
-          value={error && !data ? "—" : kpis?.exceptionCount ?? 0}
+                <KpiCard
+          title="Financial Exceptions"
+          value={
+            error && !data
+              ? "—"
+              : kpis?.financialExceptionCount ?? kpis?.exceptionCount ?? 0
+          }
           type="number"
           sublabel={`${anomalyPo.length} Rp0 · ${mismatchInv.length} selisih`}
-          icon={<Clock className="h-4 w-4" />}
-          accent={(kpis?.exceptionCount ?? 0) > 0 ? "rose" : "slate"}
+          icon={<AlertTriangle className="h-4 w-4" />}
+          accent={
+            (kpis?.financialExceptionCount ?? kpis?.exceptionCount ?? 0) > 0
+              ? "rose"
+              : "slate"
+          }
+          href="/dashboard/purchasing/invoices"
         />
+        <KpiCard
+          title="Process Exceptions"
+          value={error && !data ? "—" : kpis?.processExceptionCount ?? 0}
+          type="number"
+          sublabel={`${kpis?.stalledApprovalCount ?? 0} macet >48j · ${kpis?.openGr ?? 0} open GR`}
+          icon={<Clock className="h-4 w-4" />}
+          accent={(kpis?.processExceptionCount ?? 0) > 0 ? "amber" : "emerald"}
+          href="/dashboard/purchasing/mr?status=PENDING"
+        />
+
       </div>
 
       
@@ -710,43 +736,52 @@ export default function PurchasingCommandCenter({
           </div>
 
           <div className="divide-y divide-slate-100">
-            {(data?.approvalQueue ?? []).length === 0 ? (
-              <p className="p-4 text-center text-xs text-emerald-700">
-                Tidak ada dokumen menunggu approval.
-              </p>
-            ) : (
-              (data?.approvalQueue ?? [])
-                .slice(0, 5)
-                .map((item, index) => (
-                  <div
-                    key={`${item.mr_id}-${item.approver_role}-${index}`}
-                    className="flex items-center justify-between gap-2 px-4 py-2.5 text-xs"
-                  >
-                    <div className="min-w-0">
+                          (data?.approvalQueue ?? []).slice(0, 5).map((item, index) => (
+                <Link
+                  key={`${item.mr_id}-${index}`}
+                  href={
+                    item.review_url ||
+                    `/dashboard/purchasing/mr?status=PENDING&mr_id=${encodeURIComponent(
+                      item.mr_id
+                    )}`
+                  }
+                  className="flex items-center justify-between gap-2 px-4 py-2.5 text-xs transition hover:bg-slate-50"
+                >
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5">
                       <p className="truncate font-mono font-semibold text-slate-900">
                         {item.mr_id}
                       </p>
-                      <p className="truncate text-[11px] text-slate-500">
-                        {item.project_name || item.project_id} ·{" "}
-                        {item.approver_role}
-                      </p>
+                      {item.is_stalled && (
+                        <span className="rounded bg-rose-100 px-1.5 py-0.5 text-[9px] font-bold text-rose-700">
+                          ESKALASI
+                        </span>
+                      )}
                     </div>
-
-                    <span
-                      className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold tabular-nums ${
-                        item.is_stalled
-                          ? "bg-rose-50 text-rose-700 ring-1 ring-rose-200"
-                          : "bg-amber-50 text-amber-700 ring-1 ring-amber-200"
-                      }`}
-                    >
-                      {item.aging_days != null
-                        ? item.aging_days > 0
-                          ? `${item.aging_days}h`
-                          : `${item.aging_hours ?? 0}j`
-                        : "Baru"}
-                    </span>
+                    <p className="truncate text-[11px] text-slate-500">
+                      {item.project_name || item.project_id} · Req: {item.requester}
+                    </p>
+                    <p className="truncate text-[10px] text-slate-400">
+                      {item.approver_role}
+                    </p>
                   </div>
-                ))
+
+                  <span
+                    className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold tabular-nums ${
+                      item.is_stalled
+                        ? "bg-rose-50 text-rose-700 ring-1 ring-rose-200"
+                        : "bg-amber-50 text-amber-700 ring-1 ring-amber-200"
+                    }`}
+                  >
+                    {item.aging_label ||
+                      (item.aging_days != null
+                        ? item.aging_days > 0
+                          ? `${item.aging_days} hari`
+                          : `${item.aging_hours ?? 0} jam`
+                        : "Baru")}
+                  </span>
+                </Link>
+              ))
             )}
           </div>
         </div>
@@ -937,12 +972,12 @@ export default function PurchasingCommandCenter({
         </div>
       </div>
 
-      {/* Tabel Detail MR / PO / Invoices (Tetap Pertahankan ProcurementTable) */}
+            {/* Tabel Detail MR / PO / Invoices (Tetap Pertahankan ProcurementTable) */}
       <div className="space-y-4">
         <div className="flex flex-wrap items-center gap-1.5">
           {[
             { id: "ALL", label: "Semua Ringkasan" },
-            { id: "MR", label: `MR Monitoring (${mrItems.length})` },
+            { id: "MR", label: `MR per Proyek (${mrItems.length})` },
             { id: "PO_GR", label: `PO & GR (${poList.length})` },
             { id: "INVOICE", label: `Invoices (${invoices.length})` },
           ].map((t) => (
@@ -1009,6 +1044,7 @@ export default function PurchasingCommandCenter({
             </table>
           </div>
         )}
+      </div>
 
         {(activeTab === "ALL" || activeTab === "INVOICE") && (
           <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
