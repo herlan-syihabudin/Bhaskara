@@ -2,38 +2,15 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 import { NextRequest, NextResponse } from "next/server";
-import { google } from "googleapis";
+import { getSheets, SHEET_ID } from "@/lib/googleSheets";
+
+const TAB_LOGISTIK = (process.env.GS_TAB_LOGISTIK || "LOGISTIK").trim();
+const TAB_MR = (process.env.GS_TAB_MR || "MATERIAL_REQUESTS").trim();
+const TAB_VENDOR = (process.env.GS_TAB_VENDOR || "MASTER_VENDOR").trim();
+const TAB_PROJECTS = (process.env.GS_TAB_PROJECTS || "PROJECTS").trim();
 
 function safeStr(v: unknown): string {
   return typeof v === "string" ? v : v == null ? "" : String(v);
-}
-
-function getSheetsClient(writable: boolean) {
-  const clientEmail = process.env.GS_CLIENT_EMAIL;
-  const privateKey = process.env.GS_PRIVATE_KEY;
-
-  if (!clientEmail || !privateKey) {
-    throw new Error("Environment GS_CLIENT_EMAIL / GS_PRIVATE_KEY belum diatur.");
-  }
-
-  const normalizedPrivateKey = privateKey
-    .replace(/^["']|["']$/g, "")
-    .replace(/\\n/g, "\n")
-    .trim();
-
-  const auth = new google.auth.GoogleAuth({
-    credentials: {
-      client_email: clientEmail,
-      private_key: normalizedPrivateKey,
-    },
-    scopes: [
-      writable
-        ? "https://www.googleapis.com/auth/spreadsheets"
-        : "https://www.googleapis.com/auth/spreadsheets.readonly",
-    ],
-  });
-
-  return google.sheets({ version: "v4", auth });
 }
 
 function findCol(headers: string[], names: string[], fallback: number) {
@@ -46,7 +23,7 @@ function findCol(headers: string[], names: string[], fallback: number) {
 }
 
 async function safeGetValues(
-  sheets: ReturnType<typeof google.sheets>,
+  sheets: ReturnType<typeof getSheets>,
   spreadsheetId: string,
   range: string
 ) {
@@ -63,8 +40,7 @@ async function safeGetValues(
    ============================================================ */
 export async function GET(req: NextRequest) {
   try {
-    const sheetId = process.env.GS_SHEET_ID;
-    if (!sheetId) {
+    if (!SHEET_ID) {
       return NextResponse.json(
         { error: "Environment GS_SHEET_ID belum diatur." },
         { status: 500 }
@@ -75,32 +51,33 @@ export async function GET(req: NextRequest) {
       .trim()
       .toLowerCase();
 
-    const sheets = getSheetsClient(false);
-    const logRows = await safeGetValues(sheets, sheetId, "LOGISTIK!A1:Z500");
+    const sheets = getSheets();
+    const logRows = await safeGetValues(sheets, SHEET_ID, `${TAB_LOGISTIK}!A1:Z500`);
     if (logRows.length === 0) {
       return NextResponse.json({ items: [], totalRawRows: 0, projects: {} });
     }
 
     const [mrRows, vendorRows, projectRows] = await Promise.all([
-      safeGetValues(sheets, sheetId, "MATERIAL_REQUESTS!A1:L500"),
-      safeGetValues(sheets, sheetId, "MASTER_VENDOR!A1:Q500"),
-      safeGetValues(sheets, sheetId, "PROJECTS!A1:C300"),
+      safeGetValues(sheets, SHEET_ID, `${TAB_MR}!A1:L500`),
+      safeGetValues(sheets, SHEET_ID, `${TAB_VENDOR}!A1:Q500`),
+      safeGetValues(sheets, SHEET_ID, `${TAB_PROJECTS}!A1:C300`),
     ]);
 
     const mrMap = new Map<
       string,
-      { nama_item: string; qty: string; satuan: string; project_id: string }
+      { nama_item: string; qty: string; satuan: string; project_id: string; rowNumber: number }
     >();
-    for (const r of mrRows.slice(1)) {
+    mrRows.slice(1).forEach((r, i) => {
       const mrId = safeStr(r?.[0]).trim();
-      if (!mrId) continue;
+      if (!mrId) return;
       mrMap.set(mrId, {
+        rowNumber: i + 2,
         nama_item: safeStr(r?.[3]).trim(),
         qty: safeStr(r?.[4]).trim(),
         satuan: safeStr(r?.[5]).trim(),
         project_id: safeStr(r?.[2]).trim(),
       });
-    }
+    });
 
     const vendorMap = new Map<string, string>();
     for (const r of vendorRows.slice(1)) {
@@ -191,8 +168,7 @@ export async function GET(req: NextRequest) {
    ============================================================ */
 export async function POST(req: NextRequest) {
   try {
-    const sheetId = process.env.GS_SHEET_ID;
-    if (!sheetId) {
+    if (!SHEET_ID) {
       return NextResponse.json(
         { error: "Environment GS_SHEET_ID belum diatur." },
         { status: 500 }
@@ -201,7 +177,6 @@ export async function POST(req: NextRequest) {
 
     const body = await req.json();
 
-    /* ---------- Validasi dasar ---------- */
     const rowNumber = Number(body?.rowNumber);
     if (!Number.isInteger(rowNumber) || rowNumber < 2) {
       return NextResponse.json(
@@ -214,21 +189,15 @@ export async function POST(req: NextRequest) {
     if (
       body?.qty_terima === "" ||
       body?.qty_terima == null ||
-      Number.isNaN(qtyNum)
+      Number.isNaN(qtyNum) ||
+      qtyNum < 0
     ) {
       return NextResponse.json(
-        { error: "qty_terima wajib diisi dan harus berupa angka." },
-        { status: 400 }
-      );
-    }
-    if (qtyNum < 0) {
-      return NextResponse.json(
-        { error: "qty_terima tidak boleh negatif." },
+        { error: "qty_terima wajib diisi dan tidak boleh negatif." },
         { status: 400 }
       );
     }
 
-    /* ---------- Normalisasi input ---------- */
     const no_sj = safeStr(body?.no_sj).trim();
     const tgl_terima =
       safeStr(body?.tgl_terima).trim() || new Date().toISOString().slice(0, 10);
@@ -240,7 +209,6 @@ export async function POST(req: NextRequest) {
     const catatan = safeStr(body?.catatan).trim();
     const incomingFileUrl = safeStr(body?.file_url).trim();
 
-    /* ---------- Validasi aturan bisnis ---------- */
     if (mode === "RECEIVED" && !no_sj) {
       return NextResponse.json(
         { error: "no_sj wajib diisi untuk konfirmasi Full Received." },
@@ -261,12 +229,11 @@ export async function POST(req: NextRequest) {
         ? `Partial GR (SJ: ${no_sj || "-"})`
         : `Diterima (GR) - SJ: ${no_sj || "-"}`);
 
-    /* ---------- Ambil baris existing untuk guard & preserve ---------- */
-    const sheets = getSheetsClient(true);
+    const sheets = getSheets();
 
     const existingRowRes = await sheets.spreadsheets.values.get({
-      spreadsheetId: sheetId,
-      range: `LOGISTIK!A${rowNumber}:L${rowNumber}`,
+      spreadsheetId: SHEET_ID,
+      range: `${TAB_LOGISTIK}!A${rowNumber}:L${rowNumber}`,
     });
     const existingRow = existingRowRes.data.values?.[0] ?? [];
 
@@ -280,19 +247,13 @@ export async function POST(req: NextRequest) {
 
     if (expectedLogId && actualLogId && expectedLogId !== actualLogId) {
       return NextResponse.json(
-        {
-          error:
-            "Konflik baris LOGISTIK (log_id tidak cocok). Silakan refresh.",
-        },
+        { error: "Konflik baris LOGISTIK (log_id tidak cocok). Silakan refresh." },
         { status: 409 }
       );
     }
     if (expectedMrId && actualMrId && expectedMrId !== actualMrId) {
       return NextResponse.json(
-        {
-          error:
-            "Konflik baris LOGISTIK (mr_id tidak cocok). Silakan refresh.",
-        },
+        { error: "Konflik baris LOGISTIK (mr_id tidak cocok). Silakan refresh." },
         { status: 409 }
       );
     }
@@ -302,10 +263,7 @@ export async function POST(req: NextRequest) {
       expectedProjectId !== actualProjectId
     ) {
       return NextResponse.json(
-        {
-          error:
-            "Konflik baris LOGISTIK (project_id tidak cocok). Silakan refresh.",
-        },
+        { error: "Konflik baris LOGISTIK (project_id tidak cocok). Silakan refresh." },
         { status: 409 }
       );
     }
@@ -316,15 +274,14 @@ export async function POST(req: NextRequest) {
     const existingCatatan = safeStr(existingRow[11]).trim();
     const finalCatatan = catatan || existingCatatan;
 
-    /* ---------- Update ---------- */
     await sheets.spreadsheets.values.batchUpdate({
-      spreadsheetId: sheetId,
+      spreadsheetId: SHEET_ID,
       requestBody: {
         valueInputOption: "USER_ENTERED",
         data: [
-          { range: `LOGISTIK!E${rowNumber}`, values: [[no_sj]] },
+          { range: `${TAB_LOGISTIK}!E${rowNumber}`, values: [[no_sj]] },
           {
-            range: `LOGISTIK!H${rowNumber}:L${rowNumber}`,
+            range: `${TAB_LOGISTIK}!H${rowNumber}:L${rowNumber}`,
             values: [
               [tgl_terima, qtyNum, status_terima, finalFileUrl, finalCatatan],
             ],
@@ -332,6 +289,23 @@ export async function POST(req: NextRequest) {
         ],
       },
     });
+
+    // Opsional: sinkronkan status MR menjadi RECEIVED saat Full GR
+    if (mode === "RECEIVED" && actualMrId) {
+      const mrRows = await safeGetValues(sheets, SHEET_ID, `${TAB_MR}!A1:H500`);
+      const mrIdx = mrRows
+        .slice(1)
+        .findIndex((r) => safeStr(r?.[0]).trim() === actualMrId);
+      if (mrIdx !== -1) {
+        const mrRowNum = mrIdx + 2;
+        await sheets.spreadsheets.values.update({
+          spreadsheetId: SHEET_ID,
+          range: `${TAB_MR}!H${mrRowNum}`,
+          valueInputOption: "USER_ENTERED",
+          requestBody: { values: [["RECEIVED"]] },
+        });
+      }
+    }
 
     return NextResponse.json({
       ok: true,
