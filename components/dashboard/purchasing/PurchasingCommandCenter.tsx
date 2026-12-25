@@ -377,7 +377,7 @@ export default function PurchasingCommandCenter({
       }));
   }, [poList]);
 
-  const openDeliveries = useMemo(
+    const openDeliveries = useMemo(
     () =>
       poList
         .filter((p) => {
@@ -582,8 +582,8 @@ export default function PurchasingCommandCenter({
         </div>
       )}
 
-      {/* BLOK 1: Top KPI Strip (6 kartu ringkas) */}
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+      {/* BLOK 1: Top KPI Strip */}
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7">
         <KpiCard
           title="Total MR"
           value={error && !data ? "—" : kpis?.totalMr ?? 0}
@@ -624,7 +624,7 @@ export default function PurchasingCommandCenter({
           icon={<CheckCircle2 className="h-4 w-4" />}
           accent="emerald"
         />
-                <KpiCard
+        <KpiCard
           title="Financial Exceptions"
           value={
             error && !data
@@ -650,13 +650,10 @@ export default function PurchasingCommandCenter({
           accent={(kpis?.processExceptionCount ?? 0) > 0 ? "amber" : "emerald"}
           href="/dashboard/purchasing/mr?status=PENDING"
         />
-
       </div>
 
-      
       {/* P1: Procurement Health Monitor + Approval Aging Queue */}
       <div className="grid gap-6 lg:grid-cols-3">
-        {/* Health Monitor */}
         <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm lg:col-span-2">
           <div className="mb-3 flex items-center justify-between">
             <div>
@@ -693,9 +690,7 @@ export default function PurchasingCommandCenter({
                   <p className="mt-1.5 font-mono text-2xl font-bold tabular-nums">
                     {h.count}
                   </p>
-                  <p className="mt-0.5 text-[10px] opacity-80">
-                    {h.note}
-                  </p>
+                  <p className="mt-0.5 text-[10px] opacity-80">{h.note}</p>
                   <span className="mt-2 inline-block text-[9px] font-bold tracking-wide">
                     {h.status === "CRITICAL"
                       ? "ACTION REQUIRED"
@@ -728,7 +723,7 @@ export default function PurchasingCommandCenter({
             </div>
 
             <Link
-              href="/dashboard/purchasing/mr"
+              href="/dashboard/purchasing/mr?status=PENDING"
               className="text-xs font-semibold text-indigo-600 hover:underline"
             >
               Review →
@@ -736,7 +731,12 @@ export default function PurchasingCommandCenter({
           </div>
 
           <div className="divide-y divide-slate-100">
-                          (data?.approvalQueue ?? []).slice(0, 5).map((item, index) => (
+            {(data?.approvalQueue ?? []).length === 0 ? (
+              <p className="p-4 text-center text-xs text-emerald-700">
+                Tidak ada dokumen menunggu approval.
+              </p>
+            ) : (
+              (data?.approvalQueue ?? []).slice(0, 5).map((item, index) => (
                 <Link
                   key={`${item.mr_id}-${index}`}
                   href={
@@ -843,7 +843,7 @@ export default function PurchasingCommandCenter({
         </div>
       </div>
 
-      {/* Exception Queue Banner (Tetap Dipertahankan agar Tidak Tenggelam) */}
+      {/* Exception Queue Banner */}
       {(anomalyPo.length > 0 || mismatchInv.length > 0) && (
         <div className="rounded-2xl border border-rose-200 bg-rose-50/60 p-4 shadow-sm">
           <div className="mb-2 flex items-center justify-between">
@@ -876,7 +876,7 @@ export default function PurchasingCommandCenter({
         </div>
       )}
 
-      {/* BLOK 3: 3-Column Bottom Grid (Recent PO, Top Vendors, Open Deliveries) */}
+      {/* BLOK 3: 3-Column Bottom Grid */}
       <div className="grid gap-6 lg:grid-cols-3">
         <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
           <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3">
@@ -972,7 +972,7 @@ export default function PurchasingCommandCenter({
         </div>
       </div>
 
-            {/* Tabel Detail MR / PO / Invoices (Tetap Pertahankan ProcurementTable) */}
+      {/* Tabel Detail MR per Proyek / PO / Invoices */}
       <div className="space-y-4">
         <div className="flex flex-wrap items-center gap-1.5">
           {[
@@ -1044,7 +1044,6 @@ export default function PurchasingCommandCenter({
             </table>
           </div>
         )}
-      </div>
 
         {(activeTab === "ALL" || activeTab === "INVOICE") && (
           <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
