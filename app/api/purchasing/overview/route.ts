@@ -9,6 +9,12 @@ const TAB_PO = (process.env.GS_TAB_PO || "PO_REGISTER").trim();
 const TAB_LOG = (process.env.GS_TAB_LOGISTIK || "LOGISTIK").trim();
 const TAB_INV = (process.env.GS_TAB_INVOICE || "INVOICE_VERIFY").trim();
 const TAB_VENDOR = (process.env.GS_TAB_VENDOR || "MASTER_VENDOR").trim();
+const TAB_PROJECT = (process.env.GS_TAB_PROJECT || "MASTER_PROJECT").trim();
+
+// Fallback opsional kalau tab MASTER_PROJECT belum ada / belum lengkap
+const PROJECT_LABELS: Record<string, string> = {
+  "PRJ-DCI": "Proyek DCI",
+};
 
 function safeStr(v: unknown): string {
   return typeof v === "string" ? v : v == null ? "" : String(v);
@@ -48,9 +54,9 @@ function isDoneStatus(status: string): boolean {
   return s === "DONE" || s === "SELESAI" || s === "CLOSED" || s === "RECEIVED";
 }
 
-function isReceivedGr(status: string, qtyTerima: number): boolean {
+function isReceivedGr(status: string): boolean {
   const s = status.trim().toUpperCase();
-  return s.includes("RECEIVED") || s.includes("DITERIMA") || s === "DONE" || qtyTerima <= 0 && false;
+  return s.includes("RECEIVED") || s.includes("DITERIMA") || s === "DONE";
 }
 
 export async function GET(req: NextRequest) {
@@ -67,13 +73,28 @@ export async function GET(req: NextRequest) {
     const q = safeStr(searchParams.get("q")).trim().toLowerCase();
 
     const sheets = getSheets();
-    const [mrRows, poRows, logRows, vendorRows, invRows] = await Promise.all([
-      safeGetValues(sheets, SHEET_ID, `${TAB_MR}!A1:P1000`),
-      safeGetValues(sheets, SHEET_ID, `${TAB_PO}!A1:Q1000`),
-      safeGetValues(sheets, SHEET_ID, `${TAB_LOG}!A1:K1000`),
-      safeGetValues(sheets, SHEET_ID, `${TAB_VENDOR}!A1:Q500`),
-      safeGetValues(sheets, SHEET_ID, `${TAB_INV}!A1:P1000`),
-    ]);
+    const [mrRows, poRows, logRows, vendorRows, invRows, projectRows] =
+      await Promise.all([
+        safeGetValues(sheets, SHEET_ID, `${TAB_MR}!A1:P1000`),
+        safeGetValues(sheets, SHEET_ID, `${TAB_PO}!A1:Q1000`),
+        safeGetValues(sheets, SHEET_ID, `${TAB_LOG}!A1:K1000`),
+        safeGetValues(sheets, SHEET_ID, `${TAB_VENDOR}!A1:Q500`),
+        safeGetValues(sheets, SHEET_ID, `${TAB_INV}!A1:P1000`),
+        safeGetValues(sheets, SHEET_ID, `${TAB_PROJECT}!A1:E500`),
+      ]);
+
+    // 0. Project name lookup (MASTER_PROJECT + fallback)
+    const projectNameMap = new Map<string, string>();
+    for (const r of projectRows.slice(1)) {
+      const id = normKey(r?.[0]);
+      const name = safeStr(r?.[1]).trim();
+      if (id && name) projectNameMap.set(id, name);
+    }
+
+    const resolveProjectName = (projectId: string): string => {
+      const key = normKey(projectId);
+      return projectNameMap.get(key) || PROJECT_LABELS[key] || "";
+    };
 
     // 1. Vendor lookup + status guard
     const vendorMap = new Map<string, { name: string; status: string }>();
@@ -131,6 +152,7 @@ export async function GET(req: NextRequest) {
           mr_id,
           tanggal,
           project_id,
+          project_name: resolveProjectName(project_id),
           nama_item,
           qty,
           satuan,
@@ -148,6 +170,7 @@ export async function GET(req: NextRequest) {
       string,
       {
         project_id: string;
+        project_name: string;
         proyek: string;
         jumlahMR: number;
         jumlahItem: number;
@@ -159,6 +182,7 @@ export async function GET(req: NextRequest) {
       const key = m.project_id || "UNKNOWN";
       const cur = mrProjectMap.get(key) ?? {
         project_id: key,
+        project_name: resolveProjectName(key),
         proyek: key,
         jumlahMR: 0,
         jumlahItem: 0,
@@ -195,6 +219,7 @@ export async function GET(req: NextRequest) {
           no_po,
           mr_id,
           project_id,
+          project_name: resolveProjectName(project_id),
           vendor_id,
           vendor_name: vendorMeta?.name || vendor_id || "Unknown Vendor",
           vendor_status: vendorMeta?.status || "ACTIVE",
@@ -224,6 +249,7 @@ export async function GET(req: NextRequest) {
         const total_po = po?.total_po ?? 0;
         const status_3way = safeStr(r?.[10]).trim() || "PENDING_GR";
         const status_ap = safeStr(r?.[13]).trim() || "PENDING_AP";
+        const project_id = safeStr(r?.[6]).trim() || po?.project_id || "";
 
         return {
           rowNumber: idx + 2,
@@ -233,7 +259,8 @@ export async function GET(req: NextRequest) {
           jatuh_tempo: safeStr(r?.[3]).trim(),
           no_po,
           mr_id: safeStr(r?.[5]).trim() || po?.mr_id || "",
-          project_id: safeStr(r?.[6]).trim() || po?.project_id || "",
+          project_id,
+          project_name: resolveProjectName(project_id),
           vendor_id,
           vendor_name: vendorMeta?.name || vendor_id || "Unknown Vendor",
           nilai_invoice,
@@ -258,22 +285,20 @@ export async function GET(req: NextRequest) {
     };
 
     const poList = poListAll.filter((p) =>
-      matchFilter(p.project_id, [p.no_po, p.mr_id, p.vendor_name, p.project_id])
+      matchFilter(p.project_id, [p.no_po, p.mr_id, p.vendor_name, p.project_id, p.project_name])
     );
     const invoices = invoicesAll
       .filter((i) =>
-        matchFilter(i.project_id, [i.no_invoice, i.no_po, i.vendor_name, i.project_id])
+        matchFilter(i.project_id, [i.no_invoice, i.no_po, i.vendor_name, i.project_id, i.project_name])
       )
       .reverse();
     const mrSummary = Array.from(mrProjectMap.values()).filter((m) =>
-      matchFilter(m.proyek, [m.proyek])
+      matchFilter(m.project_id, [m.project_id, m.project_name])
     );
 
     // KPI & Pipeline
     const totalPoSpend = poList.reduce((sum, p) => sum + p.total_po, 0);
-    const openGrCount = poList.filter(
-      (p) => !isReceivedGr(p.status_terima, p.qty_terima)
-    ).length;
+    const openGrCount = poList.filter((p) => !isReceivedGr(p.status_terima)).length;
     const anomalyPo = poList.filter((p) => p.is_anomaly_zero);
     const mismatchInvoices = invoices.filter(
       (i) => normKey(i.status_3way) === "MISMATCH"
@@ -327,11 +352,13 @@ export async function GET(req: NextRequest) {
       .slice(0, 6);
 
     const projects = Array.from(
-      new Set([
-        ...mrList.map((m) => m.project_id),
-        ...poListAll.map((p) => p.project_id),
-        ...invoicesAll.map((i) => i.project_id),
-      ].filter(Boolean))
+      new Set(
+        [
+          ...mrList.map((m) => m.project_id),
+          ...poListAll.map((p) => p.project_id),
+          ...invoicesAll.map((i) => i.project_id),
+        ].filter(Boolean)
+      )
     ).sort();
 
     return NextResponse.json({
