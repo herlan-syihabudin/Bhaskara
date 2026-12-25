@@ -23,7 +23,17 @@ export function roundRp(n: number): number {
 
 export function canIssuePoFromVendor(vendorStatus?: string): boolean {
   const s = String(vendorStatus ?? "").trim().toUpperCase();
-  return s === "ACTIVE" || s === "VERIFIED";
+  if (!s) return false;
+  if (
+    s.includes("BLACKLIST") ||
+    s.includes("BLOCK") ||
+    s.includes("INACTIVE") ||
+    s.includes("NONAKTIF") ||
+    s.includes("SUSPEND")
+  ) {
+    return false;
+  }
+  return s === "ACTIVE" || s === "VERIFIED" || s === "AKTIF";
 }
 
 export function calculatePoTotals(lines: PoLineInput[], ongkirInput = 0) {
