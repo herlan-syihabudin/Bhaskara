@@ -4,8 +4,18 @@ export const dynamic = "force-dynamic";
 import { NextRequest, NextResponse } from "next/server";
 import { google } from "googleapis";
 
+const PO_TAB = (process.env.GS_TAB_PO || "PO_REGISTER").trim();
+
 function safeStr(v: unknown): string {
   return typeof v === "string" ? v : v == null ? "" : String(v);
+}
+
+function toNum(v: unknown, fallback = 0): number {
+  if (typeof v === "number") return Number.isFinite(v) ? v : fallback;
+  const cleaned = safeStr(v).replace(/[^\d.-]/g, "");
+  if (!cleaned) return fallback;
+  const n = Number(cleaned);
+  return Number.isFinite(n) ? n : fallback;
 }
 
 function getSheetsClient(writable: boolean) {
@@ -69,6 +79,31 @@ function buildDefaultPoNumber(projectId: string, seq: number): string {
   return `PO/${cleanProj}/BBM/${yyyy}${mm}-${String(seq).padStart(3, "0")}`;
 }
 
+function calcPoTotals(input: {
+  qty_po: number;
+  harga_satuan: number;
+  diskon: number;
+  ongkir: number;
+  kena_ppn: boolean;
+  ppn_11_override?: number | null;
+}) {
+  const qty = Math.max(0, input.qty_po);
+  const harga = Math.max(0, input.harga_satuan);
+  const gross = Math.round(qty * harga);
+  const diskon = Math.max(0, Math.min(Math.round(input.diskon), gross));
+  const dpp = Math.max(0, gross - diskon);
+  const ppn_11 =
+    typeof input.ppn_11_override === "number" && Number.isFinite(input.ppn_11_override)
+      ? Math.max(0, Math.round(input.ppn_11_override))
+      : input.kena_ppn
+      ? Math.round(dpp * 0.11)
+      : 0;
+  const ongkir = Math.max(0, Math.round(input.ongkir));
+  const total_po = dpp + ppn_11 + ongkir;
+
+  return { diskon, dpp, ppn_11, ongkir, total_po };
+}
+
 export async function GET() {
   try {
     const sheetId = process.env.GS_SHEET_ID;
@@ -80,10 +115,11 @@ export async function GET() {
     }
 
     const sheets = getSheetsClient(false);
-    const [mrRows, vendorRows, logRows] = await Promise.all([
+    const [mrRows, vendorRows, logRows, poRows] = await Promise.all([
       safeGetValues(sheets, sheetId, "MATERIAL_REQUESTS!A1:L500"),
       safeGetValues(sheets, sheetId, "MASTER_VENDOR!A1:Q500"),
       safeGetValues(sheets, sheetId, "LOGISTIK!A1:K500"),
+      safeGetValues(sheets, sheetId, `${PO_TAB}!A1:Q1000`),
     ]);
 
     const vendors = vendorRows
@@ -97,53 +133,60 @@ export async function GET() {
       }))
       .filter((v) => v.vendor_id && v.nama_vendor);
 
-    const logByMr = new Map<string, { rowNumber: number; log_id: string; no_po: string; vendor_id: string; status_terima: string }>();
-    const poEntries: Array<{
-      rowNumber: number;
-      log_id: string;
-      mr_id: string;
-      project_id: string;
-      no_po: string;
-      no_sj: string;
-      vendor_id: string;
-      tgl_kirim: string;
-      status_terima: string;
-    }> = [];
-
-    logRows.slice(1).forEach((r, idx) => {
-      const rowNumber = idx + 2;
-      const log_id = safeStr(r?.[0]).trim();
+    const logByMr = new Map<
+      string,
+      { rowNumber: number; log_id: string; no_po: string; vendor_id: string; status_terima: string }
+    >();
+    for (const [idx, r] of logRows.slice(1).entries()) {
       const mr_id = safeStr(r?.[1]).trim();
-      const project_id = safeStr(r?.[2]).trim();
-      const no_po = safeStr(r?.[3]).trim();
-      const no_sj = safeStr(r?.[4]).trim();
-      const vendor_id = safeStr(r?.[5]).trim();
-      const tgl_kirim = safeStr(r?.[6]).trim();
-      const status_terima = safeStr(r?.[9]).trim();
-
       if (mr_id && !logByMr.has(mr_id)) {
-        logByMr.set(mr_id, { rowNumber, log_id, no_po, vendor_id, status_terima });
-      }
-      if (no_po) {
-        poEntries.push({
-          rowNumber,
-          log_id,
-          mr_id,
-          project_id,
-          no_po,
-          no_sj,
-          vendor_id,
-          tgl_kirim,
-          status_terima,
+        logByMr.set(mr_id, {
+          rowNumber: idx + 2,
+          log_id: safeStr(r?.[0]).trim(),
+          no_po: safeStr(r?.[3]).trim(),
+          vendor_id: safeStr(r?.[5]).trim(),
+          status_terima: safeStr(r?.[9]).trim(),
         });
       }
-    });
+    }
+
+    const poRegister = poRows
+      .slice(1)
+      .map((r, idx) => ({
+        rowNumber: idx + 2,
+        no_po: safeStr(r?.[0]).trim(),
+        pr_id: safeStr(r?.[1]).trim(),
+        mr_id: safeStr(r?.[2]).trim(),
+        project_id: safeStr(r?.[3]).trim(),
+        vendor_id: safeStr(r?.[4]).trim(),
+        kode_item: safeStr(r?.[5]).trim(),
+        qty_po: toNum(r?.[6], 0),
+        harga_satuan: toNum(r?.[7], 0),
+        diskon: toNum(r?.[8], 0),
+        dpp: toNum(r?.[9], 0),
+        ppn_11: toNum(r?.[10], 0),
+        ongkir: toNum(r?.[11], 0),
+        total_po: toNum(r?.[12], 0),
+        tgl_kirim_est: safeStr(r?.[13]).trim(),
+        status_po: safeStr(r?.[14]).trim() || "SUBMITTED",
+        file_url: safeStr(r?.[15]).trim(),
+        created_at: safeStr(r?.[16]).trim(),
+      }))
+      .filter((p) => p.no_po || p.mr_id);
+
+    const poByMr = new Map<string, (typeof poRegister)[number]>();
+    for (const p of poRegister) {
+      if (p.mr_id && !poByMr.has(p.mr_id)) {
+        poByMr.set(p.mr_id, p);
+      }
+    }
 
     const mrItems = mrRows
       .slice(1)
       .map((r, idx) => {
         const mr_id = safeStr(r?.[0]).trim();
         const linkedLog = logByMr.get(mr_id);
+        const linkedPo = poByMr.get(mr_id);
         return {
           rowNumber: idx + 2,
           mr_id,
@@ -154,18 +197,20 @@ export async function GET() {
           satuan: safeStr(r?.[5]).trim(),
           prioritas: safeStr(r?.[6]).trim(),
           status_mr: safeStr(r?.[7]).trim() || "PENDING",
-          linked_no_po: linkedLog?.no_po || "",
-          linked_vendor_id: linkedLog?.vendor_id || "",
+          linked_no_po: linkedPo?.no_po || linkedLog?.no_po || "",
+          linked_vendor_id: linkedPo?.vendor_id || linkedLog?.vendor_id || "",
           linked_log_id: linkedLog?.log_id || "",
           status_terima: linkedLog?.status_terima || "",
+          status_po: linkedPo?.status_po || "",
         };
       })
       .filter((m) => m.mr_id || m.nama_item);
 
     return NextResponse.json({
+      tab_po: PO_TAB,
       mrItems,
       vendors,
-      poList: poEntries.reverse(),
+      poList: [...poRegister].reverse(),
     });
   } catch (err) {
     console.error("PO GET ERROR:", err);
@@ -200,24 +245,103 @@ export async function POST(req: NextRequest) {
     }
 
     const sheets = getSheetsClient(true);
-    const logRows = await safeGetValues(sheets, sheetId, "LOGISTIK!A1:K1000");
+    const [logRows, poRows] = await Promise.all([
+      safeGetValues(sheets, sheetId, "LOGISTIK!A1:K1000"),
+      safeGetValues(sheets, sheetId, `${PO_TAB}!A1:Q1000`),
+    ]);
 
     const existingLogIds = logRows
       .slice(1)
       .map((r) => safeStr(r?.[0]).trim())
       .filter(Boolean);
 
+    const existingPoCount = poRows
+      .slice(1)
+      .map((r) => safeStr(r?.[0]).trim())
+      .filter(Boolean).length;
+
     const no_po =
       safeStr(body?.no_po).trim() ||
-      buildDefaultPoNumber(project_id, existingLogIds.length + 1);
+      buildDefaultPoNumber(project_id, existingPoCount + 1);
 
-    const tgl_kirim = safeStr(body?.tgl_kirim).trim();
+    const pr_id = safeStr(body?.pr_id).trim();
+    const kode_item = safeStr(body?.kode_item).trim();
+    const qty_po = toNum(body?.qty_po ?? body?.qty, 0);
+    const harga_satuan = toNum(body?.harga_satuan, 0);
+    const diskonInput = toNum(body?.diskon, 0);
+    const ongkirInput = toNum(body?.ongkir, 0);
+    const kena_ppn =
+      body?.kena_ppn === undefined ? true : Boolean(body?.kena_ppn);
+    const ppn_11_override =
+      body?.ppn_11 === "" || body?.ppn_11 == null
+        ? null
+        : toNum(body?.ppn_11, 0);
+
+    const totals = calcPoTotals({
+      qty_po,
+      harga_satuan,
+      diskon: diskonInput,
+      ongkir: ongkirInput,
+      kena_ppn,
+      ppn_11_override,
+    });
+
+    const tgl_kirim_est = safeStr(
+      body?.tgl_kirim_est ?? body?.tgl_kirim
+    ).trim();
+    const status_po = safeStr(body?.status_po).trim() || "SUBMITTED";
+    const file_url = safeStr(body?.file_url).trim();
+    const created_at = new Date().toISOString();
+
+    const poRowValues = [
+      no_po,
+      pr_id,
+      mr_id,
+      project_id,
+      vendor_id,
+      kode_item,
+      qty_po,
+      harga_satuan,
+      totals.diskon,
+      totals.dpp,
+      totals.ppn_11,
+      totals.ongkir,
+      totals.total_po,
+      tgl_kirim_est,
+      status_po,
+      file_url,
+      created_at,
+    ];
+
+    // Update baris PO_REGISTER jika no_po sudah ada, selain itu append
+    let matchedPoRow: number | null = null;
+    poRows.slice(1).forEach((r, idx) => {
+      if (safeStr(r?.[0]).trim() === no_po && matchedPoRow === null) {
+        matchedPoRow = idx + 2;
+      }
+    });
+
+    if (matchedPoRow !== null) {
+      await sheets.spreadsheets.values.update({
+        spreadsheetId: sheetId,
+        range: `${PO_TAB}!A${matchedPoRow}:Q${matchedPoRow}`,
+        valueInputOption: "USER_ENTERED",
+        requestBody: { values: [poRowValues] },
+      });
+    } else {
+      await sheets.spreadsheets.values.append({
+        spreadsheetId: sheetId,
+        range: `${PO_TAB}!A:Q`,
+        valueInputOption: "USER_ENTERED",
+        requestBody: { values: [poRowValues] },
+      });
+    }
+
+    // Sync tracking ke LOGISTIK
     const status_terima =
       safeStr(body?.status_terima).trim() ||
-      `PO Terbit (Tgl PO: ${new Date().toISOString().slice(0, 10)}) - Belum Ada SJ/GR`;
-    const file_url = safeStr(body?.file_url).trim();
+      `PO Terbit (Tgl PO: ${created_at.slice(0, 10)}) - Belum Ada SJ/GR`;
 
-    // Cek apakah baris LOGISTIK untuk mr_id ini sudah ada
     let matchedRowNumber: number | null = null;
     let matchedLogId = "";
     logRows.slice(1).forEach((r, idx) => {
@@ -239,7 +363,7 @@ export async function POST(req: NextRequest) {
               no_po,
               safeStr(logRows[matchedRowNumber - 1]?.[4]).trim(),
               vendor_id,
-              tgl_kirim,
+              tgl_kirim_est,
               safeStr(logRows[matchedRowNumber - 1]?.[7]).trim(),
               safeStr(logRows[matchedRowNumber - 1]?.[8]).trim(),
               status_terima,
@@ -263,7 +387,7 @@ export async function POST(req: NextRequest) {
               no_po,
               "",
               vendor_id,
-              tgl_kirim,
+              tgl_kirim_est,
               "",
               "",
               status_terima,
@@ -285,7 +409,15 @@ export async function POST(req: NextRequest) {
     }
 
     return NextResponse.json(
-      { ok: true, no_po, log_id: matchedLogId, mr_id, vendor_id },
+      {
+        ok: true,
+        tab_po: PO_TAB,
+        no_po,
+        log_id: matchedLogId,
+        mr_id,
+        vendor_id,
+        totals,
+      },
       { status: 201 }
     );
   } catch (err) {
