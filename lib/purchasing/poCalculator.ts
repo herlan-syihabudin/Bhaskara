@@ -1,3 +1,5 @@
+import { EFFECTIVE_PPN_RATE } from "@/lib/purchasing/itemMasterRules";
+
 export type TaxMode = "EXCLUDE_PPN" | "INCLUDE_PPN" | "NON_PKP";
 
 export interface PoLineInput {
@@ -9,8 +11,20 @@ export interface PoLineInput {
   harga_satuan: number;
   diskon_persen?: number;
   tax_mode?: TaxMode;
-  ppn_rate?: number; // default 0.11 (11%)
-  pph_rate?: number; // opsional estimasi PPh (mis. 0.02 untuk PPh 23)
+  /** Default mengikuti EFFECTIVE_PPN_RATE (0.11 untuk 11%). */
+  ppn_rate?: number;
+  /** Opsional estimasi PPh (mis. 0.02 untuk PPh 23). Dihitung dari DPP. */
+  pph_rate?: number;
+}
+
+export interface PoLineResult {
+  qty: number;
+  subtotal_kotor: number;
+  total_diskon: number;
+  dpp: number;
+  ppn: number;
+  line_total: number;
+  estimasi_pph: number;
 }
 
 export interface PoTotals {
@@ -20,20 +34,24 @@ export interface PoTotals {
   ppn: number;
   ongkir: number;
   estimasi_pph: number;
-  grand_total: number; // DPP + PPN + Ongkir
-  net_bayar_estimasi: number; // Grand Total - estimasi PPh (untuk info AP)
+  /** DPP + PPN + Ongkir. Ongkir diasumsikan tidak kena PPN. */
+  grand_total: number;
+  /** Grand Total - estimasi PPh (untuk info AP). */
+  net_bayar_estimasi: number;
 }
 
 export function roundRp(n: number): number {
-  return Number.isFinite(n) ? Math.round(n) : 0;
+  if (!Number.isFinite(n)) return 0;
+  const r = Math.round(n);
+  return r === 0 ? 0 : r;
 }
 
-export function calculatePoLine(line: PoLineInput) {
+export function calculatePoLine(line: PoLineInput): PoLineResult {
   const qty = Math.max(0, Number(line.qty) || 0);
   const rawPrice = Math.max(0, Number(line.harga_satuan) || 0);
   const discPct = Math.min(100, Math.max(0, Number(line.diskon_persen) || 0));
   const mode: TaxMode = line.tax_mode ?? "EXCLUDE_PPN";
-  const ppnRate = Math.max(0, Number(line.ppn_rate ?? 0.11));
+  const ppnRate = Math.max(0, Number(line.ppn_rate ?? EFFECTIVE_PPN_RATE));
   const pphRate = Math.max(0, Number(line.pph_rate ?? 0));
 
   const subtotal_kotor = roundRp(qty * rawPrice);
@@ -49,6 +67,9 @@ export function calculatePoLine(line: PoLineInput) {
   } else if (mode === "EXCLUDE_PPN" && ppnRate > 0) {
     dpp = afterDisc;
     ppn = roundRp(dpp * ppnRate);
+  } else if (mode === "NON_PKP") {
+    dpp = afterDisc;
+    ppn = 0;
   }
 
   const line_total = roundRp(dpp + ppn);
@@ -107,6 +128,11 @@ export function calculatePoTotals(
   };
 }
 
+/**
+ * Cek apakah vendor boleh dipakai untuk terbit PO.
+ * Hanya status ACTIVE atau VERIFIED yang diizinkan.
+ * PENDING_VERIFY / INACTIVE / BLACKLIST / kosong → false.
+ */
 export function canIssuePoFromVendor(vendorStatus?: string): boolean {
   const s = String(vendorStatus ?? "").trim().toUpperCase();
   return s === "ACTIVE" || s === "VERIFIED";
