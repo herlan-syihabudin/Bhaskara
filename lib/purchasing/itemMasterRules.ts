@@ -89,8 +89,8 @@ export const COST_CODES: string[] = [
 export const CATEGORY_COA_RECOMMENDATION: Record<ItemCategory, string> = {
   "Baja & Besi": "5110-MAT-BAJA",
   "Semen, Beton & Agregat": "5110-MAT-BETON",
-  "Elektrikal": "5120-MAT-MEP",
-  "Mekanikal": "5120-MAT-MEP",
+  Elektrikal: "5120-MAT-MEP",
+  Mekanikal: "5120-MAT-MEP",
   "Plumbing & Perpipaan": "5120-MAT-PLB",
   "Arsitektur & Finishing": "5130-MAT-FIN",
   "Sipil & Infrastruktur": "5110-MAT-SIPIL",
@@ -104,12 +104,12 @@ export const CATEGORY_COA_RECOMMENDATION: Record<ItemCategory, string> = {
   "Umum & Operasional": "5990-UMUM",
 };
 
-// Saran default jenis item berdasarkan kategori (bukan pengganti ItemType)
+// Saran default jenis item berdasarkan kategori
 export const CATEGORY_DEFAULT_TYPE: Record<ItemCategory, ItemType> = {
   "Baja & Besi": "MATERIAL",
   "Semen, Beton & Agregat": "MATERIAL",
-  "Elektrikal": "MATERIAL",
-  "Mekanikal": "MATERIAL",
+  Elektrikal: "MATERIAL",
+  Mekanikal: "MATERIAL",
   "Plumbing & Perpipaan": "MATERIAL",
   "Arsitektur & Finishing": "MATERIAL",
   "Sipil & Infrastruktur": "MATERIAL",
@@ -131,27 +131,74 @@ const RULES: Array<{
   {
     category: "BBM & Pelumas",
     type: "MATERIAL",
-    keywords: ["solar", "bbm", "dexlite", "pertamina", "oli", "pelumas", "grease", "bensin"],
+    keywords: [
+      "solar",
+      "bbm",
+      "dexlite",
+      "pertamina",
+      "oli",
+      "pelumas",
+      "grease",
+      "bensin",
+    ],
   },
   {
     category: "Baja & Besi",
     type: "MATERIAL",
-    keywords: ["besi", "ulir", "polos", "wf", "h-beam", "baja", "plat", "wiremesh", "hollow", "baut"],
+    keywords: [
+      "besi",
+      "ulir",
+      "polos",
+      "wf",
+      "h-beam",
+      "baja",
+      "plat",
+      "wiremesh",
+      "hollow",
+      "baut",
+    ],
   },
   {
     category: "Semen, Beton & Agregat",
     type: "MATERIAL",
-    keywords: ["semen", "readymix", "ready mix", "beton", "pasir", "split", "koral", "grouting"],
+    keywords: [
+      "semen",
+      "readymix",
+      "ready mix",
+      "beton",
+      "pasir",
+      "split",
+      "koral",
+      "grouting",
+    ],
   },
   {
     category: "Elektrikal",
     type: "MATERIAL",
-    keywords: ["kabel", "nym", "nyy", "mcb", "panel", "lampu", "conduit", "trafo", "grounding"],
+    keywords: [
+      "kabel",
+      "nym",
+      "nyy",
+      "mcb",
+      "panel",
+      "lampu",
+      "conduit",
+      "trafo",
+      "grounding",
+    ],
   },
   {
     category: "Mekanikal",
     type: "MATERIAL",
-    keywords: ["pompa", "motor", "mesin", "hvac", "chiller", "blower", "ducting"],
+    keywords: [
+      "pompa",
+      "motor",
+      "mesin",
+      "hvac",
+      "chiller",
+      "blower",
+      "ducting",
+    ],
   },
   {
     category: "Plumbing & Perpipaan",
@@ -161,52 +208,140 @@ const RULES: Array<{
   {
     category: "Arsitektur & Finishing",
     type: "MATERIAL",
-    keywords: ["cat", "thinner", "plamir", "epoxy", "keramik", "granit", "gypsum", "sealant"],
+    keywords: [
+      "cat",
+      "thinner",
+      "plamir",
+      "epoxy",
+      "keramik",
+      "granit",
+      "gypsum",
+      "sealant",
+    ],
   },
   {
     category: "Sipil & Infrastruktur",
     type: "MATERIAL",
-    keywords: ["paving", "kanstin", "geotextile", "box culvert", "u-ditch", "aspal"],
+    keywords: [
+      "paving",
+      "kanstin",
+      "geotextile",
+      "box culvert",
+      "u-ditch",
+      "aspal",
+    ],
   },
   {
     category: "APD & K3",
     type: "MATERIAL",
-    keywords: ["helm", "safety", "sepatu", "rompi", "apar", "harness", "sarung tangan", "rambu", "apd"],
+    keywords: [
+      "helm",
+      "safety",
+      "sepatu",
+      "rompi",
+      "apar",
+      "harness",
+      "sarung tangan",
+      "rambu",
+      "apd",
+    ],
   },
   {
     category: "Tools & Consumables",
     type: "MATERIAL",
-    keywords: ["gerinda", "mata bor", "obeng", "tang", "kunci pas", "amplas", "elektroda las", "kawat las", "cutting wheel"],
+    keywords: [
+      "gerinda",
+      "mata bor",
+      "obeng",
+      "tang",
+      "kunci pas",
+      "amplas",
+      "elektroda las",
+      "kawat las",
+      "cutting wheel",
+    ],
   },
   {
     category: "Sewa Alat & Kendaraan",
     type: "ALAT",
-    keywords: ["excavator", "crane", "dump truck", "sewa alat", "rental alat", "scaffolding", "stamper", "vibro"],
+    keywords: [
+      "excavator",
+      "crane",
+      "dump truck",
+      "sewa alat",
+      "rental alat",
+      "scaffolding",
+      "stamper",
+      "vibro",
+    ],
   },
   {
     category: "Alat & Equipment",
     type: "ALAT",
-    keywords: ["genset", "mesin las", "kompresor", "mesin potong", "alat ukur", "theodolite", "total station"],
+    keywords: [
+      "genset",
+      "mesin las",
+      "kompresor",
+      "mesin potong",
+      "alat ukur",
+      "theodolite",
+      "total station",
+    ],
   },
   {
     category: "Jasa Profesional",
     type: "JASA",
-    keywords: ["konsultan", "desain", "perencanaan", "supervisi", "audit", "sertifikasi", "pengujian", "inspeksi"],
+    keywords: [
+      "konsultan",
+      "desain",
+      "perencanaan",
+      "supervisi",
+      "audit",
+      "sertifikasi",
+      "pengujian",
+      "inspeksi",
+    ],
   },
   {
     category: "Jasa & Subkontraktor",
     type: "SUBKON",
-    keywords: ["subkon", "mandor", "upah", "borongan", "instalasi", "fabrikasi", "pekerjaan struktur", "pekerjaan sipil"],
+    keywords: [
+      "subkon",
+      "mandor",
+      "upah",
+      "borongan",
+      "instalasi",
+      "fabrikasi",
+      "pekerjaan struktur",
+      "pekerjaan sipil",
+    ],
   },
   {
     category: "Umum & Operasional",
     type: "MATERIAL",
-    keywords: ["atk", "kertas", "tinta", "kebersihan", "sapu", "kantor", "air mineral"],
+    keywords: [
+      "atk",
+      "kertas",
+      "tinta",
+      "kebersihan",
+      "sapu",
+      "kantor",
+      "air mineral",
+    ],
   },
 ];
 
 export function recommendItemClassification(namaItem: string, spesifikasi = "") {
   const hay = `${namaItem} ${spesifikasi}`.toLowerCase();
+
+  // Prioritas: kata "sewa" / "rental" → Sewa Alat & Kendaraan
+  if (/\b(sewa|rental)\b/.test(hay)) {
+    return {
+      jenisItem: "ALAT" as ItemType,
+      kategori: "Sewa Alat & Kendaraan" as ItemCategory,
+      coaMapping: CATEGORY_COA_RECOMMENDATION["Sewa Alat & Kendaraan"],
+    };
+  }
 
   for (const rule of RULES) {
     if (rule.keywords.some((keyword) => hay.includes(keyword))) {
