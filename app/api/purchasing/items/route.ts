@@ -63,9 +63,6 @@ const CreateItemMasterSchema = z.object({
   catatanHarga: z.string().trim().optional().default(""),
   costCodeDefault: z.string().trim().optional().default(""),
   coaMapping: z.string().trim().optional(),
-  statusItem: z
-    .enum(ITEM_STATUSES as [ItemStatus, ...ItemStatus[]])
-    .default("Pending Review"),
 });
 
 const PatchItemSchema = z.object({
@@ -73,8 +70,6 @@ const PatchItemSchema = z.object({
   statusItem: z.enum(ITEM_STATUSES as [ItemStatus, ...ItemStatus[]]).optional(),
   validasiFinance: z.enum(FINANCE_VALIDATIONS).optional(),
   coaMapping: z.string().trim().min(1).optional(),
-  /** Set true hanya jika role/otorisasi khusus memang diizinkan mengaktifkan tanpa APPROVED Finance */
-  allowActivateWithoutFinanceApproval: z.boolean().optional().default(false),
 });
 
 function safeStr(v: unknown): string {
@@ -125,7 +120,7 @@ export async function GET(req: NextRequest) {
     const { searchParams } = new URL(req.url);
     const q = safeStr(searchParams.get("q")).toLowerCase();
     const kategori = safeStr(searchParams.get("kategori"));
-    const status = safeStr(searchParams.get("status"));
+    const status = safeStr(searchParams.get("status")).toLowerCase();
 
     const sheets = getSheets();
     const res = await sheets.spreadsheets.values.get({
@@ -160,7 +155,7 @@ export async function GET(req: NextRequest) {
       .filter((item) => item.kodeItem || item.namaItem)
       .filter((item) => {
         if (kategori && item.kategori !== kategori) return false;
-        if (status && item.statusItem !== status) return false;
+        if (status && item.statusItem.toLowerCase() !== status) return false;
         if (q) {
           const hay =
             `${item.kodeItem} ${item.namaItem} ${item.spesifikasi} ${item.brand} ${item.coaMapping}`.toLowerCase();
@@ -212,6 +207,7 @@ export async function POST(req: NextRequest) {
         ? d.coaMapping
         : CATEGORY_COA_RECOMMENDATION[kategori];
     const validasiFinance: FinanceValidation = "PENDING_FINANCE_CHECK";
+    const statusItem: ItemStatus = "Pending Review";
 
     const ppnRate = (d.ppnEfektifPersen ?? EFFECTIVE_PPN_RATE * 100) / 100;
 
@@ -267,7 +263,7 @@ export async function POST(req: NextRequest) {
       d.costCodeDefault, // N
       coaMapping, // O
       validasiFinance, // P
-      d.statusItem, // Q
+      statusItem, // Q: dipaksa server
       now.toISOString(), // R
     ];
 
@@ -288,7 +284,7 @@ export async function POST(req: NextRequest) {
         kategori,
         coaMapping,
         validasiFinance,
-        statusItem: d.statusItem,
+        statusItem,
         hargaDasar: priceCalc.hargaDasar,
         ppn: priceCalc.ppn,
         totalIncludePpn: priceCalc.totalIncludePpn,
@@ -339,13 +335,7 @@ export async function PATCH(req: NextRequest) {
       );
     }
 
-    const {
-      kodeItem,
-      statusItem,
-      validasiFinance,
-      coaMapping,
-      allowActivateWithoutFinanceApproval,
-    } = parsed.data;
+    const { kodeItem, statusItem, validasiFinance, coaMapping } = parsed.data;
 
     const sheets = getSheets();
     const readRes = await sheets.spreadsheets.values.get({
@@ -382,11 +372,7 @@ export async function PATCH(req: NextRequest) {
       validasiFinance !== undefined ? validasiFinance : existingValidasi;
     const nextStatus = statusItem !== undefined ? statusItem : existingStatus;
 
-    if (
-      nextStatus === "Active" &&
-      nextValidasi !== "APPROVED" &&
-      !allowActivateWithoutFinanceApproval
-    ) {
+    if (nextStatus === "Active" && nextValidasi !== "APPROVED") {
       return NextResponse.json(
         {
           error:
