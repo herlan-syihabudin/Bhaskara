@@ -28,6 +28,21 @@ type EligibleMr = {
   catatan: string;
 };
 
+type PrLineItem = {
+  rowNumber: number;
+  pr_id: string;
+  mr_id: string;
+  project_id: string;
+  kode_item: string;
+  nama_item: string;
+  qty_pr: number;
+  satuan: string;
+  estimasi_harga_ref: number;
+  status_pr: string;
+  verified_by: string;
+  verified_at: string;
+};
+
 type PrRow = {
   rowNumber: number;
   pr_id: string;
@@ -40,13 +55,16 @@ type PrRow = {
   requested_by: string;
   approved_by: string;
   approved_at: string;
+  total_estimasi_ref?: number;
   catatan: string;
+  items?: PrLineItem[];
 };
 
 type PrStatusFilter =
   | "ALL"
   | "DRAFT"
   | "SUBMITTED"
+  | "VERIFIED"
   | "APPROVED"
   | "REJECTED"
   | "PO_ISSUED";
@@ -57,7 +75,7 @@ function safeStr(v: unknown): string {
 
 function statusBadgeClass(status: string): string {
   const s = status.trim().toUpperCase();
-  if (s === "APPROVED" || s === "PO_ISSUED") {
+  if (s === "APPROVED" || s === "VERIFIED" || s === "PO_ISSUED") {
     return "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200";
   }
   if (s === "SUBMITTED") {
@@ -99,11 +117,6 @@ export default function PurchaseRequisitionPage() {
   const [selectedMrIds, setSelectedMrIds] = useState<string[]>([]);
   const [createModalOpen, setCreateModalOpen] = useState(false);
   const [projectIdInput, setProjectIdInput] = useState("");
-  const [requestedBy, setRequestedBy] = useState("Purchasing");
-  const [prioritas, setPrioritas] = useState<"LOW" | "NORMAL" | "URGENT">(
-    "NORMAL"
-  );
-  const [catatan, setCatatan] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
   // Aksi PATCH (Approve / Reject)
@@ -111,8 +124,7 @@ export default function PurchaseRequisitionPage() {
     pr_id: string;
     nextStatus: "APPROVED" | "REJECTED";
   } | null>(null);
-  const [approvedByInput, setApprovedByInput] = useState("");
-  const [actionNote, setActionNote] = useState("");
+  const [verifiedByInput, setVerifiedByInput] = useState("");
   const [patching, setPatching] = useState(false);
 
   const loadData = useCallback(async () => {
@@ -148,7 +160,7 @@ export default function PurchaseRequisitionPage() {
         return false;
       }
       if (!q) return true;
-      return [p.pr_id, p.project_id, p.mr_ids, p.requested_by, p.approved_by]
+      return [p.pr_id, p.project_id, p.mr_ids, p.approved_by]
         .join(" ")
         .toLowerCase()
         .includes(q);
@@ -160,7 +172,9 @@ export default function PurchaseRequisitionPage() {
       eligibleMr: eligibleMr.length,
       submitted: prs.filter((p) => p.status.toUpperCase() === "SUBMITTED")
         .length,
-      approved: prs.filter((p) => p.status.toUpperCase() === "APPROVED").length,
+      approved: prs.filter((p) =>
+        ["APPROVED", "VERIFIED"].includes(p.status.toUpperCase())
+      ).length,
       total: prs.length,
     };
   }, [eligibleMr, prs]);
@@ -175,14 +189,6 @@ export default function PurchaseRequisitionPage() {
     if (selectedMrIds.length === 0) return;
     const firstMr = eligibleMr.find((m) => m.mr_id === selectedMrIds[0]);
     setProjectIdInput(firstMr?.project_id || "");
-    setPrioritas(
-      firstMr?.prioritas?.toUpperCase() === "URGENT"
-        ? "URGENT"
-        : firstMr?.prioritas?.toUpperCase() === "LOW"
-        ? "LOW"
-        : "NORMAL"
-    );
-    setCatatan("");
     setFeedback(null);
     setCreateModalOpen(true);
   }
@@ -200,9 +206,6 @@ export default function PurchaseRequisitionPage() {
         body: JSON.stringify({
           mr_ids: selectedMrIds,
           project_id: projectIdInput.trim(),
-          requested_by: requestedBy.trim() || "Purchasing",
-          prioritas,
-          catatan: catatan.trim(),
         }),
       });
       const json = await res.json().catch(() => ({}));
@@ -214,7 +217,7 @@ export default function PurchaseRequisitionPage() {
       setSelectedMrIds([]);
       setFeedback({
         type: "success",
-        text: `Berhasil membuat ${json.pr_id} (${json.linked_mr?.length || 0} MR ditautkan).`,
+        text: `Berhasil membuat ${json.pr_id} (${json.inserted_rows ?? json.linked_mr?.length ?? 0} baris masuk PR_REGISTER).`,
       });
       await loadData();
     } catch (err) {
@@ -233,11 +236,11 @@ export default function PurchaseRequisitionPage() {
 
     if (
       actionTarget.nextStatus === "APPROVED" &&
-      !approvedByInput.trim()
+      !verifiedByInput.trim()
     ) {
       setFeedback({
         type: "error",
-        text: "Nama approver (approved_by) wajib diisi saat menyetujui PR.",
+        text: "Nama approver / verifikator wajib diisi saat menyetujui PR.",
       });
       return;
     }
@@ -251,8 +254,8 @@ export default function PurchaseRequisitionPage() {
         body: JSON.stringify({
           pr_id: actionTarget.pr_id,
           status: actionTarget.nextStatus,
-          approved_by: approvedByInput.trim(),
-          catatan: actionNote.trim() || undefined,
+          verified_by: verifiedByInput.trim(),
+          approved_by: verifiedByInput.trim(),
         }),
       });
       const json = await res.json().catch(() => ({}));
@@ -261,11 +264,10 @@ export default function PurchaseRequisitionPage() {
       }
 
       setActionTarget(null);
-      setApprovedByInput("");
-      setActionNote("");
+      setVerifiedByInput("");
       setFeedback({
         type: "success",
-        text: `Status ${json.pr_id} diubah menjadi ${json.status}.`,
+        text: `Status ${json.pr_id} diubah menjadi ${json.status} (${json.updated_rows ?? 1} baris di PR_REGISTER).`,
       });
       await loadData();
     } catch (err) {
@@ -295,8 +297,9 @@ export default function PurchaseRequisitionPage() {
             Purchase Requisition (PR)
           </h1>
           <p className="text-sm text-slate-500">
-            Konversi <code>MATERIAL_REQUESTS</code> menjadi PR dan kelola
-            approval sebelum terbit PO.
+            Konversi <code>MATERIAL_REQUESTS</code> menjadi{" "}
+            <code>PR_REGISTER</code> (per item) dan kelola verifikasi sebelum
+            terbit PO.
           </p>
         </div>
 
@@ -321,20 +324,21 @@ export default function PurchaseRequisitionPage() {
         </div>
       </div>
 
-      {/* Warning tab PR belum ada */}
+      {/* Warning tab PR_REGISTER belum ada */}
       {prTabMissing && (
         <div className="flex items-start gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
           <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" />
           <div>
             <p className="font-semibold">
-              Tab <code>PURCHASE_REQUISITIONS</code> belum ada di Google Sheets
+              Tab <code>PR_REGISTER</code> belum ditemukan di Google Sheets
             </p>
             <p className="mt-0.5 text-xs text-amber-800">
-              Buat tab baru bernama <code>PURCHASE_REQUISITIONS</code> dengan
-              header A1:K1:{" "}
+              Buat tab baru bernama <code>PR_REGISTER</code> dengan header
+              A1:K1:{" "}
               <code>
-                pr_id | tanggal | project_id | mr_ids | item_count | prioritas |
-                status | requested_by | approved_by | approved_at | catatan
+                pr_id | mr_id | project_id | kode_item | nama_item | qty_pr |
+                satuan | estimasi_harga_ref | status_pr | verified_by |
+                verified_at
               </code>
             </p>
           </div>
@@ -379,7 +383,9 @@ export default function PurchaseRequisitionPage() {
           </p>
         </div>
         <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-          <p className="text-xs font-medium text-slate-500">PR Approved</p>
+          <p className="text-xs font-medium text-slate-500">
+            PR Approved / Verified
+          </p>
           <p className="mt-1 text-2xl font-bold text-emerald-700">
             {counts.approved}
           </p>
@@ -505,7 +511,7 @@ export default function PurchaseRequisitionPage() {
               Daftar Purchase Requisition
             </h2>
             <p className="text-xs text-slate-500">
-              Sumber: tab <code>PURCHASE_REQUISITIONS</code>
+              Sumber: tab <code>PR_REGISTER</code>
             </p>
           </div>
           <div className="flex flex-col gap-2 sm:flex-row">
@@ -528,6 +534,7 @@ export default function PurchaseRequisitionPage() {
             >
               <option value="ALL">Semua Status</option>
               <option value="SUBMITTED">SUBMITTED</option>
+              <option value="VERIFIED">VERIFIED</option>
               <option value="APPROVED">APPROVED</option>
               <option value="REJECTED">REJECTED</option>
               <option value="PO_ISSUED">PO_ISSUED</option>
@@ -543,9 +550,8 @@ export default function PurchaseRequisitionPage() {
                 <th className="px-4 py-3">PR ID</th>
                 <th className="px-4 py-3">Proyek</th>
                 <th className="px-4 py-3">MR Terkait</th>
-                <th className="px-4 py-3">Prioritas</th>
                 <th className="px-4 py-3">Status</th>
-                <th className="px-4 py-3">Approver</th>
+                <th className="px-4 py-3">Verified By</th>
                 <th className="px-4 py-3 text-right">Aksi</th>
               </tr>
             </thead>
@@ -553,7 +559,7 @@ export default function PurchaseRequisitionPage() {
               {filteredPrs.length === 0 ? (
                 <tr>
                   <td
-                    colSpan={7}
+                    colSpan={6}
                     className="px-4 py-8 text-center text-slate-400"
                   >
                     Belum ada data PR yang sesuai filter.
@@ -578,17 +584,8 @@ export default function PurchaseRequisitionPage() {
                       <td className="px-4 py-3 text-xs text-slate-700">
                         <div className="font-mono">{p.mr_ids}</div>
                         <div className="text-[11px] text-slate-500">
-                          {p.item_count} MR · Req: {p.requested_by || "—"}
+                          {p.item_count} item
                         </div>
-                      </td>
-                      <td className="whitespace-nowrap px-4 py-3">
-                        <span
-                          className={`inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold ${priorityBadgeClass(
-                            p.prioritas
-                          )}`}
-                        >
-                          {p.prioritas}
-                        </span>
                       </td>
                       <td className="whitespace-nowrap px-4 py-3">
                         <span
@@ -612,8 +609,7 @@ export default function PurchaseRequisitionPage() {
                                   pr_id: p.pr_id,
                                   nextStatus: "APPROVED",
                                 });
-                                setApprovedByInput("");
-                                setActionNote("");
+                                setVerifiedByInput("");
                               }}
                               className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700"
                             >
@@ -627,8 +623,7 @@ export default function PurchaseRequisitionPage() {
                                   pr_id: p.pr_id,
                                   nextStatus: "REJECTED",
                                 });
-                                setApprovedByInput("");
-                                setActionNote("");
+                                setVerifiedByInput("");
                               }}
                               className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-100"
                             >
@@ -636,7 +631,7 @@ export default function PurchaseRequisitionPage() {
                               Reject
                             </button>
                           </div>
-                        ) : st === "APPROVED" ? (
+                        ) : st === "APPROVED" || st === "VERIFIED" ? (
                           <Link
                             href="/dashboard/purchasing/po"
                             className="rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800"
@@ -683,60 +678,16 @@ export default function PurchaseRequisitionPage() {
                 </p>
               </div>
 
-              <div className="grid gap-3 sm:grid-cols-2">
-                <label className="block">
-                  <span className="text-xs font-medium text-slate-600">
-                    Kode Proyek *
-                  </span>
-                  <input
-                    required
-                    value={projectIdInput}
-                    onChange={(e) => setProjectIdInput(e.target.value)}
-                    placeholder="mis. PRJ-VCI-MR"
-                    className="mt-1 h-10 w-full rounded-xl border border-slate-200 px-3"
-                  />
-                </label>
-                <label className="block">
-                  <span className="text-xs font-medium text-slate-600">
-                    Prioritas
-                  </span>
-                  <select
-                    value={prioritas}
-                    onChange={(e) =>
-                      setPrioritas(
-                        e.target.value as "LOW" | "NORMAL" | "URGENT"
-                      )
-                    }
-                    className="mt-1 h-10 w-full rounded-xl border border-slate-200 bg-white px-3"
-                  >
-                    <option value="LOW">LOW</option>
-                    <option value="NORMAL">NORMAL</option>
-                    <option value="URGENT">URGENT</option>
-                  </select>
-                </label>
-              </div>
-
               <label className="block">
                 <span className="text-xs font-medium text-slate-600">
-                  Diajukan Oleh
+                  Kode Proyek *
                 </span>
                 <input
-                  value={requestedBy}
-                  onChange={(e) => setRequestedBy(e.target.value)}
+                  required
+                  value={projectIdInput}
+                  onChange={(e) => setProjectIdInput(e.target.value)}
+                  placeholder="mis. PRJ-VCI-MR"
                   className="mt-1 h-10 w-full rounded-xl border border-slate-200 px-3"
-                />
-              </label>
-
-              <label className="block">
-                <span className="text-xs font-medium text-slate-600">
-                  Catatan
-                </span>
-                <textarea
-                  rows={2}
-                  value={catatan}
-                  onChange={(e) => setCatatan(e.target.value)}
-                  placeholder="Opsional..."
-                  className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2"
                 />
               </label>
 
@@ -784,28 +735,15 @@ export default function PurchaseRequisitionPage() {
             <form onSubmit={handlePatchPr} className="mt-4 space-y-4 text-sm">
               <label className="block">
                 <span className="text-xs font-medium text-slate-600">
-                  Nama Approver{" "}
+                  Verified By{" "}
                   {actionTarget.nextStatus === "APPROVED" ? "*" : "(Opsional)"}
                 </span>
                 <input
                   required={actionTarget.nextStatus === "APPROVED"}
-                  value={approvedByInput}
-                  onChange={(e) => setApprovedByInput(e.target.value)}
+                  value={verifiedByInput}
+                  onChange={(e) => setVerifiedByInput(e.target.value)}
                   placeholder="mis. Direktur / Manager"
                   className="mt-1 h-10 w-full rounded-xl border border-slate-200 px-3"
-                />
-              </label>
-
-              <label className="block">
-                <span className="text-xs font-medium text-slate-600">
-                  Catatan Approval
-                </span>
-                <textarea
-                  rows={2}
-                  value={actionNote}
-                  onChange={(e) => setActionNote(e.target.value)}
-                  placeholder="Opsional..."
-                  className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2"
                 />
               </label>
 
