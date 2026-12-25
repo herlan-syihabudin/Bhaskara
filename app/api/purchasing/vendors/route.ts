@@ -1,7 +1,7 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { sheets, SHEET_ID } from "@/lib/googleSheets";
+import { getSheets, SHEET_ID } from "@/lib/googleSheets";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -160,10 +160,12 @@ function isDuplicate(
 
   return existing.find((vendor) => {
     const sameName =
-      candidateName && normalizeKey(vendor.nama_vendor) === candidateName;
+      candidateName &&
+      normalizeKey(vendor.nama_vendor) === candidateName;
 
     const sameNpwp =
-      candidateNpwp && normalizeKey(vendor.npwp) === candidateNpwp;
+      candidateNpwp &&
+      normalizeKey(vendor.npwp) === candidateNpwp;
 
     const sameAccount =
       candidateAccount &&
@@ -189,7 +191,10 @@ function errorResponse(error: unknown) {
   console.error("MASTER_VENDOR API error:", error);
 
   return NextResponse.json(
-    { success: false, message: "Terjadi kesalahan pada server." },
+    {
+      success: false,
+      message: "Terjadi kesalahan pada server.",
+    },
     { status: 500 },
   );
 }
@@ -197,11 +202,15 @@ function errorResponse(error: unknown) {
 // GET: Daftar vendor
 export async function GET(request: NextRequest) {
   try {
+    const sheets = getSheets();
+
     const { searchParams } = new URL(request.url);
 
     const search = safeStr(searchParams.get("search")).toLowerCase();
     const statusFilter = safeStr(searchParams.get("status")).toUpperCase();
-    const completenessFilter = safeStr(searchParams.get("completeness")).toUpperCase();
+    const completenessFilter = safeStr(
+      searchParams.get("completeness"),
+    ).toUpperCase();
 
     const response = await sheets.spreadsheets.values.get({
       spreadsheetId: SHEET_ID,
@@ -269,6 +278,8 @@ export async function GET(request: NextRequest) {
 // POST: Registrasi vendor baru
 export async function POST(request: NextRequest) {
   try {
+    const sheets = getSheets();
+
     const body = await request.json();
     const parsed = CreateVendorSchema.safeParse(body);
 
@@ -341,6 +352,8 @@ export async function POST(request: NextRequest) {
 // PATCH: Update data vendor
 export async function PATCH(request: NextRequest) {
   try {
+    const sheets = getSheets();
+
     const body = await request.json();
     const parsed = UpdateVendorSchema.safeParse(body);
 
@@ -366,7 +379,10 @@ export async function PATCH(request: NextRequest) {
 
     if (!currentRow || currentRow.length === 0) {
       return NextResponse.json(
-        { success: false, message: "Vendor tidak ditemukan." },
+        {
+          success: false,
+          message: "Vendor tidak ditemukan.",
+        },
         { status: 404 },
       );
     }
@@ -387,7 +403,8 @@ export async function PATCH(request: NextRequest) {
           {
             success: false,
             code: "INCOMPLETE_VENDOR",
-            message: "Vendor belum dapat diaktifkan karena data belum lengkap.",
+            message:
+              "Vendor belum dapat diaktifkan karena data belum lengkap.",
             missing_fields: missingFields,
           },
           { status: 422 },
@@ -395,13 +412,14 @@ export async function PATCH(request: NextRequest) {
       }
     }
 
-    // Cek duplikasi terhadap vendor lain sebelum menyimpan perubahan.
+    // Cek duplikasi terhadap vendor lain.
     const allResponse = await sheets.spreadsheets.values.get({
       spreadsheetId: SHEET_ID,
       range: DATA_RANGE,
     });
 
     const allRows = allResponse.data.values ?? [];
+
     const otherVendors = allRows
       .map((row, index) => ({
         rowNumber: index + 2,
@@ -417,7 +435,8 @@ export async function PATCH(request: NextRequest) {
         {
           success: false,
           code: "DUPLICATE_VENDOR",
-          message: "Perubahan ditolak karena data terindikasi duplikat.",
+          message:
+            "Perubahan ditolak karena data terindikasi duplikat.",
           duplicate: {
             vendor_id: duplicate.vendor_id,
             nama_vendor: duplicate.nama_vendor,
