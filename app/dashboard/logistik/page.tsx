@@ -32,24 +32,25 @@ function normalizeStatus(status: unknown) {
 function classifyProjectStatus(statuses: string[]): string {
   const upper = statuses.map((s) => s.toUpperCase());
   if (upper.length === 0) return "PENDING";
-  const allDone = upper.every(
-    (s) =>
-      s.includes("RECEIVED") ||
-      s.includes("DELIVERED") ||
-      s.includes("DITERIMA") ||
-      s.includes("DONE") ||
-      s.includes("SELESAI")
-  );
-  if (allDone) return "RECEIVED";
-  const anyTransit = upper.some(
-    (s) =>
-      s.includes("ON_DELIVERY") ||
-      s.includes("ON DELIVERY") ||
-      s.includes("DELIVERED") ||
-      s.includes("DITERIMA") ||
-      s.includes("PARTIAL")
-  );
-  if (anyTransit) return "ON DELIVERY";
+
+  const isDone = (s: string) =>
+    s.includes("RECEIVED") ||
+    s.includes("DELIVERED") ||
+    s.includes("DITERIMA") ||
+    s.includes("DONE") ||
+    s.includes("SELESAI");
+
+  const isTransit = (s: string) =>
+    s.includes("ON_DELIVERY") ||
+    s.includes("ON DELIVERY") ||
+    s.includes("PARTIAL") ||
+    s.includes("ORDERED") ||
+    s.includes("PO_ISSUED") ||
+    s.includes("PO TERBIT") ||
+    isDone(s);
+
+  if (upper.every(isDone)) return "RECEIVED";
+  if (upper.some(isTransit)) return "ON DELIVERY";
   return "PENDING";
 }
 
@@ -58,7 +59,7 @@ async function getLogistikSummary(): Promise<{
   error: string | null;
 }> {
   try {
-    const h = headers();
+    const h = await headers();
     const host = h.get("x-forwarded-host") || h.get("host");
     if (!host) {
       return { data: [], error: "Host header tidak ditemukan." };
