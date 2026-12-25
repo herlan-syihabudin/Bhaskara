@@ -10,12 +10,10 @@ import {
   COST_CODES,
   EFFECTIVE_PPN_RATE,
   ITEM_CATEGORIES,
-  ITEM_STATUSES,
   ITEM_TYPES,
   ITEM_UNITS,
   recommendItemClassification,
   type ItemCategory,
-  type ItemStatus,
   type ItemType,
   type PriceTaxMode,
 } from "@/lib/purchasing/itemMasterRules";
@@ -45,7 +43,6 @@ export function AddItemForm() {
   const [catatanHarga, setCatatanHarga] = useState("");
 
   const [costCodeDefault, setCostCodeDefault] = useState("");
-  const [statusItem, setStatusItem] = useState<ItemStatus>("Pending Review");
 
   const [loading, setLoading] = useState(false);
   const [feedback, setFeedback] = useState<{
@@ -100,7 +97,6 @@ export function AddItemForm() {
     setHargaInput("");
     setCatatanHarga("");
     setCostCodeDefault("");
-    setStatusItem("Pending Review");
     setFeedback(null);
   }
 
@@ -139,7 +135,6 @@ export function AddItemForm() {
           catatanHarga,
           costCodeDefault,
           coaMapping,
-          statusItem,
         }),
       });
 
@@ -154,7 +149,7 @@ export function AddItemForm() {
 
       setFeedback({
         type: "success",
-        text: `Tersimpan: ${data.kodeItem} · ${data.kategori} · COA ${data.coaMapping}`,
+        text: `Tersimpan: ${data.kodeItem} · ${data.kategori} · COA ${data.coaMapping} (status: ${data.statusItem})`,
       });
 
       setNamaItem("");
@@ -168,7 +163,6 @@ export function AddItemForm() {
       setHargaInput("");
       setCatatanHarga("");
       setCostCodeDefault("");
-      setStatusItem("Pending Review");
     } catch {
       setFeedback({ type: "error", text: "Terjadi kesalahan jaringan." });
     } finally {
@@ -503,20 +497,14 @@ export function AddItemForm() {
             </div>
             <div>
               <label className="mb-1 block text-xs font-medium text-slate-700">
-                Status Item *
+                Status Item
               </label>
-              <select
-                required
-                value={statusItem}
-                onChange={(e) => setStatusItem(e.target.value as ItemStatus)}
-                className={INPUT_CLASS}
-              >
-                {ITEM_STATUSES.map((s) => (
-                  <option key={s} value={s}>
-                    {s}
-                  </option>
-                ))}
-              </select>
+              <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm font-medium text-amber-800">
+                Pending Review
+              </div>
+              <p className="mt-1 text-[11px] text-slate-500">
+                Status awal ditentukan sistem dan menunggu pemeriksaan Finance.
+              </p>
             </div>
           </div>
         </section>
