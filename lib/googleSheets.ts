@@ -11,19 +11,26 @@ function getPrivateKey(): string {
     .trim();
 }
 
-const clientEmail = process.env.GS_CLIENT_EMAIL;
-if (!clientEmail) {
-  throw new Error("GS_CLIENT_EMAIL belum diatur.");
+let _sheets: ReturnType<typeof google.sheets> | null = null;
+
+export function getSheets() {
+  if (_sheets) return _sheets;
+
+  const clientEmail = process.env.GS_CLIENT_EMAIL;
+  if (!clientEmail) {
+    throw new Error("GS_CLIENT_EMAIL belum diatur.");
+  }
+
+  const auth = new google.auth.GoogleAuth({
+    credentials: {
+      client_email: clientEmail,
+      private_key: getPrivateKey(),
+    },
+    scopes: ["https://www.googleapis.com/auth/spreadsheets"],
+  });
+
+  _sheets = google.sheets({ version: "v4", auth });
+  return _sheets;
 }
 
-const auth = new google.auth.GoogleAuth({
-  credentials: {
-    client_email: clientEmail,
-    private_key: getPrivateKey(),
-  },
-  scopes: ["https://www.googleapis.com/auth/spreadsheets"],
-});
-
-export const sheets = google.sheets({ version: "v4", auth });
-
-export const SHEET_ID = process.env.GS_SHEET_ID!;
+export const SHEET_ID = process.env.GS_SHEET_ID ?? "";
