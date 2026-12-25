@@ -109,35 +109,56 @@ export async function GET(req: NextRequest) {
       if (mrKey && !logByMr.has(mrKey)) logByMr.set(mrKey, entry);
     }
 
-    // 3. MR rows + project summary (kompatibel untuk ProcurementTable)
+    // 3. MR rows + project summary (kompatibel penuh dengan ProcurementTable)
     const mrList = mrRows
       .slice(1)
       .map((r, idx) => {
         const mr_id = safeStr(r?.[0]).trim();
-        const project_id = safeStr(r?.[1]).trim();
-        const qty = toNum(r?.[4] ?? r?.[3], 0);
-        const status = safeStr(r?.[8] ?? r?.[7]).trim() || "PENDING";
+        const tanggal = safeStr(r?.[1]).trim();
+        const project_id = safeStr(r?.[2]).trim();
+        const nama_item = safeStr(r?.[3]).trim();
+        const qty = toNum(r?.[4], 0);
+        const satuan = safeStr(r?.[5]).trim();
+        const prioritas = safeStr(r?.[6]).trim();
+        const status = safeStr(r?.[7]).trim() || "PENDING";
+        const requester = safeStr(r?.[8]).trim();
+        const tgl_dibutuhkan = safeStr(r?.[9]).trim();
+        const file_url = safeStr(r?.[10]).trim();
+        const catatan = safeStr(r?.[11]).trim();
+
         return {
           rowNumber: idx + 2,
           mr_id,
+          tanggal,
           project_id,
-          requester: safeStr(r?.[2]).trim(),
-          item_name: safeStr(r?.[3]).trim(),
+          nama_item,
           qty,
-          satuan: safeStr(r?.[5]).trim(),
-          tgl_dibutuhkan: safeStr(r?.[6]).trim(),
+          satuan,
+          prioritas,
           status,
+          requester,
+          tgl_dibutuhkan,
+          file_url,
+          catatan,
         };
       })
       .filter((m) => m.mr_id || m.project_id);
 
     const mrProjectMap = new Map<
       string,
-      { proyek: string; jumlahMR: number; jumlahItem: number; pendingMR: number; status: string }
+      {
+        project_id: string;
+        proyek: string;
+        jumlahMR: number;
+        jumlahItem: number;
+        pendingMR: number;
+        status: string;
+      }
     >();
     for (const m of mrList) {
       const key = m.project_id || "UNKNOWN";
       const cur = mrProjectMap.get(key) ?? {
+        project_id: key,
         proyek: key,
         jumlahMR: 0,
         jumlahItem: 0,
