@@ -75,6 +75,32 @@ export type OverviewVendorPerf = {
   mismatch_count: number;
 };
 
+export type HealthItem = {
+  id: string;
+  label: string;
+  count: number;
+  status: "OK" | "WARN" | "CRITICAL";
+  note: string;
+  href: string;
+};
+
+export type ApprovalQueueItem = {
+  mr_id: string;
+  project_id: string;
+  project_name?: string;
+  nama_item: string;
+  qty: number;
+  satuan: string;
+  prioritas: string;
+  status: string;
+  requester: string;
+  approver_role: string;
+  tanggal: string;
+  aging_hours: number | null;
+  aging_days: number | null;
+  is_stalled: boolean;
+};
+
 export type PurchasingOverviewPayload = {
   generatedAt?: string;
   projects: string[];
@@ -105,7 +131,9 @@ export type PurchasingOverviewPayload = {
   topVendors: OverviewVendorPerf[];
   mrSummary: PurchasingSummary[];
   poList: OverviewPoItem[];
-  invoices: OverviewInvoiceItem[];
+    invoices: OverviewInvoiceItem[];
+  health?: HealthItem[];
+  approvalQueue?: ApprovalQueueItem[];
 };
 
 type AccentChoice = "indigo" | "emerald" | "slate" | "amber";
@@ -597,6 +625,131 @@ export default function PurchasingCommandCenter({
           icon={<Clock className="h-4 w-4" />}
           accent={(kpis?.exceptionCount ?? 0) > 0 ? "rose" : "slate"}
         />
+      </div>
+
+      
+      {/* P1: Procurement Health Monitor + Approval Aging Queue */}
+      <div className="grid gap-6 lg:grid-cols-3">
+        {/* Health Monitor */}
+        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm lg:col-span-2">
+          <div className="mb-3 flex items-center justify-between">
+            <div>
+              <h2 className="text-sm font-bold text-slate-900">
+                Procurement Health Monitor
+              </h2>
+              <p className="text-xs text-slate-500">
+                Status kesehatan proses procurement — klik kartu untuk tindak lanjut.
+              </p>
+            </div>
+            <span className="rounded-full bg-slate-100 px-2 py-1 text-[10px] font-semibold text-slate-600">
+              PROCESS CONTROL
+            </span>
+          </div>
+
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+            {(data?.health ?? []).map((h) => {
+              const cls =
+                h.status === "CRITICAL"
+                  ? "border-rose-200 bg-rose-50/60 text-rose-800"
+                  : h.status === "WARN"
+                  ? "border-amber-200 bg-amber-50/60 text-amber-800"
+                  : "border-emerald-200 bg-emerald-50/60 text-emerald-800";
+
+              return (
+                <Link
+                  key={h.id}
+                  href={h.href}
+                  className={`rounded-xl border p-3 transition hover:shadow-sm ${cls}`}
+                >
+                  <p className="text-[11px] font-semibold leading-tight">
+                    {h.label}
+                  </p>
+                  <p className="mt-1.5 font-mono text-2xl font-bold tabular-nums">
+                    {h.count}
+                  </p>
+                  <p className="mt-0.5 text-[10px] opacity-80">
+                    {h.note}
+                  </p>
+                  <span className="mt-2 inline-block text-[9px] font-bold tracking-wide">
+                    {h.status === "CRITICAL"
+                      ? "ACTION REQUIRED"
+                      : h.status === "WARN"
+                      ? "NEEDS ATTENTION"
+                      : "HEALTHY"}
+                  </span>
+                </Link>
+              );
+            })}
+
+            {(data?.health ?? []).length === 0 && (
+              <p className="col-span-full rounded-xl border border-dashed border-slate-200 p-5 text-center text-xs text-slate-400">
+                Data health monitor belum tersedia.
+              </p>
+            )}
+          </div>
+        </div>
+
+        {/* Approval Monitoring */}
+        <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+          <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3">
+            <div>
+              <h2 className="text-sm font-bold text-slate-900">
+                Approval Monitoring
+              </h2>
+              <p className="text-[11px] text-slate-500">
+                Dokumen tertahan paling lama
+              </p>
+            </div>
+
+            <Link
+              href="/dashboard/purchasing/mr"
+              className="text-xs font-semibold text-indigo-600 hover:underline"
+            >
+              Review →
+            </Link>
+          </div>
+
+          <div className="divide-y divide-slate-100">
+            {(data?.approvalQueue ?? []).length === 0 ? (
+              <p className="p-4 text-center text-xs text-emerald-700">
+                Tidak ada dokumen menunggu approval.
+              </p>
+            ) : (
+              (data?.approvalQueue ?? [])
+                .slice(0, 5)
+                .map((item, index) => (
+                  <div
+                    key={`${item.mr_id}-${item.approver_role}-${index}`}
+                    className="flex items-center justify-between gap-2 px-4 py-2.5 text-xs"
+                  >
+                    <div className="min-w-0">
+                      <p className="truncate font-mono font-semibold text-slate-900">
+                        {item.mr_id}
+                      </p>
+                      <p className="truncate text-[11px] text-slate-500">
+                        {item.project_name || item.project_id} ·{" "}
+                        {item.approver_role}
+                      </p>
+                    </div>
+
+                    <span
+                      className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold tabular-nums ${
+                        item.is_stalled
+                          ? "bg-rose-50 text-rose-700 ring-1 ring-rose-200"
+                          : "bg-amber-50 text-amber-700 ring-1 ring-amber-200"
+                      }`}
+                    >
+                      {item.aging_days != null
+                        ? item.aging_days > 0
+                          ? `${item.aging_days}h`
+                          : `${item.aging_hours ?? 0}j`
+                        : "Baru"}
+                    </span>
+                  </div>
+                ))
+            )}
+          </div>
+        </div>
       </div>
 
       {/* BLOK 2: Spend Donut + Pipeline Operasional */}
