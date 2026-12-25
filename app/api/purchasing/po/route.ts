@@ -2,7 +2,14 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 import { NextRequest, NextResponse } from "next/server";
-import { google } from "googleapis";
+import { getSheets, SHEET_ID } from "@/lib/googleSheets";
+import { EFFECTIVE_PPN_RATE } from "@/lib/purchasing/itemMasterRules";
+import {
+  calculatePoTotals,
+  canIssuePoFromVendor,
+  roundRp,
+  type TaxMode,
+} from "@/lib/purchasing/poPricing";
 
 const PO_TAB = (process.env.GS_TAB_PO || "PO_REGISTER").trim();
 
@@ -18,36 +25,8 @@ function toNum(v: unknown, fallback = 0): number {
   return Number.isFinite(n) ? n : fallback;
 }
 
-function getSheetsClient(writable: boolean) {
-  const clientEmail = process.env.GS_CLIENT_EMAIL;
-  const privateKey = process.env.GS_PRIVATE_KEY;
-
-  if (!clientEmail || !privateKey) {
-    throw new Error("Environment GS_CLIENT_EMAIL / GS_PRIVATE_KEY belum diatur.");
-  }
-
-  const normalizedPrivateKey = privateKey
-    .replace(/^["']|["']$/g, "")
-    .replace(/\\n/g, "\n")
-    .trim();
-
-  const auth = new google.auth.GoogleAuth({
-    credentials: {
-      client_email: clientEmail,
-      private_key: normalizedPrivateKey,
-    },
-    scopes: [
-      writable
-        ? "https://www.googleapis.com/auth/spreadsheets"
-        : "https://www.googleapis.com/auth/spreadsheets.readonly",
-    ],
-  });
-
-  return google.sheets({ version: "v4", auth });
-}
-
 async function safeGetValues(
-  sheets: ReturnType<typeof google.sheets>,
+  sheets: ReturnType<typeof getSheets>,
   spreadsheetId: string,
   range: string
 ) {
@@ -79,47 +58,32 @@ function buildDefaultPoNumber(projectId: string, seq: number): string {
   return `PO/${cleanProj}/BBM/${yyyy}${mm}-${String(seq).padStart(3, "0")}`;
 }
 
-function calcPoTotals(input: {
-  qty_po: number;
-  harga_satuan: number;
-  diskon: number;
-  ongkir: number;
-  kena_ppn: boolean;
-  ppn_11_override?: number | null;
-}) {
-  const qty = Math.max(0, input.qty_po);
-  const harga = Math.max(0, input.harga_satuan);
-  const gross = Math.round(qty * harga);
-  const diskon = Math.max(0, Math.min(Math.round(input.diskon), gross));
-  const dpp = Math.max(0, gross - diskon);
-  const ppn_11 =
-    typeof input.ppn_11_override === "number" && Number.isFinite(input.ppn_11_override)
-      ? Math.max(0, Math.round(input.ppn_11_override))
-      : input.kena_ppn
-      ? Math.round(dpp * 0.11)
-      : 0;
-  const ongkir = Math.max(0, Math.round(input.ongkir));
-  const total_po = dpp + ppn_11 + ongkir;
-
-  return { diskon, dpp, ppn_11, ongkir, total_po };
+function isFinalOrReceivingStatus(statusTerima: string): boolean {
+  const s = statusTerima.trim().toUpperCase();
+  return (
+    s.startsWith("PARTIAL") ||
+    s.startsWith("RECEIVED") ||
+    s.startsWith("DONE") ||
+    s.startsWith("SELESAI") ||
+    s.includes("DITERIMA")
+  );
 }
 
 export async function GET() {
   try {
-    const sheetId = process.env.GS_SHEET_ID;
-    if (!sheetId) {
+    if (!SHEET_ID) {
       return NextResponse.json(
         { error: "Environment GS_SHEET_ID belum diatur." },
         { status: 500 }
       );
     }
 
-    const sheets = getSheetsClient(false);
+    const sheets = getSheets();
     const [mrRows, vendorRows, logRows, poRows] = await Promise.all([
-      safeGetValues(sheets, sheetId, "MATERIAL_REQUESTS!A1:L500"),
-      safeGetValues(sheets, sheetId, "MASTER_VENDOR!A1:Q500"),
-      safeGetValues(sheets, sheetId, "LOGISTIK!A1:K500"),
-      safeGetValues(sheets, sheetId, `${PO_TAB}!A1:Q1000`),
+      safeGetValues(sheets, SHEET_ID, "MATERIAL_REQUESTS!A1:L500"),
+      safeGetValues(sheets, SHEET_ID, "MASTER_VENDOR!A1:Q500"),
+      safeGetValues(sheets, SHEET_ID, "LOGISTIK!A1:K500"),
+      safeGetValues(sheets, SHEET_ID, `${PO_TAB}!A1:Q1000`),
     ]);
 
     const vendors = vendorRows
@@ -135,7 +99,13 @@ export async function GET() {
 
     const logByMr = new Map<
       string,
-      { rowNumber: number; log_id: string; no_po: string; vendor_id: string; status_terima: string }
+      {
+        rowNumber: number;
+        log_id: string;
+        no_po: string;
+        vendor_id: string;
+        status_terima: string;
+      }
     >();
     for (const [idx, r] of logRows.slice(1).entries()) {
       const mr_id = safeStr(r?.[1]).trim();
@@ -223,8 +193,7 @@ export async function GET() {
 
 export async function POST(req: NextRequest) {
   try {
-    const sheetId = process.env.GS_SHEET_ID;
-    if (!sheetId) {
+    if (!SHEET_ID) {
       return NextResponse.json(
         { error: "Environment GS_SHEET_ID belum diatur." },
         { status: 500 }
@@ -244,11 +213,33 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const sheets = getSheetsClient(true);
-    const [logRows, poRows] = await Promise.all([
-      safeGetValues(sheets, sheetId, "LOGISTIK!A1:K1000"),
-      safeGetValues(sheets, sheetId, `${PO_TAB}!A1:Q1000`),
+    const sheets = getSheets();
+    const [vendorRows, logRows, poRows] = await Promise.all([
+      safeGetValues(sheets, SHEET_ID, "MASTER_VENDOR!A1:Q500"),
+      safeGetValues(sheets, SHEET_ID, "LOGISTIK!A1:K1000"),
+      safeGetValues(sheets, SHEET_ID, `${PO_TAB}!A1:Q1000`),
     ]);
+
+    const vendorRow = vendorRows
+      .slice(1)
+      .find((r) => safeStr(r?.[0]).trim().toUpperCase() === vendor_id.toUpperCase());
+
+    if (!vendorRow) {
+      return NextResponse.json(
+        { error: `Vendor ${vendor_id} tidak ditemukan di MASTER_VENDOR.` },
+        { status: 400 }
+      );
+    }
+
+    const vendorStatus = safeStr(vendorRow?.[15]).trim() || "ACTIVE";
+    if (!canIssuePoFromVendor(vendorStatus)) {
+      return NextResponse.json(
+        {
+          error: `Vendor ${vendor_id} berstatus ${vendorStatus} dan belum diizinkan menerbitkan PO.`,
+        },
+        { status: 400 }
+      );
+    }
 
     const existingLogIds = logRows
       .slice(1)
@@ -266,25 +257,50 @@ export async function POST(req: NextRequest) {
 
     const pr_id = safeStr(body?.pr_id).trim();
     const kode_item = safeStr(body?.kode_item).trim();
+    const nama_item = safeStr(body?.nama_item).trim() || kode_item || mr_id;
     const qty_po = toNum(body?.qty_po ?? body?.qty, 0);
     const harga_satuan = toNum(body?.harga_satuan, 0);
-    const diskonInput = toNum(body?.diskon, 0);
-    const ongkirInput = toNum(body?.ongkir, 0);
+    const diskon_rp_input = Math.max(0, roundRp(toNum(body?.diskon, 0)));
+    const ongkir_input = Math.max(0, roundRp(toNum(body?.ongkir, 0)));
+
     const kena_ppn =
       body?.kena_ppn === undefined ? true : Boolean(body?.kena_ppn);
-    const ppn_11_override =
-      body?.ppn_11 === "" || body?.ppn_11 == null
-        ? null
-        : toNum(body?.ppn_11, 0);
+    const taxModeInput = safeStr(body?.tax_mode).trim().toUpperCase() as TaxMode;
+    const tax_mode: TaxMode =
+      taxModeInput === "INCLUDE_PPN" || taxModeInput === "NON_PKP"
+        ? taxModeInput
+        : kena_ppn
+        ? "EXCLUDE_PPN"
+        : "NON_PKP";
 
-    const totals = calcPoTotals({
-      qty_po,
-      harga_satuan,
-      diskon: diskonInput,
-      ongkir: ongkirInput,
-      kena_ppn,
-      ppn_11_override,
-    });
+    const gross = Math.max(0, roundRp(qty_po * harga_satuan));
+    const diskon_persen =
+      gross > 0 ? Math.min(100, (diskon_rp_input / gross) * 100) : 0;
+
+    const totalsCalc = calculatePoTotals(
+      [
+        {
+          mr_id,
+          item_code: kode_item,
+          nama_item,
+          qty: qty_po,
+          harga_satuan,
+          diskon_persen,
+          tax_mode,
+          ppn_rate: EFFECTIVE_PPN_RATE,
+        },
+      ],
+      ongkir_input
+    );
+
+    const ppn_final =
+      body?.ppn_11 === "" || body?.ppn_11 == null
+        ? totalsCalc.ppn
+        : Math.max(0, roundRp(toNum(body.ppn_11, totalsCalc.ppn)));
+
+    const total_po_final = roundRp(
+      totalsCalc.dpp + ppn_final + totalsCalc.ongkir
+    );
 
     const tgl_kirim_est = safeStr(
       body?.tgl_kirim_est ?? body?.tgl_kirim
@@ -302,18 +318,17 @@ export async function POST(req: NextRequest) {
       kode_item,
       qty_po,
       harga_satuan,
-      totals.diskon,
-      totals.dpp,
-      totals.ppn_11,
-      totals.ongkir,
-      totals.total_po,
+      totalsCalc.total_diskon,
+      totalsCalc.dpp,
+      ppn_final,
+      totalsCalc.ongkir,
+      total_po_final,
       tgl_kirim_est,
       status_po,
       file_url,
       created_at,
     ];
 
-    // Update baris PO_REGISTER jika no_po sudah ada, selain itu append
     let matchedPoRow: number | null = null;
     poRows.slice(1).forEach((r, idx) => {
       if (safeStr(r?.[0]).trim() === no_po && matchedPoRow === null) {
@@ -323,25 +338,21 @@ export async function POST(req: NextRequest) {
 
     if (matchedPoRow !== null) {
       await sheets.spreadsheets.values.update({
-        spreadsheetId: sheetId,
+        spreadsheetId: SHEET_ID,
         range: `${PO_TAB}!A${matchedPoRow}:Q${matchedPoRow}`,
         valueInputOption: "USER_ENTERED",
         requestBody: { values: [poRowValues] },
       });
     } else {
       await sheets.spreadsheets.values.append({
-        spreadsheetId: sheetId,
+        spreadsheetId: SHEET_ID,
         range: `${PO_TAB}!A:Q`,
         valueInputOption: "USER_ENTERED",
         requestBody: { values: [poRowValues] },
       });
     }
 
-    // Sync tracking ke LOGISTIK
-    const status_terima =
-      safeStr(body?.status_terima).trim() ||
-      `PO Terbit (Tgl PO: ${created_at.slice(0, 10)}) - Belum Ada SJ/GR`;
-
+    // Sync tracking ke LOGISTIK (pertahankan status_terima jika sudah PARTIAL/RECEIVED/DONE)
     let matchedRowNumber: number | null = null;
     let matchedLogId = "";
     logRows.slice(1).forEach((r, idx) => {
@@ -351,9 +362,19 @@ export async function POST(req: NextRequest) {
       }
     });
 
+    const defaultStatusTerima = `PO Terbit (Tgl PO: ${created_at.slice(0, 10)}) - Belum Ada SJ/GR`;
+
     if (matchedRowNumber !== null) {
+      const existingLog = logRows[matchedRowNumber - 1] ?? [];
+      const existingStatusTerima = safeStr(existingLog[9]).trim();
+      const status_terima =
+        safeStr(body?.status_terima).trim() ||
+        (isFinalOrReceivingStatus(existingStatusTerima)
+          ? existingStatusTerima
+          : defaultStatusTerima);
+
       await sheets.spreadsheets.values.update({
-        spreadsheetId: sheetId,
+        spreadsheetId: SHEET_ID,
         range: `LOGISTIK!C${matchedRowNumber}:K${matchedRowNumber}`,
         valueInputOption: "USER_ENTERED",
         requestBody: {
@@ -361,21 +382,24 @@ export async function POST(req: NextRequest) {
             [
               project_id,
               no_po,
-              safeStr(logRows[matchedRowNumber - 1]?.[4]).trim(),
+              safeStr(existingLog[4]).trim(),
               vendor_id,
               tgl_kirim_est,
-              safeStr(logRows[matchedRowNumber - 1]?.[7]).trim(),
-              safeStr(logRows[matchedRowNumber - 1]?.[8]).trim(),
+              safeStr(existingLog[7]).trim(),
+              safeStr(existingLog[8]).trim(),
               status_terima,
-              file_url || safeStr(logRows[matchedRowNumber - 1]?.[10]).trim(),
+              file_url || safeStr(existingLog[10]).trim(),
             ],
           ],
         },
       });
     } else {
       matchedLogId = generateNextLogId(existingLogIds);
+      const status_terima =
+        safeStr(body?.status_terima).trim() || defaultStatusTerima;
+
       await sheets.spreadsheets.values.append({
-        spreadsheetId: sheetId,
+        spreadsheetId: SHEET_ID,
         range: "LOGISTIK!A:K",
         valueInputOption: "USER_ENTERED",
         requestBody: {
@@ -398,10 +422,9 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    // Update status di MATERIAL_REQUESTS menjadi ORDERED jika rowNumber valid
     if (Number.isInteger(mrRowNumber) && mrRowNumber >= 2) {
       await sheets.spreadsheets.values.update({
-        spreadsheetId: sheetId,
+        spreadsheetId: SHEET_ID,
         range: `MATERIAL_REQUESTS!H${mrRowNumber}`,
         valueInputOption: "USER_ENTERED",
         requestBody: { values: [["ORDERED"]] },
@@ -416,7 +439,13 @@ export async function POST(req: NextRequest) {
         log_id: matchedLogId,
         mr_id,
         vendor_id,
-        totals,
+        totals: {
+          diskon: totalsCalc.total_diskon,
+          dpp: totalsCalc.dpp,
+          ppn_11: ppn_final,
+          ongkir: totalsCalc.ongkir,
+          total_po: total_po_final,
+        },
       },
       { status: 201 }
     );
