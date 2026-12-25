@@ -1,17 +1,27 @@
+
 "use client";
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import type { FormEvent } from "react";
 import {
   ArrowLeft,
   ArrowUpRight,
+  CheckCircle2,
   ClipboardList,
+  Download,
   ExternalLink,
+  Eye,
   Plus,
+  Printer,
   RefreshCw,
   Search,
   X,
+  XCircle,
 } from "lucide-react";
+
+import { exportToCsv } from "@/lib/export/csv";
+import { printMrFormalReport } from "@/lib/purchasing/mrExport";
 
 type MrItem = {
   rowNumber: number;
@@ -44,22 +54,36 @@ function safeStr(v: unknown): string {
 
 function statusBadge(status: string) {
   const s = safeStr(status).toUpperCase();
-  if (s === "RECEIVED" || s === "DONE" || s === "SELESAI") {
+
+  if (["RECEIVED", "DONE", "SELESAI", "CLOSED"].includes(s)) {
     return "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200";
   }
+
   if (s === "APPROVED") {
     return "bg-sky-50 text-sky-700 ring-1 ring-sky-200";
   }
-  if (s === "ORDERED" || s === "PO_ISSUED") {
+
+  if (["ORDERED", "PO_ISSUED"].includes(s)) {
     return "bg-indigo-50 text-indigo-700 ring-1 ring-indigo-200";
   }
+
+  if (["REJECTED", "CANCELLED", "CANCELED"].includes(s)) {
+    return "bg-rose-50 text-rose-700 ring-1 ring-rose-200";
+  }
+
   return "bg-amber-50 text-amber-700 ring-1 ring-amber-200";
+}
+
+function formatQty(value: string) {
+  const n = Number(value);
+  return Number.isFinite(n) ? n.toLocaleString("id-ID") : value || "0";
 }
 
 export default function MaterialRequestPage() {
   const [items, setItems] = useState<MrItem[]>([]);
   const [projects, setProjects] = useState<string[]>([]);
   const [masterItems, setMasterItems] = useState<MasterItemOption[]>([]);
+
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -68,7 +92,15 @@ export default function MaterialRequestPage() {
   const [statusFilter, setStatusFilter] = useState("ALL");
 
   const [modalOpen, setModalOpen] = useState(false);
-  const [tanggal, setTanggal] = useState(() => new Date().toISOString().slice(0, 10));
+  const [detailMr, setDetailMr] = useState<MrItem | null>(null);
+
+  const [actor, setActor] = useState("Procurement Lead");
+  const [reviewNote, setReviewNote] = useState("");
+  const [updatingStatus, setUpdatingStatus] = useState(false);
+
+  const [tanggal, setTanggal] = useState(
+    () => new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Jakarta" })
+  );
   const [projectId, setProjectId] = useState("");
   const [namaItem, setNamaItem] = useState("");
   const [qty, setQty] = useState("");
@@ -78,47 +110,55 @@ export default function MaterialRequestPage() {
   const [tglDibutuhkan, setTglDibutuhkan] = useState("");
   const [fileUrl, setFileUrl] = useState("");
   const [catatan, setCatatan] = useState("");
+
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
 
   const loadData = useCallback(async () => {
     setLoading(true);
     setError(null);
+
     try {
       const [mrRes, itemsRes] = await Promise.all([
         fetch("/api/purchasing/mr", { cache: "no-store" }),
-        fetch("/api/purchasing/items?status=Active", { cache: "no-store" }).catch(
-          () => null
-        ),
+        fetch("/api/purchasing/items?status=Active", {
+          cache: "no-store",
+        }).catch(() => null),
       ]);
 
       const json = await mrRes.json().catch(() => null);
+
       if (!mrRes.ok) {
         throw new Error(safeStr(json?.error) || `HTTP ${mrRes.status}`);
       }
 
       const list: MrItem[] = Array.isArray(json?.items) ? json.items : [];
-      const projList: string[] = Array.isArray(json?.projects) ? json.projects : [];
+      const projList: string[] = Array.isArray(json?.projects)
+        ? json.projects
+        : [];
+
       setItems(list);
       setProjects(projList);
       setProjectId((prev) => prev || projList[0] || "");
 
-      if (itemsRes && itemsRes.ok) {
+      if (itemsRes?.ok) {
         const itemsJson = await itemsRes.json().catch(() => null);
         const rawList = Array.isArray(itemsJson?.items)
           ? itemsJson.items
           : Array.isArray(itemsJson)
-          ? itemsJson
-          : [];
+            ? itemsJson
+            : [];
+
         const options: MasterItemOption[] = rawList
           .map((row: Record<string, unknown>) => ({
-            kode_item: safeStr(row?.kode_item ?? row?.kodeItem ?? "").trim(),
-            nama_item: safeStr(row?.nama_item ?? row?.namaItem ?? "").trim(),
+            kode_item: safeStr(row?.kode_item ?? row?.kodeItem).trim(),
+            nama_item: safeStr(row?.nama_item ?? row?.namaItem).trim(),
             satuan_utama: safeStr(
-              row?.satuan_utama ?? row?.satuanUtama ?? row?.satuan ?? ""
+              row?.satuan_utama ?? row?.satuanUtama ?? row?.satuan
             ).trim(),
           }))
-          .filter((o: MasterItemOption) => Boolean(o.nama_item));
+          .filter((item: MasterItemOption) => Boolean(item.nama_item));
+
         setMasterItems(options);
       }
     } catch (err) {
@@ -129,38 +169,47 @@ export default function MaterialRequestPage() {
   }, []);
 
   useEffect(() => {
-    loadData();
+    void loadData();
   }, [loadData]);
 
   const masterSatuanMap = useMemo(() => {
     const map = new Map<string, string>();
-    for (const m of masterItems) {
-      if (m.satuan_utama) {
-        map.set(m.nama_item.toLowerCase(), m.satuan_utama);
+
+    for (const item of masterItems) {
+      if (item.satuan_utama) {
+        map.set(item.nama_item.toLowerCase(), item.satuan_utama);
       }
     }
+
     return map;
   }, [masterItems]);
 
-  function handleNamaItemChange(val: string) {
-    setNamaItem(val);
-    const matchedSatuan = masterSatuanMap.get(val.trim().toLowerCase());
-    if (matchedSatuan) {
-      setSatuan(matchedSatuan);
+  function handleNamaItemChange(value: string) {
+    setNamaItem(value);
+
+    const matched = masterSatuanMap.get(value.trim().toLowerCase());
+
+    if (matched) {
+      setSatuan(matched);
     }
   }
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
+
     return items.filter((m) => {
       if (projectFilter !== "ALL" && m.project_id !== projectFilter) {
         return false;
       }
-      const st = safeStr(m.status).toUpperCase();
-      if (statusFilter !== "ALL" && st !== statusFilter) {
+
+      const status = safeStr(m.status).toUpperCase();
+
+      if (statusFilter !== "ALL" && status !== statusFilter) {
         return false;
       }
+
       if (!q) return true;
+
       return [
         m.mr_id,
         m.project_id,
@@ -171,6 +220,7 @@ export default function MaterialRequestPage() {
         m.no_po,
         m.prioritas,
       ]
+        .map(safeStr)
         .join(" ")
         .toLowerCase()
         .includes(q);
@@ -179,28 +229,79 @@ export default function MaterialRequestPage() {
 
   const stats = useMemo(() => {
     const total = items.length;
-    const pending = items.filter(
-      (m) =>
-        !["APPROVED", "ORDERED", "PO_ISSUED", "RECEIVED", "DONE"].includes(
-          safeStr(m.status).toUpperCase()
-        )
+
+    const pending = items.filter((m) =>
+      ["PENDING", "SUBMITTED", "UNDER_REVIEW", ""].includes(
+        safeStr(m.status).toUpperCase()
+      )
     ).length;
+
     const approved = items.filter(
       (m) => safeStr(m.status).toUpperCase() === "APPROVED"
     ).length;
+
     const ordered = items.filter((m) =>
       ["ORDERED", "PO_ISSUED"].includes(safeStr(m.status).toUpperCase())
     ).length;
+
     return { total, pending, approved, ordered };
   }, [items]);
 
-  async function handleSubmit(e: React.FormEvent) {
+  function handleExportCsv() {
+    exportToCsv({
+      filename: `MR_${projectFilter}_${new Date().toLocaleDateString(
+        "en-CA",
+        { timeZone: "Asia/Jakarta" }
+      )}`,
+      rows: filtered,
+      columns: [
+        { header: "No. MR", value: (m) => m.mr_id },
+        { header: "Tanggal", value: (m) => m.tanggal },
+        { header: "Kode Proyek", value: (m) => m.project_id },
+        { header: "Nama Proyek", value: (m) => m.project_name || "" },
+        { header: "Nama Item", value: (m) => m.nama_item },
+        { header: "Qty", value: (m) => m.qty },
+        { header: "Satuan", value: (m) => m.satuan },
+        { header: "Prioritas", value: (m) => m.prioritas },
+        { header: "Status", value: (m) => m.status },
+        { header: "Requester", value: (m) => m.requester || "" },
+        { header: "Tgl Dibutuhkan", value: (m) => m.tgl_dibutuhkan || "" },
+        { header: "No. PO", value: (m) => m.no_po || "" },
+        { header: "Catatan", value: (m) => m.catatan || "" },
+      ],
+    });
+  }
+
+  function handlePrintPdf() {
+    printMrFormalReport(
+      filtered.map((m) => ({
+        mr_id: m.mr_id,
+        tanggal: m.tanggal,
+        project_id: m.project_id,
+        project_name: m.project_name,
+        nama_item: m.nama_item,
+        qty: Number(m.qty) || 0,
+        satuan: m.satuan,
+        prioritas: m.prioritas,
+        status: m.status,
+        requester: m.requester || "",
+        tgl_dibutuhkan: m.tgl_dibutuhkan || "",
+        catatan: m.catatan || "",
+      })),
+      `Proyek: ${projectFilter} · Status: ${statusFilter}`
+    );
+  }
+
+  async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
+
     if (!projectId.trim() || !namaItem.trim()) {
       setFormError("Kode Proyek dan Nama Item wajib diisi.");
       return;
     }
+
     const qtyNum = Number(qty);
+
     if (!Number.isFinite(qtyNum) || qtyNum <= 0) {
       setFormError("Qty harus lebih dari 0.");
       return;
@@ -208,6 +309,7 @@ export default function MaterialRequestPage() {
 
     setSaving(true);
     setFormError(null);
+
     try {
       const res = await fetch("/api/purchasing/mr", {
         method: "POST",
@@ -225,23 +327,91 @@ export default function MaterialRequestPage() {
           catatan: catatan.trim(),
         }),
       });
+
       const json = await res.json().catch(() => ({}));
+
       if (!res.ok) {
         throw new Error(safeStr(json?.error) || "Gagal mengajukan MR.");
       }
+
       setNamaItem("");
       setQty("");
       setRequester("");
       setTglDibutuhkan("");
       setFileUrl("");
       setCatatan("");
+      setFormError(null);
       setModalOpen(false);
+
       await loadData();
     } catch (err) {
       setFormError(err instanceof Error ? err.message : "Gagal menyimpan MR.");
     } finally {
       setSaving(false);
     }
+  }
+
+  async function handleMrDecision(action: "APPROVED" | "REJECTED") {
+    if (!detailMr) return;
+
+    if (!actor.trim()) {
+      setError("Nama approver wajib diisi.");
+      return;
+    }
+
+    if (action === "REJECTED" && !reviewNote.trim()) {
+      setError("Alasan penolakan wajib diisi.");
+      return;
+    }
+
+    const confirmed = window.confirm(
+      action === "APPROVED"
+        ? `Setujui Material Request ${detailMr.mr_id}?`
+        : `Tolak Material Request ${detailMr.mr_id}?`
+    );
+
+    if (!confirmed) return;
+
+    setUpdatingStatus(true);
+    setError(null);
+
+    try {
+      const res = await fetch("/api/purchasing/mr/status", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          rowNumber: detailMr.rowNumber,
+          mr_id: detailMr.mr_id,
+          action,
+          actor: actor.trim(),
+          note: reviewNote.trim(),
+        }),
+      });
+
+      const json = await res.json().catch(() => ({}));
+
+      if (!res.ok) {
+        throw new Error(
+          safeStr(json?.error) || "Gagal memperbarui status MR."
+        );
+      }
+
+      setDetailMr(null);
+      setReviewNote("");
+
+      await loadData();
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Gagal memproses approval."
+      );
+    } finally {
+      setUpdatingStatus(false);
+    }
+  }
+
+  function openNewMr() {
+    setFormError(null);
+    setModalOpen(true);
   }
 
   return (
@@ -255,13 +425,14 @@ export default function MaterialRequestPage() {
             <ArrowLeft className="h-3.5 w-3.5" />
             Kembali ke Dashboard Purchasing
           </Link>
+
           <h1 className="mt-2 flex items-center gap-2 text-2xl font-bold text-slate-900">
             <ClipboardList className="h-6 w-6 text-indigo-600" />
             Material Request (MR)
           </h1>
+
           <p className="text-sm text-slate-500">
-            Input permintaan material dari proyek — otomatis masuk ke antrean{" "}
-            <code>Purchase Order</code>.
+            Input dan monitoring permintaan material dari proyek.
           </p>
         </div>
 
@@ -270,23 +441,43 @@ export default function MaterialRequestPage() {
             href="/dashboard/purchasing/po"
             className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50"
           >
-            Buka Antrean PO
+            Antrean PO
             <ArrowUpRight className="h-3.5 w-3.5" />
           </Link>
+
           <button
             type="button"
-            onClick={loadData}
-            className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+            onClick={handleExportCsv}
+            disabled={loading || filtered.length === 0}
+            className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40"
           >
-            <RefreshCw className="h-3.5 w-3.5" />
+            <Download className="h-3.5 w-3.5" />
+            Export CSV
+          </button>
+
+          <button
+            type="button"
+            onClick={handlePrintPdf}
+            disabled={loading || filtered.length === 0}
+            className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40"
+          >
+            <Printer className="h-3.5 w-3.5" />
+            Print / PDF
+          </button>
+
+          <button
+            type="button"
+            onClick={() => void loadData()}
+            disabled={loading}
+            className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
             Refresh
           </button>
+
           <button
             type="button"
-            onClick={() => {
-              setFormError(null);
-              setModalOpen(true);
-            }}
+            onClick={openNewMr}
             className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 text-xs font-semibold text-white hover:bg-slate-800"
           >
             <Plus className="h-4 w-4" />
@@ -295,27 +486,34 @@ export default function MaterialRequestPage() {
         </div>
       </div>
 
-      {/* KPI */}
+      {error && (
+        <div className="flex items-start justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800">
+          <span>{error}</span>
+          <button type="button" onClick={() => setError(null)}>
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+      )}
+
       <div className="grid gap-4 sm:grid-cols-4">
-        <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-          <p className="text-xs font-medium text-slate-500">Total MR</p>
-          <p className="mt-1 text-2xl font-bold text-slate-900">{stats.total}</p>
-        </div>
-        <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-          <p className="text-xs font-medium text-slate-500">Pending</p>
-          <p className="mt-1 text-2xl font-bold text-amber-700">{stats.pending}</p>
-        </div>
-        <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-          <p className="text-xs font-medium text-slate-500">Approved (Siap PO)</p>
-          <p className="mt-1 text-2xl font-bold text-sky-700">{stats.approved}</p>
-        </div>
-        <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-          <p className="text-xs font-medium text-slate-500">Sudah Terbit PO</p>
-          <p className="mt-1 text-2xl font-bold text-indigo-700">{stats.ordered}</p>
-        </div>
+        {[
+          { label: "Total MR", value: stats.total, color: "text-slate-900" },
+          { label: "Pending Review", value: stats.pending, color: "text-amber-700" },
+          { label: "Approved (Siap PO)", value: stats.approved, color: "text-sky-700" },
+          { label: "Sudah Terbit PO", value: stats.ordered, color: "text-indigo-700" },
+        ].map((stat) => (
+          <div
+            key={stat.label}
+            className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"
+          >
+            <p className="text-xs font-medium text-slate-500">{stat.label}</p>
+            <p className={`mt-1 text-2xl font-bold ${stat.color}`}>
+              {loading ? "—" : stat.value}
+            </p>
+          </div>
+        ))}
       </div>
 
-      {/* Filter */}
       <div className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 sm:flex-row sm:items-center">
         <div className="relative flex-1">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
@@ -335,9 +533,7 @@ export default function MaterialRequestPage() {
         >
           <option value="ALL">Semua Proyek</option>
           {projects.map((p) => (
-            <option key={p} value={p}>
-              {p}
-            </option>
+            <option key={p} value={p}>{p}</option>
           ))}
         </select>
 
@@ -349,21 +545,17 @@ export default function MaterialRequestPage() {
           <option value="ALL">Semua Status</option>
           <option value="PENDING">PENDING</option>
           <option value="APPROVED">APPROVED</option>
+          <option value="REJECTED">REJECTED</option>
           <option value="ORDERED">ORDERED</option>
+          <option value="PO_ISSUED">PO_ISSUED</option>
           <option value="RECEIVED">RECEIVED</option>
+          <option value="DONE">DONE</option>
         </select>
       </div>
 
-      {error && (
-        <div className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800">
-          {error}
-        </div>
-      )}
-
-      {/* Table */}
       <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[980px] border-collapse text-left text-sm">
+          <table className="w-full min-w-[1120px] border-collapse text-left text-sm">
             <thead>
               <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
                 <th className="px-4 py-3">MR ID</th>
@@ -372,79 +564,89 @@ export default function MaterialRequestPage() {
                 <th className="px-4 py-3">Nama Item</th>
                 <th className="px-4 py-3 text-right">Qty</th>
                 <th className="px-4 py-3 text-center">Prioritas</th>
-                <th className="px-4 py-3">Requester / Tgl Butuh</th>
-                <th className="px-4 py-3 text-center">Status MR</th>
-                <th className="px-4 py-3">No. PO / File</th>
+                <th className="px-4 py-3">Requester</th>
+                <th className="px-4 py-3 text-center">Status</th>
+                <th className="px-4 py-3">No. PO</th>
+                <th className="px-4 py-3 text-center">Aksi</th>
               </tr>
             </thead>
+
             <tbody className="divide-y divide-slate-100">
               {loading ? (
                 <tr>
-                  <td colSpan={9} className="px-5 py-10 text-center text-slate-400">
+                  <td colSpan={10} className="px-5 py-10 text-center text-slate-400">
                     Memuat data Material Request...
                   </td>
                 </tr>
               ) : filtered.length === 0 ? (
                 <tr>
-                  <td colSpan={9} className="px-5 py-10 text-center text-slate-400">
+                  <td colSpan={10} className="px-5 py-10 text-center text-slate-400">
                     Tidak ada MR yang cocok.
                   </td>
                 </tr>
               ) : (
-                filtered.map((m) => (
-                  <tr key={`${m.rowNumber}-${m.mr_id}`} className="hover:bg-slate-50/70">
-                    <td className="whitespace-nowrap px-4 py-3 font-mono text-xs font-semibold text-slate-900">
-                      {m.mr_id || "—"}
-                    </td>
-                    <td className="whitespace-nowrap px-4 py-3 text-xs text-slate-600">
-                      {m.tanggal || "—"}
-                    </td>
-                    <td className="whitespace-nowrap px-4 py-3 text-xs font-medium text-slate-800">
-                      <div>{m.project_id || "—"}</div>
-                      {m.project_name && (
-                        <div className="text-[11px] font-normal text-slate-500">
-                          {m.project_name}
-                        </div>
-                      )}
-                    </td>
-                    <td className="px-4 py-3 text-slate-900">
-                      <div className="font-medium">{m.nama_item || "—"}</div>
-                      {m.catatan && (
-                        <div className="text-[11px] text-slate-500">{m.catatan}</div>
-                      )}
-                    </td>
-                    <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums text-xs text-slate-700">
-                      {m.qty} {m.satuan}
-                    </td>
-                    <td className="whitespace-nowrap px-4 py-3 text-center text-xs font-semibold text-slate-600">
-                      {m.prioritas || "NORMAL"}
-                    </td>
-                    <td className="whitespace-nowrap px-4 py-3 text-xs text-slate-600">
-                      <div>{m.requester || "—"}</div>
-                      {m.tgl_dibutuhkan && (
-                        <div className="text-[11px] text-slate-400">
-                          Butuh: {m.tgl_dibutuhkan}
-                        </div>
-                      )}
-                    </td>
-                    <td className="whitespace-nowrap px-4 py-3 text-center">
-                      <span
-                        className={`inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${statusBadge(
-                          m.status
-                        )}`}
-                      >
-                        {m.status || "PENDING"}
-                      </span>
-                    </td>
-                    <td className="whitespace-nowrap px-4 py-3 text-xs text-slate-700">
-                      <div className="flex items-center gap-2">
+                filtered.map((m) => {
+                  const status = safeStr(m.status).toUpperCase();
+                  const canReview = ["PENDING", "SUBMITTED", "UNDER_REVIEW", ""].includes(status);
+
+                  return (
+                    <tr
+                      key={`${m.rowNumber}-${m.mr_id}`}
+                      className="hover:bg-slate-50/70"
+                    >
+                      <td className="whitespace-nowrap px-4 py-3 font-mono text-xs font-semibold text-slate-900">
+                        {m.mr_id || "—"}
+                      </td>
+
+                      <td className="whitespace-nowrap px-4 py-3 text-xs text-slate-600">
+                        {m.tanggal || "—"}
+                      </td>
+
+                      <td className="whitespace-nowrap px-4 py-3 text-xs font-medium text-slate-800">
+                        <div>{m.project_id || "—"}</div>
+                        {m.project_name && (
+                          <div className="text-[11px] font-normal text-slate-500">
+                            {m.project_name}
+                          </div>
+                        )}
+                      </td>
+
+                      <td className="px-4 py-3 text-slate-900">
+                        <div className="font-medium">{m.nama_item || "—"}</div>
+                        {m.catatan && (
+                          <div className="max-w-xs truncate text-[11px] text-slate-500">
+                            {m.catatan}
+                          </div>
+                        )}
+                      </td>
+
+                      <td className="whitespace-nowrap px-4 py-3 text-right text-xs tabular-nums text-slate-700">
+                        {formatQty(m.qty)} {m.satuan}
+                      </td>
+
+                      <td className="whitespace-nowrap px-4 py-3 text-center text-xs font-semibold text-slate-600">
+                        {m.prioritas || "NORMAL"}
+                      </td>
+
+                      <td className="whitespace-nowrap px-4 py-3 text-xs text-slate-600">
+                        <div>{m.requester || "—"}</div>
+                        {m.tgl_dibutuhkan && (
+                          <div className="text-[11px] text-slate-400">
+                            Butuh: {m.tgl_dibutuhkan}
+                          </div>
+                        )}
+                      </td>
+
+                      <td className="whitespace-nowrap px-4 py-3 text-center">
+                        <span className={`inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${statusBadge(m.status)}`}>
+                          {m.status || "PENDING"}
+                        </span>
+                      </td>
+
+                      <td className="whitespace-nowrap px-4 py-3 text-xs text-slate-700">
                         {m.no_po ? (
                           <Link
-                            href={
-                              m.project_id
-                                ? `/dashboard/logistik/${encodeURIComponent(m.project_id)}`
-                                : "/dashboard/logistik"
-                            }
+                            href={`/dashboard/logistik/${encodeURIComponent(m.project_id)}`}
                             className="font-mono font-medium text-indigo-600 underline"
                           >
                             {m.no_po}
@@ -452,28 +654,46 @@ export default function MaterialRequestPage() {
                         ) : (
                           <span className="text-slate-400">Belum ada PO</span>
                         )}
-                        {m.file_url && (
-                          <a
-                            href={m.file_url}
-                            target="_blank"
-                            rel="noreferrer"
-                            title="Buka lampiran"
-                            className="inline-flex items-center text-slate-500 hover:text-slate-900"
+                      </td>
+
+                      <td className="whitespace-nowrap px-4 py-3 text-center">
+                        <div className="flex items-center justify-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setReviewNote("");
+                              setDetailMr(m);
+                            }}
+                            className="inline-flex h-8 items-center gap-1 rounded-lg border border-slate-200 px-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
                           >
-                            <ExternalLink className="h-3.5 w-3.5" />
-                          </a>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                ))
+                            <Eye className="h-3.5 w-3.5" />
+                            Review
+                          </button>
+
+                          {status === "APPROVED" && (
+                            <Link
+                              href={`/dashboard/purchasing/po?mr_id=${encodeURIComponent(m.mr_id)}&project_id=${encodeURIComponent(m.project_id)}&item=${encodeURIComponent(m.nama_item)}&qty=${encodeURIComponent(m.qty)}`}
+                              className="inline-flex h-8 items-center gap-1 rounded-lg bg-indigo-600 px-2.5 text-xs font-semibold text-white hover:bg-indigo-700"
+                            >
+                              Ke PO
+                              <ArrowUpRight className="h-3.5 w-3.5" />
+                            </Link>
+                          )}
+
+                          {!canReview && status !== "APPROVED" && (
+                            <span className="text-[11px] text-slate-400">—</span>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })
               )}
             </tbody>
           </table>
         </div>
       </div>
 
-      {/* Modal Ajukan MR */}
       {modalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm">
           <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-slate-200 bg-white p-6 shadow-xl">
@@ -481,11 +701,7 @@ export default function MaterialRequestPage() {
               <h2 className="text-lg font-bold text-slate-900">
                 Ajukan Material Request (MR)
               </h2>
-              <button
-                type="button"
-                onClick={() => setModalOpen(false)}
-                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100"
-              >
+              <button type="button" onClick={() => setModalOpen(false)} className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100">
                 <X className="h-5 w-5" />
               </button>
             </div>
@@ -500,55 +716,24 @@ export default function MaterialRequestPage() {
               <div className="grid gap-3 sm:grid-cols-2">
                 <label className="block">
                   <span className="text-xs font-medium text-slate-600">Tanggal *</span>
-                  <input
-                    type="date"
-                    required
-                    value={tanggal}
-                    onChange={(e) => setTanggal(e.target.value)}
-                    className="mt-1 h-10 w-full rounded-xl border border-slate-200 px-3"
-                  />
+                  <input type="date" required value={tanggal} onChange={(e) => setTanggal(e.target.value)} className="mt-1 h-10 w-full rounded-xl border border-slate-200 px-3" />
                 </label>
 
                 <label className="block">
-                  <span className="text-xs font-medium text-slate-600">
-                    Kode Proyek *
-                  </span>
-                  <input
-                    type="text"
-                    list="project-codes"
-                    required
-                    value={projectId}
-                    onChange={(e) => setProjectId(e.target.value)}
-                    placeholder="PRJ-MWH"
-                    className="mt-1 h-10 w-full rounded-xl border border-slate-200 px-3"
-                  />
-                  <datalist id="project-codes">
-                    {projects.map((p) => (
-                      <option key={p} value={p} />
-                    ))}
-                  </datalist>
+                  <span className="text-xs font-medium text-slate-600">Kode Proyek *</span>
+                  <select required value={projectId} onChange={(e) => setProjectId(e.target.value)} className="mt-1 h-10 w-full rounded-xl border border-slate-200 bg-white px-3">
+                    <option value="">Pilih proyek</option>
+                    {projects.map((p) => <option key={p} value={p}>{p}</option>)}
+                  </select>
                 </label>
               </div>
 
               <label className="block">
-                <span className="text-xs font-medium text-slate-600">
-                  Nama Item / Material *
-                </span>
-                <input
-                  type="text"
-                  list="master-item-options"
-                  required
-                  value={namaItem}
-                  onChange={(e) => handleNamaItemChange(e.target.value)}
-                  placeholder="Pilih dari Master Item Active atau ketik manual"
-                  className="mt-1 h-10 w-full rounded-xl border border-slate-200 px-3"
-                />
+                <span className="text-xs font-medium text-slate-600">Nama Item / Material *</span>
+                <input type="text" list="master-item-options" required value={namaItem} onChange={(e) => handleNamaItemChange(e.target.value)} placeholder="Pilih dari Master Item Active atau ketik manual" className="mt-1 h-10 w-full rounded-xl border border-slate-200 px-3" />
                 <datalist id="master-item-options">
                   {masterItems.map((m, idx) => (
-                    <option
-                      key={`${m.kode_item || "item"}-${idx}`}
-                      value={m.nama_item}
-                    >
+                    <option key={`${m.kode_item || "item"}-${idx}`} value={m.nama_item}>
                       {m.kode_item ? `${m.kode_item} (${m.satuan_utama || "UNIT"})` : ""}
                     </option>
                   ))}
@@ -558,33 +743,17 @@ export default function MaterialRequestPage() {
               <div className="grid gap-3 sm:grid-cols-3">
                 <label className="block">
                   <span className="text-xs font-medium text-slate-600">Qty *</span>
-                  <input
-                    type="number"
-                    step="any"
-                    min="0.01"
-                    required
-                    value={qty}
-                    onChange={(e) => setQty(e.target.value)}
-                    className="mt-1 h-10 w-full rounded-xl border border-slate-200 px-3"
-                  />
+                  <input type="number" step="any" min="0.01" required value={qty} onChange={(e) => setQty(e.target.value)} className="mt-1 h-10 w-full rounded-xl border border-slate-200 px-3" />
                 </label>
+
                 <label className="block">
                   <span className="text-xs font-medium text-slate-600">Satuan</span>
-                  <input
-                    type="text"
-                    value={satuan}
-                    onChange={(e) => setSatuan(e.target.value)}
-                    placeholder="UNIT / ROLL / SAK"
-                    className="mt-1 h-10 w-full rounded-xl border border-slate-200 px-3"
-                  />
+                  <input type="text" value={satuan} onChange={(e) => setSatuan(e.target.value)} placeholder="UNIT / ROLL / SAK" className="mt-1 h-10 w-full rounded-xl border border-slate-200 px-3" />
                 </label>
+
                 <label className="block">
                   <span className="text-xs font-medium text-slate-600">Prioritas</span>
-                  <select
-                    value={prioritas}
-                    onChange={(e) => setPrioritas(e.target.value)}
-                    className="mt-1 h-10 w-full rounded-xl border border-slate-200 bg-white px-3"
-                  >
+                  <select value={prioritas} onChange={(e) => setPrioritas(e.target.value)} className="mt-1 h-10 w-full rounded-xl border border-slate-200 bg-white px-3">
                     <option value="NORMAL">NORMAL</option>
                     <option value="URGENT">URGENT</option>
                     <option value="LOW">LOW</option>
@@ -595,68 +764,143 @@ export default function MaterialRequestPage() {
               <div className="grid gap-3 sm:grid-cols-2">
                 <label className="block">
                   <span className="text-xs font-medium text-slate-600">Requester</span>
-                  <input
-                    type="text"
-                    value={requester}
-                    onChange={(e) => setRequester(e.target.value)}
-                    placeholder="Nama / Site Engineer"
-                    className="mt-1 h-10 w-full rounded-xl border border-slate-200 px-3"
-                  />
+                  <input type="text" value={requester} onChange={(e) => setRequester(e.target.value)} placeholder="Nama / Site Engineer" className="mt-1 h-10 w-full rounded-xl border border-slate-200 px-3" />
                 </label>
+
                 <label className="block">
-                  <span className="text-xs font-medium text-slate-600">
-                    Tgl Dibutuhkan
-                  </span>
-                  <input
-                    type="date"
-                    value={tglDibutuhkan}
-                    onChange={(e) => setTglDibutuhkan(e.target.value)}
-                    className="mt-1 h-10 w-full rounded-xl border border-slate-200 px-3"
-                  />
+                  <span className="text-xs font-medium text-slate-600">Tanggal Dibutuhkan</span>
+                  <input type="date" value={tglDibutuhkan} onChange={(e) => setTglDibutuhkan(e.target.value)} className="mt-1 h-10 w-full rounded-xl border border-slate-200 px-3" />
                 </label>
               </div>
 
               <label className="block">
-                <span className="text-xs font-medium text-slate-600">
-                  Link Lampiran / File URL
-                </span>
-                <input
-                  type="url"
-                  value={fileUrl}
-                  onChange={(e) => setFileUrl(e.target.value)}
-                  placeholder="https://drive.google.com/..."
-                  className="mt-1 h-10 w-full rounded-xl border border-slate-200 px-3"
-                />
+                <span className="text-xs font-medium text-slate-600">Link Lampiran / File URL</span>
+                <input type="url" value={fileUrl} onChange={(e) => setFileUrl(e.target.value)} placeholder="https://drive.google.com/..." className="mt-1 h-10 w-full rounded-xl border border-slate-200 px-3" />
               </label>
 
               <label className="block">
                 <span className="text-xs font-medium text-slate-600">Catatan</span>
-                <textarea
-                  rows={2}
-                  value={catatan}
-                  onChange={(e) => setCatatan(e.target.value)}
-                  placeholder="Spesifikasi tambahan, lokasi drop, dll."
-                  className="mt-1 w-full rounded-xl border border-slate-200 p-3"
-                />
+                <textarea rows={2} value={catatan} onChange={(e) => setCatatan(e.target.value)} placeholder="Spesifikasi tambahan, lokasi drop, dll." className="mt-1 w-full rounded-xl border border-slate-200 p-3" />
               </label>
 
               <div className="flex justify-end gap-2 border-t border-slate-200 pt-4">
-                <button
-                  type="button"
-                  onClick={() => setModalOpen(false)}
-                  className="h-9 rounded-xl border border-slate-200 px-4 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-                >
+                <button type="button" onClick={() => setModalOpen(false)} className="h-9 rounded-xl border border-slate-200 px-4 text-xs font-semibold text-slate-700 hover:bg-slate-50">
                   Batal
                 </button>
-                <button
-                  type="submit"
-                  disabled={saving}
-                  className="h-9 rounded-xl bg-slate-900 px-4 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
-                >
+                <button type="submit" disabled={saving} className="h-9 rounded-xl bg-slate-900 px-4 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-50">
                   {saving ? "Menyimpan..." : "Simpan MR"}
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {detailMr && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm">
+          <div className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-2xl border border-slate-200 bg-white p-6 shadow-xl">
+            <div className="flex items-center justify-between border-b border-slate-200 pb-3">
+              <div>
+                <p className="text-xs font-medium uppercase tracking-wider text-slate-500">Material Request Review</p>
+                <h2 className="mt-1 text-lg font-bold text-slate-900">{detailMr.mr_id}</h2>
+              </div>
+              <button type="button" onClick={() => setDetailMr(null)} className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100">
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="mt-4 grid gap-3 sm:grid-cols-2">
+              <div className="rounded-xl bg-slate-50 p-3">
+                <p className="text-[11px] text-slate-500">Proyek</p>
+                <p className="mt-1 text-sm font-semibold text-slate-900">{detailMr.project_id}</p>
+                <p className="text-xs text-slate-500">{detailMr.project_name || ""}</p>
+              </div>
+
+              <div className="rounded-xl bg-slate-50 p-3">
+                <p className="text-[11px] text-slate-500">Tanggal MR</p>
+                <p className="mt-1 text-sm font-semibold text-slate-900">{detailMr.tanggal || "—"}</p>
+              </div>
+
+              <div className="rounded-xl bg-slate-50 p-3 sm:col-span-2">
+                <p className="text-[11px] text-slate-500">Item / Material</p>
+                <p className="mt-1 text-sm font-semibold text-slate-900">{detailMr.nama_item}</p>
+                <p className="text-xs text-slate-600">{formatQty(detailMr.qty)} {detailMr.satuan}</p>
+              </div>
+
+              <div className="rounded-xl bg-slate-50 p-3">
+                <p className="text-[11px] text-slate-500">Prioritas</p>
+                <p className="mt-1 text-sm font-semibold">{detailMr.prioritas || "NORMAL"}</p>
+              </div>
+
+              <div className="rounded-xl bg-slate-50 p-3">
+                <p className="text-[11px] text-slate-500">Status</p>
+                <span className={`mt-1 inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${statusBadge(detailMr.status)}`}>
+                  {detailMr.status || "PENDING"}
+                </span>
+              </div>
+
+              <div className="rounded-xl bg-slate-50 p-3">
+                <p className="text-[11px] text-slate-500">Requester</p>
+                <p className="mt-1 text-sm font-medium">{detailMr.requester || "—"}</p>
+              </div>
+
+              <div className="rounded-xl bg-slate-50 p-3">
+                <p className="text-[11px] text-slate-500">Tanggal Dibutuhkan</p>
+                <p className="mt-1 text-sm font-medium">{detailMr.tgl_dibutuhkan || "—"}</p>
+              </div>
+
+              <div className="rounded-xl bg-slate-50 p-3 sm:col-span-2">
+                <p className="text-[11px] text-slate-500">Catatan & Audit Trail</p>
+                <p className="mt-1 whitespace-pre-wrap text-sm text-slate-700">{detailMr.catatan || "Belum ada catatan."}</p>
+              </div>
+
+              {detailMr.file_url && (
+                <a href={detailMr.file_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 text-sm font-medium text-indigo-600 hover:underline sm:col-span-2">
+                  <ExternalLink className="h-4 w-4" />
+                  Buka lampiran
+                </a>
+              )}
+            </div>
+
+            {safeStr(detailMr.status).toUpperCase() === "PENDING" && (
+              <div className="mt-5 space-y-3 border-t border-slate-200 pt-4">
+                <h3 className="text-sm font-bold text-slate-900">Keputusan Approval</h3>
+
+                <label className="block">
+                  <span className="text-xs font-medium text-slate-600">Nama Approver</span>
+                  <input type="text" value={actor} onChange={(e) => setActor(e.target.value)} className="mt-1 h-10 w-full rounded-xl border border-slate-200 px-3 text-sm" />
+                </label>
+
+                <label className="block">
+                  <span className="text-xs font-medium text-slate-600">Catatan Review / Alasan Penolakan</span>
+                  <textarea rows={3} value={reviewNote} onChange={(e) => setReviewNote(e.target.value)} placeholder="Tuliskan catatan keputusan..." className="mt-1 w-full rounded-xl border border-slate-200 p-3 text-sm" />
+                </label>
+
+                <div className="flex flex-wrap justify-end gap-2">
+                  <button type="button" disabled={updatingStatus} onClick={() => void handleMrDecision("REJECTED")} className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-rose-200 px-3 text-xs font-semibold text-rose-700 hover:bg-rose-50 disabled:opacity-50">
+                    <XCircle className="h-4 w-4" />
+                    {updatingStatus ? "Memproses..." : "Reject"}
+                  </button>
+
+                  <button type="button" disabled={updatingStatus} onClick={() => void handleMrDecision("APPROVED")} className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-50">
+                    <CheckCircle2 className="h-4 w-4" />
+                    {updatingStatus ? "Memproses..." : "Approve"}
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {safeStr(detailMr.status).toUpperCase() === "APPROVED" && (
+              <div className="mt-5 flex justify-end border-t border-slate-200 pt-4">
+                <Link
+                  href={`/dashboard/purchasing/po?mr_id=${encodeURIComponent(detailMr.mr_id)}&project_id=${encodeURIComponent(detailMr.project_id)}&item=${encodeURIComponent(detailMr.nama_item)}&qty=${encodeURIComponent(detailMr.qty)}`}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-indigo-600 px-4 text-xs font-semibold text-white hover:bg-indigo-700"
+                >
+                  Lanjut ke Purchase Order
+                  <ArrowUpRight className="h-4 w-4" />
+                </Link>
+              </div>
+            )}
           </div>
         </div>
       )}
