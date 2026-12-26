@@ -1,7 +1,14 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { CheckCircle2, Loader2, RefreshCw, Search, ShieldCheck } from "lucide-react";
+import {
+  CheckCircle2,
+  Loader2,
+  RefreshCw,
+  Search,
+  ShieldAlert,
+  ShieldCheck,
+} from "lucide-react";
 import { ITEM_CATEGORIES, ITEM_STATUSES } from "@/lib/purchasing/itemMasterRules";
 
 export type ItemMasterRow = {
@@ -24,11 +31,12 @@ export type ItemMasterRow = {
   validasiFinance: string;
   statusItem: string;
   createdAt: string;
+  isPoReady?: boolean;
 };
 
 function formatRp(val: number) {
   if (!Number.isFinite(val) || val <= 0) return "—";
-  return `Rp${val.toLocaleString("id-ID")}`;
+  return `Rp${Math.round(val).toLocaleString("id-ID")}`;
 }
 
 function statusBadge(status: string) {
@@ -37,6 +45,9 @@ function statusBadge(status: string) {
   }
   if (status === "Inactive") {
     return "bg-slate-100 text-slate-600 ring-1 ring-slate-200";
+  }
+  if (status === "Rejected") {
+    return "bg-rose-50 text-rose-700 ring-1 ring-rose-200";
   }
   return "bg-amber-50 text-amber-700 ring-1 ring-amber-200";
 }
@@ -48,6 +59,9 @@ function financeBadge(val: string) {
   if (val === "REJECTED") {
     return "bg-rose-50 text-rose-700 ring-1 ring-rose-200";
   }
+  if (val === "REVISION_REQUIRED") {
+    return "bg-orange-50 text-orange-800 ring-1 ring-orange-200";
+  }
   return "bg-slate-100 text-slate-600 ring-1 ring-slate-200";
 }
 
@@ -56,7 +70,10 @@ export function ItemMasterTable({ refreshKey = 0 }: { refreshKey?: number }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [busyCode, setBusyCode] = useState<string | null>(null);
-  const [actionMsg, setActionMsg] = useState<string | null>(null);
+  const [actionMsg, setActionMsg] = useState<{
+    type: "ok" | "err";
+    text: string;
+  } | null>(null);
 
   const [q, setQ] = useState("");
   const [kategori, setKategori] = useState("");
@@ -92,7 +109,10 @@ export function ItemMasterTable({ refreshKey = 0 }: { refreshKey?: number }) {
 
   async function handlePatch(
     kodeItem: string,
-    payload: { validasiFinance?: "APPROVED" | "REJECTED"; statusItem?: "Active" | "Inactive" | "Pending Review" }
+    payload: {
+      validasiFinance?: "APPROVED" | "REJECTED" | "REVISION_REQUIRED";
+      statusItem?: "Active" | "Inactive" | "Pending Review";
+    }
   ) {
     setBusyCode(kodeItem);
     setActionMsg(null);
@@ -106,10 +126,16 @@ export function ItemMasterTable({ refreshKey = 0 }: { refreshKey?: number }) {
       if (!res.ok || !json.ok) {
         throw new Error(json.error || "Gagal mengupdate item");
       }
-      setActionMsg(`Update berhasil: ${kodeItem} → ${json.validasiFinance} / ${json.statusItem}`);
+      setActionMsg({
+        type: "ok",
+        text: `Update berhasil: ${kodeItem} → ${json.validasiFinance} / ${json.statusItem}`,
+      });
       await fetchItems();
     } catch (err) {
-      setActionMsg(err instanceof Error ? err.message : "Gagal mengupdate item");
+      setActionMsg({
+        type: "err",
+        text: err instanceof Error ? err.message : "Gagal mengupdate item",
+      });
     } finally {
       setBusyCode(null);
     }
@@ -118,7 +144,10 @@ export function ItemMasterTable({ refreshKey = 0 }: { refreshKey?: number }) {
   const summary = useMemo(() => {
     const active = items.filter((i) => i.statusItem === "Active").length;
     const pending = items.filter((i) => i.statusItem === "Pending Review").length;
-    return { total: items.length, active, pending };
+    const poReady = items.filter(
+      (i) => i.statusItem === "Active" && i.validasiFinance === "APPROVED"
+    ).length;
+    return { total: items.length, active, pending, poReady };
   }, [items]);
 
   return (
@@ -129,7 +158,8 @@ export function ItemMasterTable({ refreshKey = 0 }: { refreshKey?: number }) {
             Daftar Master Item
           </h2>
           <p className="text-xs text-slate-500">
-            Total {summary.total} item · {summary.active} Active · {summary.pending} Pending Review
+            Total {summary.total} item · {summary.poReady} PO Ready ·{" "}
+            {summary.active} Active · {summary.pending} Pending Review
           </p>
         </div>
 
@@ -182,8 +212,14 @@ export function ItemMasterTable({ refreshKey = 0 }: { refreshKey?: number }) {
       </div>
 
       {actionMsg && (
-        <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-700">
-          {actionMsg}
+        <div
+          className={`rounded-lg border px-3 py-2 text-xs ${
+            actionMsg.type === "ok"
+              ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+              : "border-rose-200 bg-rose-50 text-rose-800"
+          }`}
+        >
+          {actionMsg.text}
         </div>
       )}
 
@@ -194,7 +230,7 @@ export function ItemMasterTable({ refreshKey = 0 }: { refreshKey?: number }) {
       )}
 
       <div className="overflow-x-auto">
-        <table className="w-full min-w-[920px] border-collapse text-left text-xs">
+        <table className="w-full min-w-[960px] border-collapse text-left text-xs">
           <thead>
             <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-semibold uppercase text-slate-500">
               <th className="px-3 py-2.5">Kode</th>
@@ -225,6 +261,8 @@ export function ItemMasterTable({ refreshKey = 0 }: { refreshKey?: number }) {
               items.map((item) => {
                 const isBusy = busyCode === item.kodeItem;
                 const canActivate = item.validasiFinance === "APPROVED";
+                const isPoReady =
+                  item.statusItem === "Active" && canActivate;
 
                 return (
                   <tr key={item.kodeItem} className="hover:bg-slate-50/70">
@@ -232,7 +270,16 @@ export function ItemMasterTable({ refreshKey = 0 }: { refreshKey?: number }) {
                       {item.kodeItem}
                     </td>
                     <td className="px-3 py-2.5">
-                      <div className="font-medium text-slate-900">{item.namaItem}</div>
+                      <div className="flex items-center gap-1.5">
+                        <span className="font-medium text-slate-900">
+                          {item.namaItem}
+                        </span>
+                        {isPoReady && (
+                          <span className="rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700 ring-1 ring-emerald-200">
+                            PO Ready
+                          </span>
+                        )}
+                      </div>
                       <div className="line-clamp-1 text-[11px] text-slate-500">
                         {item.brand ? `${item.brand} · ` : ""}
                         {item.spesifikasi}
@@ -242,7 +289,13 @@ export function ItemMasterTable({ refreshKey = 0 }: { refreshKey?: number }) {
                       {item.kategori}
                     </td>
                     <td className="whitespace-nowrap px-3 py-2.5 text-slate-600">
-                      {item.satuanUtama}
+                      <div>{item.satuanUtama}</div>
+                      {item.satuanPembelian &&
+                        item.satuanPembelian !== item.satuanUtama && (
+                          <div className="text-[10px] text-slate-400">
+                            Beli: {item.satuanPembelian}
+                          </div>
+                        )}
                     </td>
                     <td className="whitespace-nowrap px-3 py-2.5 text-right tabular-nums">
                       <div className="font-medium text-slate-900">
@@ -276,17 +329,36 @@ export function ItemMasterTable({ refreshKey = 0 }: { refreshKey?: number }) {
                     <td className="whitespace-nowrap px-3 py-2.5 text-right">
                       <div className="inline-flex items-center gap-1.5">
                         {item.validasiFinance !== "APPROVED" && (
-                          <button
-                            type="button"
-                            disabled={isBusy}
-                            onClick={() =>
-                              handlePatch(item.kodeItem, { validasiFinance: "APPROVED" })
-                            }
-                            className="inline-flex items-center gap-1 rounded-md border border-indigo-200 bg-indigo-50 px-2 py-1 text-[11px] font-medium text-indigo-700 hover:bg-indigo-100 disabled:opacity-50"
-                          >
-                            <ShieldCheck className="h-3 w-3" />
-                            Approve Fin
-                          </button>
+                          <>
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() =>
+                                handlePatch(item.kodeItem, {
+                                  validasiFinance: "APPROVED",
+                                })
+                              }
+                              className="inline-flex items-center gap-1 rounded-md border border-indigo-200 bg-indigo-50 px-2 py-1 text-[11px] font-medium text-indigo-700 hover:bg-indigo-100 disabled:opacity-50"
+                            >
+                              <ShieldCheck className="h-3 w-3" />
+                              Approve Fin
+                            </button>
+                            {item.validasiFinance !== "REJECTED" && (
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() =>
+                                  handlePatch(item.kodeItem, {
+                                    validasiFinance: "REJECTED",
+                                  })
+                                }
+                                className="inline-flex items-center gap-1 rounded-md border border-rose-200 bg-rose-50 px-2 py-1 text-[11px] font-medium text-rose-700 hover:bg-rose-100 disabled:opacity-50"
+                              >
+                                <ShieldAlert className="h-3 w-3" />
+                                Reject
+                              </button>
+                            )}
+                          </>
                         )}
                         {canActivate && item.statusItem !== "Active" && (
                           <button
@@ -306,7 +378,9 @@ export function ItemMasterTable({ refreshKey = 0 }: { refreshKey?: number }) {
                             type="button"
                             disabled={isBusy}
                             onClick={() =>
-                              handlePatch(item.kodeItem, { statusItem: "Inactive" })
+                              handlePatch(item.kodeItem, {
+                                statusItem: "Inactive",
+                              })
                             }
                             className="rounded-md border border-slate-200 px-2 py-1 text-[11px] font-medium text-slate-600 hover:bg-slate-100 disabled:opacity-50"
                           >
