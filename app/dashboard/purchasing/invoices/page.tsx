@@ -22,6 +22,8 @@ type PoOption = {
   qty_po?: number;
   harga_satuan?: number;
   total_po: number;
+  total_invoiced?: number;
+  sisa_nilai_po?: number;
   status_po?: string;
   no_sj?: string;
   qty_terima?: number;
@@ -67,6 +69,8 @@ function badge3Way(s: string) {
   if (u === "READY_AP")
     return "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200";
   if (u === "MATCHED") return "bg-sky-50 text-sky-700 ring-1 ring-sky-200";
+  if (u === "ON_HOLD") return "bg-orange-50 text-orange-800 ring-1 ring-orange-200";
+  if (u === "REJECTED") return "bg-slate-200 text-slate-700 ring-1 ring-slate-300";
   if (u === "MISMATCH") return "bg-rose-50 text-rose-700 ring-1 ring-rose-200";
   return "bg-amber-50 text-amber-700 ring-1 ring-amber-200";
 }
@@ -82,6 +86,7 @@ export default function InvoiceVerificationPage() {
   const [error, setError] = useState<string | null>(null);
   const [filter3Way, setFilter3Way] = useState("ALL");
   const [hideMatched, setHideMatched] = useState(false);
+  const [busyRow, setBusyRow] = useState<number | null>(null);
 
   const [viewMatchInv, setViewMatchInv] = useState<InvoiceRow | null>(null);
 
@@ -92,7 +97,11 @@ export default function InvoiceVerificationPage() {
     new Date().toISOString().slice(0, 10)
   );
   const [jatuhTempo, setJatuhTempo] = useState("");
+  const [qtyInvoice, setQtyInvoice] = useState("");
   const [nilaiInvoice, setNilaiInvoice] = useState("");
+  const [fakturPajakStatus, setFakturPajakStatus] = useState<
+    "DITERIMA" | "BELUM_TERSEDIA" | "TIDAK_WAJIB"
+  >("DITERIMA");
   const [noFakturPajak, setNoFakturPajak] = useState("");
   const [fileUrl, setFileUrl] = useState("");
   const [catatan, setCatatan] = useState("");
@@ -131,25 +140,30 @@ export default function InvoiceVerificationPage() {
   }, [loadData]);
 
   const selectedPo = useMemo(
-    () => poList.find((p) => p.no_po === noPo) ?? null,
+    () => poList.find((p) => normPo(p.no_po) === normPo(noPo)) ?? null,
     [poList, noPo]
   );
 
+  const selectedPoTargetAmount = useMemo(() => {
+    if (!selectedPo) return 0;
+    const sisa = selectedPo.sisa_nilai_po ?? selectedPo.total_po;
+    return sisa > 0 ? sisa : selectedPo.total_po;
+  }, [selectedPo]);
+
   const previewDiff = useMemo(() => {
-    if (!selectedPo || !nilaiInvoice) return null;
+    if (!selectedPo || nilaiInvoice === "") return null;
     const val = Number(nilaiInvoice);
     if (!Number.isFinite(val)) return null;
-    return Math.round(val - selectedPo.total_po);
-  }, [selectedPo, nilaiInvoice]);
-
-  const invoicedPoSet = useMemo(
-    () => new Set(invoices.map((i) => normPo(i.no_po))),
-    [invoices]
-  );
+    return Math.round(val - selectedPoTargetAmount);
+  }, [selectedPo, selectedPoTargetAmount, nilaiInvoice]);
 
   const poBelumInvoice = useMemo(
-    () => poList.filter((p) => !invoicedPoSet.has(normPo(p.no_po))),
-    [poList, invoicedPoSet]
+    () =>
+      poList.filter((p) => {
+        const sisa = p.sisa_nilai_po ?? p.total_po;
+        return sisa > 100;
+      }),
+    [poList]
   );
 
   const filtered = useMemo(() => {
@@ -164,27 +178,41 @@ export default function InvoiceVerificationPage() {
   const stats = useMemo(() => {
     let matched = 0;
     let mismatch = 0;
+    let onHold = 0;
     let readyAp = 0;
     for (const inv of invoices) {
       const st = (inv.status_3way || "").toUpperCase();
       if (st === "MATCHED") matched++;
       else if (st === "MISMATCH") mismatch++;
+      else if (st === "ON_HOLD") onHold++;
       else if (st === "READY_AP") readyAp++;
     }
     return {
       poSiap: poBelumInvoice.length,
       matched,
       mismatch,
+      onHold,
       readyAp,
     };
   }, [invoices, poBelumInvoice]);
 
-  function openModalForPo(po?: PoOption) {
+  function handleSelectPo(nextNoPo: string) {
+    setNoPo(nextNoPo);
+    const po = poList.find((p) => normPo(p.no_po) === normPo(nextNoPo));
     if (po) {
-      setNoPo(po.no_po);
-      setNilaiInvoice(po.total_po > 0 ? String(po.total_po) : "");
-    } else if (!noPo && poList[0]) {
-      setNoPo(poList[0].no_po);
+      const sisa = po.sisa_nilai_po ?? po.total_po;
+      setNilaiInvoice(sisa > 0 ? String(sisa) : "");
+      setQtyInvoice(po.qty_po && po.qty_po > 0 ? String(po.qty_po) : "");
+    }
+  }
+
+  function openModalForPo(po?: PoOption) {
+    const target = po ?? selectedPo ?? poList[0];
+    if (target) {
+      setNoPo(target.no_po);
+      const sisa = target.sisa_nilai_po ?? target.total_po;
+      setNilaiInvoice(sisa > 0 ? String(sisa) : "");
+      setQtyInvoice(target.qty_po && target.qty_po > 0 ? String(target.qty_po) : "");
     }
     setModalOpen(true);
   }
@@ -202,15 +230,19 @@ export default function InvoiceVerificationPage() {
           no_invoice: noInvoice,
           tgl_invoice: tglInvoice,
           jatuh_tempo: jatuhTempo,
+          qty_invoice: qtyInvoice === "" ? undefined : Number(qtyInvoice),
           nilai_invoice: Number(nilaiInvoice),
-          no_faktur_pajak: noFakturPajak,
-          file_url: fileUrl,
-          catatan,
+          faktur_pajak_status: fakturPajakStatus,
+          no_faktur_pajak:
+            fakturPajakStatus === "TIDAK_WAJIB" ? "" : noFakturPajak.trim(),
+          file_url: fileUrl.trim(),
+          catatan: catatan.trim(),
         }),
       });
       const json = await res.json();
       if (!res.ok) throw new Error(json?.error || "Gagal simpan invoice");
       setNoInvoice("");
+      setQtyInvoice("");
       setNilaiInvoice("");
       setNoFakturPajak("");
       setFileUrl("");
@@ -226,20 +258,39 @@ export default function InvoiceVerificationPage() {
 
   async function handleAction(
     rowNumber: number,
-    action: "APPROVE_AP" | "HOLD_MISMATCH"
+    action: "APPROVE_AP" | "HOLD" | "REJECT"
   ) {
     setError(null);
-    const res = await fetch("/api/purchasing/invoices", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ rowNumber, action }),
-    });
-    const json = await res.json();
-    if (!res.ok) {
-      setError(json?.error || "Aksi gagal");
-      return;
+    let note = "";
+    if (action === "HOLD" || action === "REJECT") {
+      const input = window.prompt(
+        action === "REJECT"
+          ? "Alasan penolakan invoice (wajib):"
+          : "Alasan menahan invoice (ON_HOLD):"
+      );
+      if (action === "REJECT" && (!input || !input.trim())) {
+        setError("Alasan penolakan invoice wajib diisi.");
+        return;
+      }
+      note = (input ?? "").trim();
     }
-    await loadData();
+
+    setBusyRow(rowNumber);
+    try {
+      const res = await fetch("/api/purchasing/invoices", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ rowNumber, action, catatan: note }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        setError(json?.error || "Aksi gagal");
+        return;
+      }
+      await loadData();
+    } finally {
+      setBusyRow(null);
+    }
   }
 
   return (
@@ -277,8 +328,8 @@ export default function InvoiceVerificationPage() {
         </div>
       </div>
 
-      {/* Ringkasan */}
-      <div className="grid gap-3 sm:grid-cols-4">
+      {/* Ringkasan 5 KPI */}
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
         <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
           <div className="text-xs font-medium text-slate-500">
             PO Belum Di-Invoice
@@ -299,6 +350,12 @@ export default function InvoiceVerificationPage() {
             {stats.mismatch}
           </div>
         </div>
+        <div className="rounded-2xl border border-orange-200 bg-orange-50/60 p-4 shadow-sm">
+          <div className="text-xs font-medium text-orange-800">ON_HOLD</div>
+          <div className="mt-1 text-2xl font-bold text-orange-900">
+            {stats.onHold}
+          </div>
+        </div>
         <div className="rounded-2xl border border-emerald-200 bg-emerald-50/50 p-4 shadow-sm">
           <div className="text-xs font-medium text-emerald-700">READY_AP</div>
           <div className="mt-1 text-2xl font-bold text-emerald-800">
@@ -313,24 +370,23 @@ export default function InvoiceVerificationPage() {
         </div>
       )}
 
-      {/* Daftar PO Siap Invoice */}
+      {/* Daftar PO Siap Invoice (Sisa Nilai PO) */}
       <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
         <div className="border-b border-slate-200 px-4 py-3">
           <h2 className="text-sm font-bold text-slate-900">
             Antrean PO Siap Invoice (dari PO_REGISTER)
           </h2>
           <p className="text-xs text-slate-500">
-            Klik Input Invoice langsung dari baris PO agar otomatis menarik No.
-            PO & nilai total PO.
+            Menampilkan PO yang masih memiliki sisa nilai belum ditagihkan.
           </p>
         </div>
-        <table className="w-full min-w-[820px] border-collapse text-left text-sm">
+        <table className="w-full min-w-[860px] border-collapse text-left text-sm">
           <thead>
             <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-semibold uppercase text-slate-500">
               <th className="px-4 py-2.5">No. PO / MR</th>
               <th className="px-4 py-2.5">Proyek</th>
               <th className="px-4 py-2.5">Vendor</th>
-              <th className="px-4 py-2.5 text-right">Total PO</th>
+              <th className="px-4 py-2.5 text-right">Total / Sisa PO</th>
               <th className="px-4 py-2.5">Status GR</th>
               <th className="px-4 py-2.5 text-right">Aksi</th>
             </tr>
@@ -345,40 +401,53 @@ export default function InvoiceVerificationPage() {
             ) : poBelumInvoice.length === 0 ? (
               <tr>
                 <td colSpan={6} className="px-4 py-6 text-center text-slate-400">
-                  Semua PO sudah memiliki invoice atau belum ada PO.
+                  Semua PO sudah tertagih penuh atau belum ada PO.
                 </td>
               </tr>
             ) : (
-              poBelumInvoice.map((p) => (
-                <tr key={p.no_po} className="hover:bg-slate-50/70">
-                  <td className="px-4 py-2.5 text-xs">
-                    <div className="font-mono font-semibold text-slate-900">
-                      {p.no_po}
-                    </div>
-                    <div className="text-slate-500">{p.mr_id || "—"}</div>
-                  </td>
-                  <td className="px-4 py-2.5 text-xs text-slate-700">
-                    {p.project_id || "—"}
-                  </td>
-                  <td className="px-4 py-2.5 text-xs text-slate-700">
-                    {p.vendor_name}
-                  </td>
-                  <td className="px-4 py-2.5 text-right font-mono text-xs font-semibold text-slate-900">
-                    {fmtRp(p.total_po)}
-                  </td>
-                  <td className="px-4 py-2.5 text-xs text-slate-600">
-                    {p.status_terima}
-                  </td>
-                  <td className="px-4 py-2.5 text-right">
-                    <button
-                      onClick={() => openModalForPo(p)}
-                      className="rounded-lg bg-slate-900 px-2.5 py-1 text-xs font-semibold text-white hover:bg-slate-800"
-                    >
-                      Input Invoice
-                    </button>
-                  </td>
-                </tr>
-              ))
+              poBelumInvoice.map((p) => {
+                const sisa = p.sisa_nilai_po ?? p.total_po;
+                return (
+                  <tr key={p.no_po} className="hover:bg-slate-50/70">
+                    <td className="px-4 py-2.5 text-xs">
+                      <div className="font-mono font-semibold text-slate-900">
+                        {p.no_po}
+                      </div>
+                      <div className="text-slate-500">{p.mr_id || "—"}</div>
+                    </td>
+                    <td className="px-4 py-2.5 text-xs text-slate-700">
+                      {p.project_id || "—"}
+                    </td>
+                    <td className="px-4 py-2.5 text-xs text-slate-700">
+                      {p.vendor_name}
+                    </td>
+                    <td className="px-4 py-2.5 text-right font-mono text-xs">
+                      <div className="font-semibold text-slate-900">
+                        Sisa: {fmtRp(sisa)}
+                      </div>
+                      <div className="text-[11px] text-slate-500">
+                        Total PO: {fmtRp(p.total_po)}
+                      </div>
+                    </td>
+                    <td className="px-4 py-2.5 text-xs text-slate-600">
+                      <div>{p.status_terima}</div>
+                      {p.no_sj && (
+                        <div className="text-[11px] text-slate-400">
+                          SJ: {p.no_sj}
+                        </div>
+                      )}
+                    </td>
+                    <td className="px-4 py-2.5 text-right">
+                      <button
+                        onClick={() => openModalForPo(p)}
+                        className="rounded-lg bg-slate-900 px-2.5 py-1 text-xs font-semibold text-white hover:bg-slate-800"
+                      >
+                        Input Invoice
+                      </button>
+                    </td>
+                  </tr>
+                );
+              })
             )}
           </tbody>
         </table>
@@ -387,21 +456,27 @@ export default function InvoiceVerificationPage() {
       {/* Filter & Toggle Hide Matched */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
-          {["ALL", "PENDING_GR", "MATCHED", "MISMATCH", "READY_AP"].map(
-            (st) => (
-              <button
-                key={st}
-                onClick={() => setFilter3Way(st)}
-                className={`rounded-xl px-3 py-1.5 text-xs font-semibold ${
-                  filter3Way === st
-                    ? "bg-slate-900 text-white"
-                    : "border border-slate-200 bg-white text-slate-700"
-                }`}
-              >
-                {st}
-              </button>
-            )
-          )}
+          {[
+            "ALL",
+            "PENDING_GR",
+            "MATCHED",
+            "MISMATCH",
+            "ON_HOLD",
+            "READY_AP",
+            "REJECTED",
+          ].map((st) => (
+            <button
+              key={st}
+              onClick={() => setFilter3Way(st)}
+              className={`rounded-xl px-3 py-1.5 text-xs font-semibold ${
+                filter3Way === st
+                  ? "bg-slate-900 text-white"
+                  : "border border-slate-200 bg-white text-slate-700"
+              }`}
+            >
+              {st}
+            </button>
+          ))}
         </div>
         <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-medium text-slate-600">
           <input
@@ -445,6 +520,8 @@ export default function InvoiceVerificationPage() {
               filtered.map((inv) => {
                 const st = (inv.status_3way || "").toUpperCase();
                 const canApprove = st === "MATCHED";
+                const isReadyAp = st === "READY_AP";
+                const busy = busyRow === inv.rowNumber;
                 return (
                   <tr key={inv.rowNumber} className="hover:bg-slate-50/70">
                     <td className="px-4 py-3 text-xs">
@@ -496,35 +573,44 @@ export default function InvoiceVerificationPage() {
                       </span>
                     </td>
                     <td className="px-4 py-3 text-right text-xs">
-                      <div className="inline-flex gap-1.5">
+                      <div className="inline-flex items-center gap-1.5">
                         <button
                           onClick={() => setViewMatchInv(inv)}
                           className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2 py-1 font-semibold text-slate-700 hover:bg-slate-50"
                         >
                           <Eye className="h-3.5 w-3.5" /> View
                         </button>
-                        <button
-                          disabled={!canApprove}
-                          onClick={() =>
-                            handleAction(inv.rowNumber, "APPROVE_AP")
-                          }
-                          title={
-                            canApprove
-                              ? "Kirim ke Finance AP"
-                              : `Tidak bisa approve saat status ${st}`
-                          }
-                          className="rounded-lg bg-emerald-600 px-2.5 py-1 font-semibold text-white hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-40"
-                        >
-                          Siap AP
-                        </button>
-                        <button
-                          onClick={() =>
-                            handleAction(inv.rowNumber, "HOLD_MISMATCH")
-                          }
-                          className="rounded-lg border border-rose-200 px-2.5 py-1 font-semibold text-rose-700 hover:bg-rose-50"
-                        >
-                          Hold
-                        </button>
+                        {isReadyAp ? (
+                          <span className="inline-flex items-center gap-1 rounded-lg bg-emerald-50 px-2.5 py-1 font-semibold text-emerald-700">
+                            <Check className="h-3.5 w-3.5" /> Terkirim ke AP
+                          </span>
+                        ) : (
+                          <>
+                            <button
+                              disabled={!canApprove || busy}
+                              onClick={() =>
+                                void handleAction(inv.rowNumber, "APPROVE_AP")
+                              }
+                              title={
+                                canApprove
+                                  ? "Kirim ke Finance AP"
+                                  : `Tidak bisa approve saat status ${st}`
+                              }
+                              className="rounded-lg bg-emerald-600 px-2.5 py-1 font-semibold text-white hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-40"
+                            >
+                              Siap AP
+                            </button>
+                            <button
+                              disabled={busy}
+                              onClick={() =>
+                                void handleAction(inv.rowNumber, "HOLD")
+                              }
+                              className="rounded-lg border border-orange-200 px-2.5 py-1 font-semibold text-orange-800 hover:bg-orange-50 disabled:opacity-40"
+                            >
+                              Hold
+                            </button>
+                          </>
+                        )}
                       </div>
                     </td>
                   </tr>
@@ -535,7 +621,7 @@ export default function InvoiceVerificationPage() {
         </table>
       </div>
 
-      {/* Drawer View Match (Standar Operasional) */}
+      {/* Drawer View Match */}
       {viewMatchInv && (
         <div className="fixed inset-0 z-50 flex justify-end bg-slate-900/40 backdrop-blur-xs">
           <div className="flex h-full w-full max-w-4xl flex-col overflow-y-auto bg-white p-6 shadow-2xl">
@@ -560,22 +646,31 @@ export default function InvoiceVerificationPage() {
               <div className="flex items-center gap-2">
                 <button
                   disabled={
-                    (viewMatchInv.status_3way || "").toUpperCase() !== "MATCHED"
+                    (viewMatchInv.status_3way || "").toUpperCase() !==
+                      "MATCHED" || busyRow === viewMatchInv.rowNumber
                   }
                   onClick={() =>
-                    handleAction(viewMatchInv.rowNumber, "APPROVE_AP")
+                    void handleAction(viewMatchInv.rowNumber, "APPROVE_AP")
                   }
                   className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 text-xs font-semibold text-white hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-40"
                 >
                   <Check className="h-3.5 w-3.5" /> Approve (Siap AP)
                 </button>
                 <button
-                  onClick={() =>
-                    handleAction(viewMatchInv.rowNumber, "HOLD_MISMATCH")
-                  }
-                  className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-rose-600 px-3.5 text-xs font-semibold text-white hover:bg-rose-700"
+                  disabled={busyRow === viewMatchInv.rowNumber}
+                  onClick={() => void handleAction(viewMatchInv.rowNumber, "HOLD")}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-orange-600 px-3.5 text-xs font-semibold text-white hover:bg-orange-700 disabled:opacity-40"
                 >
-                  <X className="h-3.5 w-3.5" /> Hold / Reject
+                  Hold
+                </button>
+                <button
+                  disabled={busyRow === viewMatchInv.rowNumber}
+                  onClick={() =>
+                    void handleAction(viewMatchInv.rowNumber, "REJECT")
+                  }
+                  className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-rose-600 px-3.5 text-xs font-semibold text-white hover:bg-rose-700 disabled:opacity-40"
+                >
+                  <X className="h-3.5 w-3.5" /> Reject
                 </button>
                 <button
                   onClick={() => setViewMatchInv(null)}
@@ -667,7 +762,7 @@ export default function InvoiceVerificationPage() {
               </div>
             </div>
 
-            {/* 3-Way Matching Line Table */}
+            {/* 3-Way Matching Table (6 kolom sejajar) */}
             <div className="mt-6">
               <h3 className="mb-2 text-sm font-bold text-slate-900">
                 3-Way Matching
@@ -712,10 +807,10 @@ export default function InvoiceVerificationPage() {
                       </td>
                       <td className="px-3 py-3">
                         <div className="font-mono font-medium">
-                          {viewMatchInv.qty_terima ?? 0}
-                        </div>
-                        <div className="text-[11px] text-slate-500">
-                          SJ: {viewMatchInv.no_sj || "—"}
+                          {viewMatchInv.qty_terima ?? 0}{" "}
+                          <span className="font-sans font-normal text-slate-500">
+                            · SJ: {viewMatchInv.no_sj || "—"}
+                          </span>
                         </div>
                       </td>
                       <td className="px-3 py-3 text-center">
@@ -776,24 +871,27 @@ export default function InvoiceVerificationPage() {
                 </span>
                 <select
                   value={noPo}
-                  onChange={(e) => setNoPo(e.target.value)}
+                  onChange={(e) => handleSelectPo(e.target.value)}
                   className="mt-1 h-10 w-full rounded-xl border border-slate-200 bg-white px-3"
                 >
-                  {poList.map((p) => (
-                    <option key={p.no_po} value={p.no_po}>
-                      {p.no_po} · {p.project_id} · {p.vendor_name} (
-                      {fmtRp(p.total_po)})
-                    </option>
-                  ))}
+                  {poList.map((p) => {
+                    const sisa = p.sisa_nilai_po ?? p.total_po;
+                    return (
+                      <option key={p.no_po} value={p.no_po}>
+                        {p.no_po} · {p.project_id} · {p.vendor_name} (Sisa:{" "}
+                        {fmtRp(sisa)})
+                      </option>
+                    );
+                  })}
                 </select>
               </label>
 
               {selectedPo && (
                 <div className="flex items-center justify-between rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs">
                   <div>
-                    <span className="text-slate-500">Total PO: </span>
+                    <span className="text-slate-500">Sisa PO: </span>
                     <span className="font-mono font-semibold text-slate-900">
-                      {fmtRp(selectedPo.total_po)}
+                      {fmtRp(selectedPoTargetAmount)}
                     </span>
                     <span className="mx-2 text-slate-300">|</span>
                     <span className="text-slate-500">GR: </span>
@@ -803,7 +901,9 @@ export default function InvoiceVerificationPage() {
                   </div>
                   <button
                     type="button"
-                    onClick={() => setNilaiInvoice(String(selectedPo.total_po))}
+                    onClick={() =>
+                      setNilaiInvoice(String(selectedPoTargetAmount))
+                    }
                     className="font-semibold text-indigo-600 hover:underline"
                   >
                     Samakan
@@ -811,7 +911,7 @@ export default function InvoiceVerificationPage() {
                 </div>
               )}
 
-              <div className="grid gap-3 sm:grid-cols-2">
+              <div className="grid gap-3 sm:grid-cols-3">
                 <label className="block">
                   <span className="text-xs font-medium text-slate-600">
                     No. Invoice *
@@ -820,6 +920,20 @@ export default function InvoiceVerificationPage() {
                     required
                     value={noInvoice}
                     onChange={(e) => setNoInvoice(e.target.value)}
+                    className="mt-1 h-10 w-full rounded-xl border border-slate-200 px-3"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-slate-600">
+                    Qty Ditagihkan
+                  </span>
+                  <input
+                    type="number"
+                    min="0"
+                    step="any"
+                    value={qtyInvoice}
+                    onChange={(e) => setQtyInvoice(e.target.value)}
+                    placeholder={String(selectedPo?.qty_po ?? "")}
                     className="mt-1 h-10 w-full rounded-xl border border-slate-200 px-3"
                   />
                 </label>
@@ -836,21 +950,23 @@ export default function InvoiceVerificationPage() {
                     onChange={(e) => setNilaiInvoice(e.target.value)}
                     className="mt-1 h-10 w-full rounded-xl border border-slate-200 px-3"
                   />
-                  {previewDiff !== null && (
-                    <span
-                      className={`mt-1 block text-[11px] font-medium ${
-                        Math.abs(previewDiff) > 100
-                          ? "text-rose-600"
-                          : "text-emerald-700"
-                      }`}
-                    >
-                      {Math.abs(previewDiff) > 100
-                        ? `Selisih vs PO: ${fmtRp(previewDiff)}`
-                        : "Cocok dengan Total PO"}
-                    </span>
-                  )}
                 </label>
               </div>
+
+              {previewDiff !== null && (
+                <div
+                  className={`text-[11px] font-medium ${
+                    Math.abs(previewDiff) > 100
+                      ? "text-rose-600"
+                      : "text-emerald-700"
+                  }`}
+                >
+                  {Math.abs(previewDiff) > 100
+                    ? `Selisih vs Sisa PO: ${fmtRp(previewDiff)}`
+                    : "Cocok dengan Sisa PO"}
+                </div>
+              )}
+
               <div className="grid gap-3 sm:grid-cols-3">
                 <label className="block">
                   <span className="text-xs font-medium text-slate-600">
@@ -876,15 +992,41 @@ export default function InvoiceVerificationPage() {
                 </label>
                 <label className="block">
                   <span className="text-xs font-medium text-slate-600">
+                    Status Faktur Pajak
+                  </span>
+                  <select
+                    value={fakturPajakStatus}
+                    onChange={(e) =>
+                      setFakturPajakStatus(
+                        e.target.value as
+                          | "DITERIMA"
+                          | "BELUM_TERSEDIA"
+                          | "TIDAK_WAJIB"
+                      )
+                    }
+                    className="mt-1 h-10 w-full rounded-xl border border-slate-200 bg-white px-2.5 text-xs"
+                  >
+                    <option value="DITERIMA">DITERIMA</option>
+                    <option value="BELUM_TERSEDIA">BELUM_TERSEDIA</option>
+                    <option value="TIDAK_WAJIB">TIDAK_WAJIB</option>
+                  </select>
+                </label>
+              </div>
+
+              {fakturPajakStatus !== "TIDAK_WAJIB" && (
+                <label className="block">
+                  <span className="text-xs font-medium text-slate-600">
                     No. Faktur Pajak
                   </span>
                   <input
                     value={noFakturPajak}
                     onChange={(e) => setNoFakturPajak(e.target.value)}
+                    placeholder="010.xxx-xx.xxxxxxxx"
                     className="mt-1 h-10 w-full rounded-xl border border-slate-200 px-3"
                   />
                 </label>
-              </div>
+              )}
+
               <label className="block">
                 <span className="text-xs font-medium text-slate-600">
                   Link File Invoice / FP
