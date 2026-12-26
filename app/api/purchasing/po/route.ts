@@ -172,7 +172,8 @@ export async function GET() {
         status_po: safeStr(r?.[14]).trim() || "SUBMITTED",
         file_url: safeStr(r?.[15]).trim(),
         created_at: safeStr(r?.[16]).trim(),
-        status_terima: logByMr.get(safeStr(r?.[2]).trim())?.status_terima || "",
+        status_terima:
+          logByMr.get(safeStr(r?.[2]).trim())?.status_terima || "",
       }))
       .filter((p) => p.no_po || p.mr_id);
 
@@ -214,9 +215,27 @@ export async function GET() {
         m.status_mr.trim().toUpperCase() === "APPROVED" && !m.linked_no_po
     ).length;
 
+    const normalizedPo = poRegister.map((p) => ({
+      ...p,
+      normStatus: p.status_po.trim().toUpperCase(),
+    }));
+
     const summary = {
       mr_ready_po: approvedReadyMrCount,
-      po_in_process: poRegister.filter((p) =>
+      po_draft: normalizedPo.filter((p) => p.normStatus === "DRAFT").length,
+      po_pending_approval: normalizedPo.filter((p) =>
+        ["PENDING_APPROVAL", "SUBMITTED"].includes(p.normStatus)
+      ).length,
+      po_issued: normalizedPo.filter((p) =>
+        [
+          "ISSUED",
+          "ACKNOWLEDGED",
+          "PARTIALLY_RECEIVED",
+          "RECEIVED",
+          "CLOSED",
+        ].includes(p.normStatus)
+      ).length,
+      po_in_process: normalizedPo.filter((p) =>
         [
           "DRAFT",
           "PENDING_APPROVAL",
@@ -225,27 +244,18 @@ export async function GET() {
           "ISSUED",
           "ACKNOWLEDGED",
           "PARTIALLY_RECEIVED",
-        ].includes(p.status_po.toUpperCase())
+        ].includes(p.normStatus)
       ).length,
-      total_po_value: poRegister.reduce(
-        (acc, p) => acc + (p.total_po || 0),
-        0
-      ),
-      po_draft: poRegister.filter(
-        (p) => p.status_po.toUpperCase() === "DRAFT"
+      total_po_value: normalizedPo
+        .filter((p) => !["REJECTED", "CANCELLED"].includes(p.normStatus))
+        .reduce((acc, p) => acc + (p.total_po || 0), 0),
+      po_not_fully_received: normalizedPo.filter((p) =>
+        ["ISSUED", "ACKNOWLEDGED", "PARTIALLY_RECEIVED"].includes(
+          p.normStatus
+        )
       ).length,
-      po_pending_approval: poRegister.filter((p) =>
-        ["PENDING_APPROVAL", "SUBMITTED"].includes(p.status_po.toUpperCase())
-      ).length,
-      po_not_fully_received: poRegister.filter(
-        (p) =>
-          !["RECEIVED", "CLOSED", "REJECTED", "CANCELLED"].includes(
-            p.status_po.toUpperCase()
-          )
-      ).length,
-      active_vendors: vendors.filter((v) =>
-        canIssuePoFromVendor(v.status)
-      ).length,
+      active_vendors: vendors.filter((v) => canIssuePoFromVendor(v.status))
+        .length,
     };
 
     return NextResponse.json({
@@ -302,7 +312,9 @@ export async function POST(req: NextRequest) {
                 safeStr(body?.tax_mode).trim().toUpperCase() ===
                   "INCLUDE_PPN" ||
                 safeStr(body?.tax_mode).trim().toUpperCase() === "NON_PKP"
-                  ? (safeStr(body?.tax_mode).trim().toUpperCase() as TaxMode)
+                  ? (safeStr(body?.tax_mode)
+                      .trim()
+                      .toUpperCase() as TaxMode)
                   : body?.kena_ppn === false
                   ? "NON_PKP"
                   : "EXCLUDE_PPN",
@@ -334,7 +346,6 @@ export async function POST(req: NextRequest) {
 
     const sheets = getSheets();
 
-    // Gate: MR harus APPROVED atau ORDERED sebelum diterbitkan PO
     if (Number.isInteger(mrRowNumber) && mrRowNumber >= 2) {
       const mrCheckRows = await safeGetValues(
         sheets,
@@ -492,7 +503,6 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    // Simpan detail item ke tab PO_ITEMS (opsional, tidak menggagalkan jika tab belum dibuat)
     const itemRows = rawItems.map((item, i) => [
       no_po,
       i + 1,
@@ -517,10 +527,9 @@ export async function POST(req: NextRequest) {
         requestBody: { values: itemRows },
       });
     } catch {
-      // Lewati jika tab PO_ITEMS belum tersedia di spreadsheet
+      // Lewati jika tab PO_ITEMS belum tersedia
     }
 
-    // Sync tracking ke LOGISTIK (pertahankan status_terima jika sudah PARTIAL/RECEIVED/DONE)
     let matchedRowNumber: number | null = null;
     let matchedLogId = "";
     logRows.slice(1).forEach((r, idx) => {
