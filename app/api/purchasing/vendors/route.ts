@@ -11,10 +11,21 @@ const DATA_RANGE = `${TAB_NAME}!A2:Q`;
 
 const VENDOR_STATUSES = [
   "PENDING_VERIFY",
+  "APPROVED",
   "ACTIVE",
+  "SUSPENDED",
   "INACTIVE",
   "BLACKLIST",
 ] as const;
+
+export type VendorType =
+  | "MATERIAL_SUPPLIER"
+  | "SUBCONTRACTOR"
+  | "SERVICE_PROVIDER"
+  | "EQUIPMENT_RENTAL"
+  | "MANUFACTURER"
+  | "DISTRIBUTOR"
+  | "GENERAL_SUPPLIER";
 
 const VendorFieldsSchema = z.object({
   nama_vendor: z.string().trim().min(2, "Nama vendor minimal 2 karakter"),
@@ -53,12 +64,21 @@ const UpdateVendorSchema = VendorFieldsSchema.partial().extend({
 type VendorFields = z.infer<typeof VendorFieldsSchema>;
 
 type VendorRecord = VendorFields & {
+  rowNumber?: number;
   vendor_id: string;
   status: (typeof VENDOR_STATUSES)[number];
 };
 
 function safeStr(value: unknown): string {
   return String(value ?? "").trim();
+}
+
+function normalizePhone(value: unknown): string {
+  const raw = safeStr(value).replace(/\s+/g, "");
+  if (!raw) return "";
+  // Jika diawali '8' dan 9-12 digit (khas Excel/Sheets potong nol di depan)
+  if (/^8\d{8,12}$/.test(raw)) return `0${raw}`;
+  return raw;
 }
 
 function normalizeKey(value: unknown): string {
@@ -69,19 +89,46 @@ function normalizeKey(value: unknown): string {
 
 function normalizeStatus(value: unknown): VendorRecord["status"] {
   const status = safeStr(value).toUpperCase();
+  if (status === "APPROVED") return "APPROVED";
   if (status === "ACTIVE" || status === "AKTIF") return "ACTIVE";
+  if (status === "SUSPENDED" || status === "SUSPEND") return "SUSPENDED";
   if (status === "INACTIVE" || status === "NONAKTIF") return "INACTIVE";
-  if (status === "BLACKLIST") return "BLACKLIST";
+  if (status === "BLACKLIST" || status === "BLACKLISTED") return "BLACKLIST";
   return "PENDING_VERIFY";
 }
 
-function rowToVendor(row: unknown[]): VendorRecord {
+function inferVendorType(kategori: string): VendorType {
+  const k = kategori.toLowerCase();
+  if (k.includes("subkon") || k.includes("baja") && k.includes("las")) {
+    return "SUBCONTRACTOR";
+  }
+  if (k.includes("sewa") || k.includes("rental") || k.includes("scaffolding")) {
+    return "EQUIPMENT_RENTAL";
+  }
+  if (k.includes("jasa") || k.includes("cleaning") || k.includes("service")) {
+    return "SERVICE_PROVIDER";
+  }
+  if (k.includes("general") || k.includes("operasional")) {
+    return "GENERAL_SUPPLIER";
+  }
+  return "MATERIAL_SUPPLIER";
+}
+
+function maskAccountNumber(acc: string): string {
+  const clean = acc.replace(/\s+/g, "");
+  if (!clean) return "";
+  if (clean.length <= 4) return clean;
+  return `${"•".repeat(Math.min(6, clean.length - 4))}${clean.slice(-4)}`;
+}
+
+function rowToVendor(row: unknown[], rowNumber?: number): VendorRecord {
   return {
+    rowNumber,
     vendor_id: safeStr(row[0]),
     nama_vendor: safeStr(row[1]),
     kategori: safeStr(row[2]) || "Material",
     pic_nama: safeStr(row[3]),
-    no_tlp: safeStr(row[4]),
+    no_tlp: normalizePhone(row[4]),
     email: safeStr(row[5]),
     alamat: safeStr(row[6]),
     kota: safeStr(row[7]),
@@ -103,7 +150,7 @@ function vendorToRow(vendor: VendorRecord): string[] {
     vendor.nama_vendor,
     vendor.kategori,
     vendor.pic_nama,
-    vendor.no_tlp,
+    normalizePhone(vendor.no_tlp),
     vendor.email,
     vendor.alamat,
     vendor.kota,
@@ -119,21 +166,49 @@ function vendorToRow(vendor: VendorRecord): string[] {
   ];
 }
 
-function getMissingVendorFields(vendor: VendorRecord): string[] {
-  const missing: string[] = [];
-  if (!vendor.nama_vendor) missing.push("Nama Vendor");
-  if (!vendor.kategori) missing.push("Kategori");
-  if (!vendor.alamat) missing.push("Alamat");
-  if (!vendor.kota) missing.push("Kota");
+/**
+ * Evaluasi kelengkapan 2 level berdasarkan Vendor Type
+ */
+function evaluateVendorReadiness(vendor: VendorRecord) {
+  const vendor_type = inferVendorType(vendor.kategori);
+
+  // Level A: Persyaratan minimum transaksi (untuk terbit PO)
+  const missingTransaction: string[] = [];
+  if (!vendor.nama_vendor) missingTransaction.push("Nama Vendor");
+  if (!vendor.kategori) missingTransaction.push("Kategori");
+  if (!vendor.alamat) missingTransaction.push("Alamat");
+  if (!vendor.kota) missingTransaction.push("Kota");
   if (!vendor.no_tlp && !vendor.email) {
-    missing.push("Nomor Telepon atau Email");
+    missingTransaction.push("Nomor Telepon atau Email");
   }
-  if (!vendor.npwp) missing.push("NPWP");
-  if (!vendor.bank) missing.push("Bank");
-  if (!vendor.no_rekening) missing.push("Nomor Rekening");
-  if (!vendor.atas_nama) missing.push("Nama Pemilik Rekening");
-  if (!vendor.tarif_pph) missing.push("Tarif PPh");
-  return missing;
+
+  // Level B: Persyaratan administrasi & keuangan (untuk AP / Pajak)
+  const missingAdmin: string[] = [];
+  if (!vendor.npwp) missingAdmin.push("NPWP");
+  if (!vendor.tarif_pph) missingAdmin.push("Tarif PPh");
+  if (!vendor.bank) missingAdmin.push("Bank");
+  if (!vendor.no_rekening) missingAdmin.push("Nomor Rekening");
+  if (!vendor.atas_nama) missingAdmin.push("Nama Pemilik Rekening");
+  // SBU hanya diwajibkan untuk Subkontraktor
+  if (vendor_type === "SUBCONTRACTOR" && !vendor.no_sbu_kualifikasi) {
+    missingAdmin.push("No. SBU / Kualifikasi");
+  }
+
+  const missing_fields = [...missingTransaction, ...missingAdmin];
+  const isBlockedStatus =
+    vendor.status === "BLACKLIST" ||
+    vendor.status === "SUSPENDED" ||
+    vendor.status === "INACTIVE";
+
+  return {
+    vendor_type,
+    transaction_ready: !isBlockedStatus && missingTransaction.length === 0,
+    ap_ready: !isBlockedStatus && missingAdmin.length === 0,
+    is_complete: missing_fields.length === 0,
+    missing_transaction: missingTransaction,
+    missing_admin: missingAdmin,
+    missing_fields,
+  };
 }
 
 function generateVendorId(rows: unknown[][]): string {
@@ -150,7 +225,7 @@ function generateVendorId(rows: unknown[][]): string {
 
 function isDuplicate(
   candidate: VendorRecord,
-  existing: VendorRecord[],
+  existing: VendorRecord[]
 ): VendorRecord | undefined {
   const candidateName = normalizeKey(candidate.nama_vendor);
   const candidateNpwp = normalizeKey(candidate.npwp);
@@ -171,12 +246,12 @@ function isDuplicate(
   });
 }
 
-function withCompleteness(vendor: VendorRecord) {
-  const missingFields = getMissingVendorFields(vendor);
+function withMetadata(vendor: VendorRecord) {
+  const readiness = evaluateVendorReadiness(vendor);
   return {
     ...vendor,
-    is_complete: missingFields.length === 0,
-    missing_fields: missingFields,
+    no_rekening_masked: maskAccountNumber(vendor.no_rekening),
+    ...readiness,
   };
 }
 
@@ -184,7 +259,7 @@ function errorResponse(error: unknown) {
   console.error("MASTER_VENDOR API error:", error);
   return NextResponse.json(
     { success: false, message: "Terjadi kesalahan pada server." },
-    { status: 500 },
+    { status: 500 }
   );
 }
 
@@ -195,8 +270,9 @@ export async function GET(request: NextRequest) {
 
     const search = safeStr(searchParams.get("search")).toLowerCase();
     const statusFilter = safeStr(searchParams.get("status")).toUpperCase();
+    const typeFilter = safeStr(searchParams.get("vendor_type")).toUpperCase();
     const completenessFilter = safeStr(
-      searchParams.get("completeness"),
+      searchParams.get("completeness")
     ).toUpperCase();
 
     const response = await sheets.spreadsheets.values.get({
@@ -205,9 +281,12 @@ export async function GET(request: NextRequest) {
     });
 
     const rows = response.data.values ?? [];
-    const vendors = rows.slice(1).map(rowToVendor);
+    const vendors = rows
+      .slice(1)
+      .map((row, idx) => rowToVendor(row, idx + 2))
+      .filter((v) => v.vendor_id || v.nama_vendor);
 
-    const filtered = vendors.map(withCompleteness).filter((vendor) => {
+    const filtered = vendors.map(withMetadata).filter((vendor) => {
       if (
         statusFilter &&
         statusFilter !== "ALL" &&
@@ -215,14 +294,25 @@ export async function GET(request: NextRequest) {
       ) {
         return false;
       }
+      if (
+        typeFilter &&
+        typeFilter !== "ALL" &&
+        vendor.vendor_type !== typeFilter
+      ) {
+        return false;
+      }
       if (completenessFilter === "COMPLETE" && !vendor.is_complete) return false;
-      if (completenessFilter === "INCOMPLETE" && vendor.is_complete) return false;
+      if (completenessFilter === "INCOMPLETE" && vendor.is_complete)
+        return false;
+      if (completenessFilter === "PO_READY" && !vendor.transaction_ready)
+        return false;
 
       if (search) {
         const searchable = [
           vendor.vendor_id,
           vendor.nama_vendor,
           vendor.kategori,
+          vendor.vendor_type,
           vendor.pic_nama,
           vendor.no_tlp,
           vendor.email,
@@ -249,7 +339,6 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   try {
     const sheets = getSheets();
-
     const body = await request.json();
     const parsed = CreateVendorSchema.safeParse(body);
 
@@ -260,7 +349,7 @@ export async function POST(request: NextRequest) {
           message: "Data vendor tidak valid.",
           errors: parsed.error.flatten(),
         },
-        { status: 400 },
+        { status: 400 }
       );
     }
 
@@ -270,11 +359,12 @@ export async function POST(request: NextRequest) {
     });
 
     const rows = response.data.values ?? [];
-    const existingVendors = rows.map(rowToVendor);
+    const existingVendors = rows.map((r, idx) => rowToVendor(r, idx + 2));
 
     const vendor: VendorRecord = {
       vendor_id: generateVendorId(rows),
       ...parsed.data,
+      no_tlp: normalizePhone(parsed.data.no_tlp),
       status: "PENDING_VERIFY",
     };
 
@@ -291,7 +381,7 @@ export async function POST(request: NextRequest) {
             status: duplicate.status,
           },
         },
-        { status: 409 },
+        { status: 409 }
       );
     }
 
@@ -307,9 +397,9 @@ export async function POST(request: NextRequest) {
       {
         success: true,
         message: "Vendor berhasil didaftarkan dan menunggu verifikasi.",
-        data: withCompleteness(vendor),
+        data: withMetadata(vendor),
       },
-      { status: 201 },
+      { status: 201 }
     );
   } catch (error) {
     return errorResponse(error);
@@ -319,7 +409,6 @@ export async function POST(request: NextRequest) {
 export async function PATCH(request: NextRequest) {
   try {
     const sheets = getSheets();
-
     const body = await request.json();
     const parsed = UpdateVendorSchema.safeParse(body);
 
@@ -330,7 +419,7 @@ export async function PATCH(request: NextRequest) {
           message: "Data update vendor tidak valid.",
           errors: parsed.error.flatten(),
         },
-        { status: 400 },
+        { status: 400 }
       );
     }
 
@@ -345,29 +434,34 @@ export async function PATCH(request: NextRequest) {
     if (!currentRow || currentRow.length === 0) {
       return NextResponse.json(
         { success: false, message: "Vendor tidak ditemukan." },
-        { status: 404 },
+        { status: 404 }
       );
     }
 
-    const currentVendor = rowToVendor(currentRow);
+    const currentVendor = rowToVendor(currentRow, rowNumber);
     const updatedVendor: VendorRecord = {
       ...currentVendor,
       ...updates,
+      no_tlp: normalizePhone(updates.no_tlp ?? currentVendor.no_tlp),
       status: status ?? currentVendor.status,
     };
 
-    if (updatedVendor.status === "ACTIVE") {
-      const missingFields = getMissingVendorFields(updatedVendor);
-      if (missingFields.length > 0) {
+    // Gate Level A untuk ACTIVE / APPROVED
+    if (
+      updatedVendor.status === "ACTIVE" ||
+      updatedVendor.status === "APPROVED"
+    ) {
+      const readiness = evaluateVendorReadiness(updatedVendor);
+      if (readiness.missing_transaction.length > 0) {
         return NextResponse.json(
           {
             success: false,
-            code: "INCOMPLETE_VENDOR",
+            code: "INCOMPLETE_VENDOR_TRANSACTION",
             message:
-              "Vendor belum dapat diaktifkan karena data belum lengkap.",
-            missing_fields: missingFields,
+              "Vendor belum dapat diaktifkan karena syarat minimum transaksi belum lengkap.",
+            missing_fields: readiness.missing_transaction,
           },
-          { status: 422 },
+          { status: 422 }
         );
       }
     }
@@ -379,7 +473,10 @@ export async function PATCH(request: NextRequest) {
 
     const allRows = allResponse.data.values ?? [];
     const otherVendors = allRows
-      .map((row, index) => ({ rowNumber: index + 2, vendor: rowToVendor(row) }))
+      .map((row, index) => ({
+        rowNumber: index + 2,
+        vendor: rowToVendor(row, index + 2),
+      }))
       .filter((item) => item.rowNumber !== rowNumber)
       .map((item) => item.vendor);
 
@@ -395,7 +492,7 @@ export async function PATCH(request: NextRequest) {
             nama_vendor: duplicate.nama_vendor,
           },
         },
-        { status: 409 },
+        { status: 409 }
       );
     }
 
@@ -409,7 +506,7 @@ export async function PATCH(request: NextRequest) {
     return NextResponse.json({
       success: true,
       message: "Data vendor berhasil diperbarui.",
-      data: withCompleteness(updatedVendor),
+      data: withMetadata(updatedVendor),
     });
   } catch (error) {
     return errorResponse(error);
