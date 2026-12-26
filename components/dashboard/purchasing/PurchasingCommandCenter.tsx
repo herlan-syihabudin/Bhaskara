@@ -26,6 +26,12 @@ import ProcurementTable from "@/components/dashboard/purchasing/ProcurementTable
 import { exportToCsv } from "@/lib/export/csv";
 import type { PurchasingSummary } from "@/lib/types/purchasing";
 
+export type SourceHealthStatus = "CONNECTED" | "SOURCE_UNAVAILABLE";
+export type IntegrationStatus =
+  | "CONNECTED"
+  | "PARTIAL_FAILURE"
+  | "SOURCE_UNAVAILABLE";
+
 export type OverviewPoItem = {
   rowNumber?: number;
   no_po: string;
@@ -41,7 +47,12 @@ export type OverviewPoItem = {
   no_sj?: string;
   tgl_terima?: string;
   qty_terima?: number;
+  gr_status?: "NO_GR" | "PARTIALLY_RECEIVED" | "RECEIVED";
+  gr_granularity?: "ITEM_LEVEL" | "HEADER_FALLBACK";
   status_terima: string;
+  is_full_gr?: boolean;
+  requires_gr?: boolean;
+  is_outstanding_commitment?: boolean;
   is_anomaly_zero?: boolean;
 };
 
@@ -78,8 +89,9 @@ export type OverviewVendorPerf = {
 export type HealthItem = {
   id: string;
   label: string;
-  count: number;
-  status: "OK" | "WARN" | "CRITICAL";
+  count: number | null;
+  availability?: SourceHealthStatus;
+  status: "OK" | "WARN" | "CRITICAL" | "UNAVAILABLE";
   note: string;
   href: string;
 };
@@ -94,9 +106,16 @@ export type ApprovalQueueItem = {
   prioritas: string;
   status: string;
   requester: string;
+  approver_id?: string;
   approver_role: string;
+  is_approver_unassigned?: boolean;
+  is_sla_breached?: boolean;
+  workflow_flags?: string[];
   tanggal: string;
+  submitted_at?: string;
+  aging_basis?: "SUBMITTED_AT" | "CREATED_AT";
   aging_hours: number | null;
+  doc_age_hours?: number | null;
   aging_days: number | null;
   aging_label?: string;
   is_stalled: boolean;
@@ -106,30 +125,42 @@ export type ApprovalQueueItem = {
 
 export type PurchasingOverviewPayload = {
   generatedAt?: string;
+  integrationStatus?: IntegrationStatus;
+  sourceHealth?: Record<string, SourceHealthStatus>;
+  grGranularity?: "ITEM_LEVEL" | "HEADER_FALLBACK";
   projects: string[];
   kpis: {
-    totalMr: number;
-    pendingMr: number;
-    totalPo: number;
-    totalPoSpend: number;
-    openGr: number;
-    invoiceCount: number;
-    matchedCount: number;
-    mismatchCount: number;
-    readyApCount: number;
-    matchRate: number;
-    exceptionCount: number;
-    financialExceptionCount?: number;
-    processExceptionCount?: number;
-    stalledApprovalCount?: number;
-
+    totalMr: number | null;
+    totalMrItems?: number | null;
+    totalMrQty?: number | null;
+    pendingMr: number | null;
+    unassignedApproverCount?: number | null;
+    totalPo: number | null;
+    totalPoSpend: number | null;
+    outstandingPoCommitment?: number | null;
+    openGr: number | null;
+    partialGrCount?: number | null;
+    invoiceCount: number | null;
+    matchedCount: number | null;
+    mismatchCount: number | null;
+    readyApCount: number | null;
+    matchRate: number | null;
+    matchRateBasis?: string;
+    exceptionCount: number | null;
+    financialExceptionCount?: number | null;
+    processExceptionCount?: number | null;
+    stalledApprovalCount?: number | null;
   };
   pipeline: {
-    mr: { count: number; pending: number };
-    po: { count: number; spend: number };
-    gr: { done: number; total: number };
-    invoice: { total: number; mismatch: number };
-    ap: { ready: number };
+    mr: { count: number | null; pending: number | null };
+    po: {
+      count: number | null;
+      spend: number | null;
+      outstanding?: number | null;
+    };
+    gr: { done: number | null; total: number | null };
+    invoice: { total: number | null; mismatch: number | null };
+    ap: { ready: number | null };
   };
   exceptions: {
     anomalyPo: OverviewPoItem[];
@@ -138,7 +169,7 @@ export type PurchasingOverviewPayload = {
   topVendors: OverviewVendorPerf[];
   mrSummary: PurchasingSummary[];
   poList: OverviewPoItem[];
-    invoices: OverviewInvoiceItem[];
+  invoices: OverviewInvoiceItem[];
   health?: HealthItem[];
   approvalQueue?: ApprovalQueueItem[];
 };
@@ -175,12 +206,18 @@ const ACCENT_PALETTE: Record<
   },
 };
 
-function fmtRp(n: number) {
+function fmtRp(n: number | null | undefined) {
+  if (n == null || !Number.isFinite(n)) return "—";
   return new Intl.NumberFormat("id-ID", {
     style: "currency",
     currency: "IDR",
     maximumFractionDigits: 0,
-  }).format(Number.isFinite(n) ? n : 0);
+  }).format(n);
+}
+
+function fmtNum(n: number | null | undefined) {
+  if (n == null || !Number.isFinite(n)) return "—";
+  return n;
 }
 
 function toneBadge(status: string) {
@@ -188,8 +225,9 @@ function toneBadge(status: string) {
   if (
     s === "READY_AP" ||
     s === "MATCHED" ||
-    s.includes("RECEIVED") ||
-    s.includes("DITERIMA")
+    s.includes("LENGKAP") ||
+    s === "RECEIVED" ||
+    s === "DONE"
   ) {
     return "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200";
   }
@@ -360,6 +398,14 @@ export default function PurchasingCommandCenter({
   const topVendors = data?.topVendors ?? [];
   const maxVendorSpend = Math.max(1, ...topVendors.map((v) => v.spend || 0));
 
+  const integrationStatus = data?.integrationStatus ?? "CONNECTED";
+  const unavailableSources = useMemo(() => {
+    const sh = data?.sourceHealth ?? {};
+    return Object.entries(sh)
+      .filter(([, st]) => st !== "CONNECTED")
+      .map(([k]) => k);
+  }, [data?.sourceHealth]);
+
   const spendByProject = useMemo(() => {
     const colors = ["#4f46e5", "#0ea5e9", "#10b981", "#f59e0b", "#64748b"];
     const map = new Map<string, number>();
@@ -377,13 +423,10 @@ export default function PurchasingCommandCenter({
       }));
   }, [poList]);
 
-    const openDeliveries = useMemo(
+  const openDeliveries = useMemo(
     () =>
       poList
-        .filter((p) => {
-          const st = (p.status_terima || "").toUpperCase();
-          return !st.includes("RECEIVED") && !st.includes("DITERIMA") && st !== "DONE";
-        })
+        .filter((p) => p.requires_gr ?? !p.is_full_gr)
         .slice(0, 5),
     [poList]
   );
@@ -398,15 +441,17 @@ export default function PurchasingCommandCenter({
   }, [mrItems]);
 
   const totalItemMr = useMemo(
-    () => mrItems.reduce((sum, r) => sum + (Number(r.jumlahItem) || 0), 0),
-    [mrItems]
+    () =>
+      kpis?.totalMrItems ??
+      mrItems.reduce((sum, r) => sum + (Number(r.jumlahItem) || 0), 0),
+    [kpis?.totalMrItems, mrItems]
   );
 
   const pipelineRows = [
     {
       label: "MR Raised",
-      val: pipeline?.mr.count ?? 0,
-      sub: `${pipeline?.mr.pending ?? 0} pending`,
+      val: fmtNum(pipeline?.mr.count),
+      sub: `${fmtNum(pipeline?.mr.pending)} pending approval`,
       href: "/dashboard/purchasing/mr",
       Icon: ClipboardList,
     },
@@ -419,28 +464,31 @@ export default function PurchasingCommandCenter({
     },
     {
       label: "PO Issued",
-      val: pipeline?.po.count ?? 0,
-      sub: fmtRp(pipeline?.po.spend ?? 0),
+      val: fmtNum(pipeline?.po.count),
+      sub: fmtRp(pipeline?.po.spend),
       href: "/dashboard/purchasing/po",
       Icon: ShoppingCart,
     },
     {
       label: "GR Completed",
-      val: `${pipeline?.gr.done ?? 0}/${pipeline?.gr.total ?? 0}`,
-      sub: "Surat Jalan",
+      val:
+        pipeline?.gr.done != null && pipeline?.gr.total != null
+          ? `${pipeline.gr.done}/${pipeline.gr.total}`
+          : "—",
+      sub: data?.grGranularity === "ITEM_LEVEL" ? "Item-level GR" : "Header fallback",
       href: "/dashboard/logistik?view=gr",
       Icon: Warehouse,
     },
     {
       label: "Invoices Verified",
-      val: pipeline?.invoice.total ?? 0,
-      sub: `${pipeline?.invoice.mismatch ?? 0} mismatch`,
+      val: fmtNum(pipeline?.invoice.total),
+      sub: `${fmtNum(pipeline?.invoice.mismatch)} mismatch`,
       href: "/dashboard/purchasing/invoices",
       Icon: FileCheck2,
     },
     {
       label: "Ready for AP",
-      val: pipeline?.ap.ready ?? 0,
+      val: fmtNum(pipeline?.ap.ready),
       sub: "Handoff finance",
       href: "/dashboard/purchasing/invoices",
       Icon: BadgeCheck,
@@ -456,19 +504,37 @@ export default function PurchasingCommandCenter({
         { header: "No. MR", value: (p) => p.mr_id },
         { header: "Proyek", value: (p) => p.project_name || p.project_id },
         { header: "Vendor", value: (p) => p.vendor_name },
+        { header: "Status PO", value: (p) => p.status_po || "" },
         { header: "Total PO", value: (p) => p.total_po },
         { header: "Status GR", value: (p) => p.status_terima },
       ],
     });
   }
 
+  const financialExceptions =
+    kpis?.financialExceptionCount ?? kpis?.exceptionCount ?? null;
+  const processExceptions = kpis?.processExceptionCount ?? null;
+
   return (
     <section className="space-y-6">
       {/* 1. Header, Theme Switcher & Quick Actions */}
       <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
         <div>
-          <div className={`inline-flex items-center gap-2 rounded-full px-3 py-1 text-[11px] font-semibold ${palette.badge}`}>
-            Supply Chain · Procurement Command Center
+          <div className="flex flex-wrap items-center gap-2">
+            <div
+              className={`inline-flex items-center gap-2 rounded-full px-3 py-1 text-[11px] font-semibold ${palette.badge}`}
+            >
+              Supply Chain · Procurement Command Center
+            </div>
+            <span
+              className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[10px] font-semibold ring-1 ${
+                integrationStatus === "CONNECTED"
+                  ? "bg-emerald-50 text-emerald-700 ring-emerald-200"
+                  : "bg-amber-50 text-amber-800 ring-amber-200"
+              }`}
+            >
+              {integrationStatus}
+            </span>
           </div>
           <h1 className="mt-2 text-2xl font-bold tracking-tight text-slate-900">
             Procurement Dashboard
@@ -479,7 +545,6 @@ export default function PurchasingCommandCenter({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {/* Picker aksen warna bebas */}
           <div className="flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-2 py-1">
             {(
               [
@@ -495,7 +560,9 @@ export default function PurchasingCommandCenter({
                 title={`Tema aksen ${c.id}`}
                 onClick={() => setAccent(c.id)}
                 className={`h-5 w-5 rounded-full ${c.dot} transition ${
-                  accent === c.id ? "ring-2 ring-offset-1 ring-slate-400" : "opacity-60 hover:opacity-100"
+                  accent === c.id
+                    ? "ring-2 ring-offset-1 ring-slate-400"
+                    : "opacity-60 hover:opacity-100"
                 }`}
               />
             ))}
@@ -572,6 +639,17 @@ export default function PurchasingCommandCenter({
         />
       </div>
 
+      {unavailableSources.length > 0 && (
+        <div className="flex items-start gap-2.5 rounded-2xl border border-amber-200 bg-amber-50/80 px-4 py-3 text-xs text-amber-900">
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+          <div>
+            <span className="font-semibold">Sebagian sumber sheet tidak tersedia:</span>{" "}
+            {unavailableSources.join(", ")}. KPI terkait ditampilkan sebagai{" "}
+            <span className="font-mono">—</span> agar tidak salah dibaca sebagai 0.
+          </div>
+        </div>
+      )}
+
       {error && (
         <div className="flex items-start gap-3 rounded-2xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800">
           <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-rose-600" />
@@ -586,68 +664,60 @@ export default function PurchasingCommandCenter({
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7">
         <KpiCard
           title="Total MR"
-          value={error && !data ? "—" : kpis?.totalMr ?? 0}
+          value={fmtNum(kpis?.totalMr)}
           type="number"
-          sublabel={`${kpis?.pendingMr ?? 0} pending`}
+          sublabel={`${fmtNum(kpis?.pendingMr)} pending · ${fmtNum(totalItemMr)} baris`}
           icon={<ClipboardList className="h-4 w-4" />}
           accent="slate"
         />
         <KpiCard
           title="Purchase Orders"
-          value={error && !data ? "—" : kpis?.totalPo ?? 0}
+          value={fmtNum(kpis?.totalPo)}
           type="number"
-          sublabel={`${totalItemMr} item MR`}
+          sublabel={`Outstanding ${fmtRp(kpis?.outstandingPoCommitment)}`}
           icon={<ShoppingCart className="h-4 w-4" />}
           accent="indigo"
         />
         <KpiCard
-          title="Total Spend PO"
-          value={error && !data ? "—" : fmtRp(kpis?.totalPoSpend ?? 0)}
+          title="Total PO Issued"
+          value={fmtRp(kpis?.totalPoSpend)}
           type="text"
-          sublabel="Komitmen aktif"
+          sublabel="Nilai PO tercatat"
           icon={<FileText className="h-4 w-4" />}
           accent="slate"
         />
         <KpiCard
           title="Open GR"
-          value={error && !data ? "—" : kpis?.openGr ?? 0}
+          value={fmtNum(kpis?.openGr)}
           type="number"
-          sublabel="Belum full terima"
+          sublabel={`${fmtNum(kpis?.partialGrCount ?? 0)} partial GR`}
           icon={<Truck className="h-4 w-4" />}
           accent={(kpis?.openGr ?? 0) > 0 ? "amber" : "emerald"}
         />
         <KpiCard
           title="3-Way Match"
-          value={error && !data ? "—" : `${kpis?.matchRate ?? 0}%`}
+          value={kpis?.matchRate == null ? "—" : `${kpis.matchRate}%`}
           type="text"
-          sublabel={`${kpis?.readyApCount ?? 0} siap AP`}
+          sublabel={`${fmtNum(kpis?.readyApCount)} siap AP (label)`}
           icon={<CheckCircle2 className="h-4 w-4" />}
           accent="emerald"
         />
         <KpiCard
           title="Financial Exceptions"
-          value={
-            error && !data
-              ? "—"
-              : kpis?.financialExceptionCount ?? kpis?.exceptionCount ?? 0
-          }
+          value={fmtNum(financialExceptions)}
           type="number"
           sublabel={`${anomalyPo.length} Rp0 · ${mismatchInv.length} selisih`}
           icon={<AlertTriangle className="h-4 w-4" />}
-          accent={
-            (kpis?.financialExceptionCount ?? kpis?.exceptionCount ?? 0) > 0
-              ? "rose"
-              : "slate"
-          }
+          accent={(financialExceptions ?? 0) > 0 ? "rose" : "slate"}
           href="/dashboard/purchasing/invoices"
         />
         <KpiCard
           title="Process Exceptions"
-          value={error && !data ? "—" : kpis?.processExceptionCount ?? 0}
+          value={fmtNum(processExceptions)}
           type="number"
-          sublabel={`${kpis?.stalledApprovalCount ?? 0} macet >48j · ${kpis?.openGr ?? 0} open GR`}
+          sublabel="Dokumen unik terdampak"
           icon={<Clock className="h-4 w-4" />}
-          accent={(kpis?.processExceptionCount ?? 0) > 0 ? "amber" : "emerald"}
+          accent={(processExceptions ?? 0) > 0 ? "amber" : "emerald"}
           href="/dashboard/purchasing/mr?status=PENDING"
         />
       </div>
@@ -676,6 +746,8 @@ export default function PurchasingCommandCenter({
                   ? "border-rose-200 bg-rose-50/60 text-rose-800"
                   : h.status === "WARN"
                   ? "border-amber-200 bg-amber-50/60 text-amber-800"
+                  : h.status === "UNAVAILABLE"
+                  ? "border-slate-200 bg-slate-50 text-slate-500"
                   : "border-emerald-200 bg-emerald-50/60 text-emerald-800";
 
               return (
@@ -688,7 +760,7 @@ export default function PurchasingCommandCenter({
                     {h.label}
                   </p>
                   <p className="mt-1.5 font-mono text-2xl font-bold tabular-nums">
-                    {h.count}
+                    {fmtNum(h.count)}
                   </p>
                   <p className="mt-0.5 text-[10px] opacity-80">{h.note}</p>
                   <span className="mt-2 inline-block text-[9px] font-bold tracking-wide">
@@ -696,6 +768,8 @@ export default function PurchasingCommandCenter({
                       ? "ACTION REQUIRED"
                       : h.status === "WARN"
                       ? "NEEDS ATTENTION"
+                      : h.status === "UNAVAILABLE"
+                      ? "UNAVAILABLE"
                       : "HEALTHY"}
                   </span>
                 </Link>
@@ -748,13 +822,18 @@ export default function PurchasingCommandCenter({
                   className="flex items-center justify-between gap-2 px-4 py-2.5 text-xs transition hover:bg-slate-50"
                 >
                   <div className="min-w-0">
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex flex-wrap items-center gap-1">
                       <p className="truncate font-mono font-semibold text-slate-900">
                         {item.mr_id}
                       </p>
+                      {item.is_approver_unassigned && (
+                        <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[9px] font-bold text-amber-800">
+                          NO APPROVER
+                        </span>
+                      )}
                       {item.is_stalled && (
                         <span className="rounded bg-rose-100 px-1.5 py-0.5 text-[9px] font-bold text-rose-700">
-                          ESKALASI
+                          SLA BREACH
                         </span>
                       )}
                     </div>
@@ -794,7 +873,7 @@ export default function PurchasingCommandCenter({
             <div>
               <h2 className="text-sm font-bold text-slate-900">Spend by Project</h2>
               <p className="text-xs text-slate-500">
-                Distribusi komitmen PO aktif · Rasio MR selesai {mrCompletionRate.toFixed(1)}%
+                Distribusi PO tercatat · Rasio MR selesai {mrCompletionRate.toFixed(1)}%
               </p>
             </div>
             {data?.generatedAt && (
@@ -813,7 +892,10 @@ export default function PurchasingCommandCenter({
         <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
           <div className="mb-3 flex items-center justify-between">
             <h2 className="text-sm font-bold text-slate-900">Procurement Pipeline</h2>
-            <Link href="/dashboard/purchasing/invoices" className="text-xs font-semibold text-slate-600 hover:underline">
+            <Link
+              href="/dashboard/purchasing/invoices"
+              className="text-xs font-semibold text-slate-600 hover:underline"
+            >
               View all →
             </Link>
           </div>
@@ -851,23 +933,42 @@ export default function PurchasingCommandCenter({
               <AlertTriangle className="h-4 w-4 text-rose-600" />
               Exception Queue ({anomalyPo.length + mismatchInv.length} item perlu tindakan)
             </div>
-            <Link href="/dashboard/purchasing/invoices" className="text-xs font-semibold text-rose-700 underline">
+            <Link
+              href="/dashboard/purchasing/invoices"
+              className="text-xs font-semibold text-rose-700 underline"
+            >
               Buka antrean penuh
             </Link>
           </div>
           <div className="grid gap-2 sm:grid-cols-2">
             {anomalyPo.slice(0, 3).map((p) => (
-              <div key={p.no_po} className="flex items-center justify-between rounded-xl bg-white px-3 py-2 text-xs ring-1 ring-rose-200/80">
+              <div
+                key={p.no_po}
+                className="flex items-center justify-between rounded-xl bg-white px-3 py-2 text-xs ring-1 ring-rose-200/80"
+              >
                 <span className="font-mono font-semibold text-slate-900">{p.no_po}</span>
-                <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${toneBadge("ANOMALY")}`}>
+                <span
+                  className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${toneBadge(
+                    "ANOMALY"
+                  )}`}
+                >
                   PO Rp0
                 </span>
               </div>
             ))}
             {mismatchInv.slice(0, 3).map((inv) => (
-              <div key={inv.invoice_id} className="flex items-center justify-between rounded-xl bg-white px-3 py-2 text-xs ring-1 ring-rose-200/80">
-                <span className="font-mono font-semibold text-slate-900">{inv.no_invoice}</span>
-                <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${toneBadge("MISMATCH")}`}>
+              <div
+                key={inv.invoice_id}
+                className="flex items-center justify-between rounded-xl bg-white px-3 py-2 text-xs ring-1 ring-rose-200/80"
+              >
+                <span className="font-mono font-semibold text-slate-900">
+                  {inv.no_invoice}
+                </span>
+                <span
+                  className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${toneBadge(
+                    "MISMATCH"
+                  )}`}
+                >
                   MISMATCH
                 </span>
               </div>
@@ -881,22 +982,34 @@ export default function PurchasingCommandCenter({
         <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
           <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3">
             <h2 className="text-sm font-bold text-slate-900">Recent Purchase Orders</h2>
-            <Link href="/dashboard/purchasing/po" className="text-xs font-semibold text-slate-600 hover:underline">
+            <Link
+              href="/dashboard/purchasing/po"
+              className="text-xs font-semibold text-slate-600 hover:underline"
+            >
               View all →
             </Link>
           </div>
           <div className="divide-y divide-slate-100">
             {poList.slice(0, 5).map((p) => (
-              <div key={p.no_po} className="flex items-center justify-between gap-2 px-4 py-3 text-xs">
+              <div
+                key={p.no_po}
+                className="flex items-center justify-between gap-2 px-4 py-3 text-xs"
+              >
                 <div className="min-w-0">
-                  <p className="truncate font-mono font-semibold text-slate-900">{p.no_po}</p>
+                  <p className="truncate font-mono font-semibold text-slate-900">
+                    {p.no_po}
+                  </p>
                   <p className="truncate text-slate-500">{p.vendor_name}</p>
                 </div>
                 <div className="shrink-0 text-right">
                   <p className="font-mono font-semibold tabular-nums text-slate-900">
                     {fmtRp(p.total_po)}
                   </p>
-                  <span className={`inline-block rounded-full px-2 py-0.5 text-[10px] font-semibold ${toneBadge(p.status_terima)}`}>
+                  <span
+                    className={`inline-block rounded-full px-2 py-0.5 text-[10px] font-semibold ${toneBadge(
+                      p.status_terima
+                    )}`}
+                  >
                     {p.status_terima}
                   </span>
                 </div>
@@ -911,7 +1024,10 @@ export default function PurchasingCommandCenter({
         <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
           <div className="mb-3 flex items-center justify-between">
             <h2 className="text-sm font-bold text-slate-900">Top Vendors by Spend</h2>
-            <Link href="/dashboard/purchasing/vendors" className="text-xs font-semibold text-slate-600 hover:underline">
+            <Link
+              href="/dashboard/purchasing/vendors"
+              className="text-xs font-semibold text-slate-600 hover:underline"
+            >
               View all →
             </Link>
           </div>
@@ -929,7 +1045,9 @@ export default function PurchasingCommandCenter({
                 <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100">
                   <div
                     className={`h-full rounded-full ${palette.bar}`}
-                    style={{ width: `${Math.round(((v.spend || 0) / maxVendorSpend) * 100)}%` }}
+                    style={{
+                      width: `${Math.round(((v.spend || 0) / maxVendorSpend) * 100)}%`,
+                    }}
                   />
                 </div>
               </div>
@@ -943,13 +1061,19 @@ export default function PurchasingCommandCenter({
         <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
           <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3">
             <h2 className="text-sm font-bold text-slate-900">Open Deliveries</h2>
-            <Link href="/dashboard/logistik?view=monitoring" className="text-xs font-semibold text-slate-600 hover:underline">
+            <Link
+              href="/dashboard/logistik?view=monitoring"
+              className="text-xs font-semibold text-slate-600 hover:underline"
+            >
               View all →
             </Link>
           </div>
           <div className="divide-y divide-slate-100">
             {openDeliveries.map((p) => (
-              <div key={p.no_po} className="flex items-center justify-between gap-2 px-4 py-3 text-xs">
+              <div
+                key={p.no_po}
+                className="flex items-center justify-between gap-2 px-4 py-3 text-xs"
+              >
                 <div className="min-w-0">
                   <p className="truncate font-semibold text-slate-900">
                     {p.project_name || p.project_id || p.no_po}
@@ -958,14 +1082,18 @@ export default function PurchasingCommandCenter({
                     {p.no_po} · {p.vendor_name}
                   </p>
                 </div>
-                <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold ${toneBadge(p.status_terima)}`}>
+                <span
+                  className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold ${toneBadge(
+                    p.status_terima
+                  )}`}
+                >
                   {p.status_terima}
                 </span>
               </div>
             ))}
             {openDeliveries.length === 0 && (
               <p className="p-4 text-center text-xs text-emerald-700">
-                Semua PO sudah selesai GR.
+                Semua PO issued sudah selesai GR.
               </p>
             )}
           </div>
@@ -996,16 +1124,21 @@ export default function PurchasingCommandCenter({
           ))}
         </div>
 
-        {(activeTab === "ALL" || activeTab === "MR") && <ProcurementTable items={mrItems} />}
+        {(activeTab === "ALL" || activeTab === "MR") && (
+          <ProcurementTable items={mrItems} />
+        )}
 
         {(activeTab === "ALL" || activeTab === "PO_GR") && (
           <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
             <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3">
               <div className="flex items-center gap-2">
                 <PackageCheck className="h-4 w-4 text-slate-700" />
-                <h2 className="text-sm font-bold text-slate-900">PO & GR Monitoring</h2>
+                <h2 className="text-sm font-bold text-slate-900">PO &amp; GR Monitoring</h2>
               </div>
-              <Link href="/dashboard/logistik?view=gr" className="text-xs font-semibold text-slate-600 hover:underline">
+              <Link
+                href="/dashboard/logistik?view=gr"
+                className="text-xs font-semibold text-slate-600 hover:underline"
+              >
                 Input GR
               </Link>
             </div>
@@ -1023,18 +1156,26 @@ export default function PurchasingCommandCenter({
                 {poList.map((p) => (
                   <tr key={p.no_po} className="hover:bg-slate-50/70">
                     <td className="px-4 py-2.5 text-xs">
-                      <div className="font-mono font-semibold text-slate-900">{p.no_po}</div>
+                      <div className="font-mono font-semibold text-slate-900">
+                        {p.no_po}
+                      </div>
                       <div className="text-slate-500">{p.mr_id || "—"}</div>
                     </td>
                     <td className="px-4 py-2.5 text-xs text-slate-700">
                       {p.project_name || p.project_id || "—"}
                     </td>
-                    <td className="px-4 py-2.5 text-xs text-slate-700">{p.vendor_name}</td>
+                    <td className="px-4 py-2.5 text-xs text-slate-700">
+                      {p.vendor_name}
+                    </td>
                     <td className="px-4 py-2.5 text-right font-mono text-xs font-semibold tabular-nums text-slate-900">
                       {fmtRp(p.total_po)}
                     </td>
                     <td className="px-4 py-2.5 text-xs">
-                      <span className={`inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${toneBadge(p.status_terima)}`}>
+                      <span
+                        className={`inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${toneBadge(
+                          p.status_terima
+                        )}`}
+                      >
                         {p.status_terima}
                       </span>
                     </td>
@@ -1048,8 +1189,13 @@ export default function PurchasingCommandCenter({
         {(activeTab === "ALL" || activeTab === "INVOICE") && (
           <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
             <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3">
-              <h2 className="text-sm font-bold text-slate-900">Invoice Verification (3-Way Match)</h2>
-              <Link href="/dashboard/purchasing/invoices" className="text-xs font-semibold text-slate-600 hover:underline">
+              <h2 className="text-sm font-bold text-slate-900">
+                Invoice Verification (3-Way Match)
+              </h2>
+              <Link
+                href="/dashboard/purchasing/invoices"
+                className="text-xs font-semibold text-slate-600 hover:underline"
+              >
                 Kelola AP Handoff
               </Link>
             </div>
@@ -1065,17 +1211,28 @@ export default function PurchasingCommandCenter({
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {invoices.map((inv) => (
-                  <tr key={inv.invoice_id || inv.no_invoice} className="hover:bg-slate-50/70">
+                  <tr
+                    key={inv.invoice_id || inv.no_invoice}
+                    className="hover:bg-slate-50/70"
+                  >
                     <td className="px-4 py-2.5 font-mono text-xs font-semibold text-slate-900">
                       {inv.no_invoice}
                     </td>
-                    <td className="px-4 py-2.5 font-mono text-xs text-slate-700">{inv.no_po}</td>
-                    <td className="px-4 py-2.5 text-xs text-slate-700">{inv.vendor_name}</td>
+                    <td className="px-4 py-2.5 font-mono text-xs text-slate-700">
+                      {inv.no_po}
+                    </td>
+                    <td className="px-4 py-2.5 text-xs text-slate-700">
+                      {inv.vendor_name}
+                    </td>
                     <td className="px-4 py-2.5 text-right font-mono text-xs font-semibold tabular-nums text-slate-900">
                       {fmtRp(inv.nilai_invoice)}
                     </td>
                     <td className="px-4 py-2.5 text-center">
-                      <span className={`inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${toneBadge(inv.status_3way)}`}>
+                      <span
+                        className={`inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${toneBadge(
+                          inv.status_3way
+                        )}`}
+                      >
                         {inv.status_3way}
                       </span>
                     </td>
