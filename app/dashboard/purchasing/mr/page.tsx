@@ -5,6 +5,12 @@ import { useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import type { FormEvent } from "react";
 import {
+  MrMultiItemForm,
+  type ProjectOption,
+  type UnitOption,
+  type UnitConversionOption,
+} from "@/components/dashboard/purchasing/MrMultiItemForm";
+import {
   ArrowLeft,
   ArrowUpRight,
   CheckCircle2,
@@ -121,6 +127,11 @@ export default function MaterialRequestPage() {
 
 function MaterialRequestContent() {
   const searchParams = useSearchParams();
+  
+  const [projectCatalog, setProjectCatalog] = useState<ProjectOption[]>([]);
+const [units, setUnits] = useState<UnitOption[]>([]);
+const [conversions, setConversions] = useState<UnitConversionOption[]>([]);
+
 
   const [items, setItems] = useState<MrItem[]>([]);
   const [projects, setProjects] = useState<string[]>([]);
@@ -185,6 +196,21 @@ function MaterialRequestContent() {
       setItems(list);
       setSummary((json?.summary as MrSummary | undefined) ?? null);
       setProjects(projList);
+      const projCatalog: ProjectOption[] = Array.isArray(json?.projectCatalog)
+  ? json.projectCatalog
+  : projList.map((code) => ({
+      project_id: code,
+      nama_proyek: json?.projectNames?.[code] || code,
+    }));
+
+setProjectCatalog(projCatalog);
+if (Array.isArray(json?.units) && json.units.length > 0) {
+  setUnits(json.units);
+}
+if (Array.isArray(json?.conversions)) {
+  setConversions(json.conversions);
+}
+
       setProjectId((prev) => prev || projList[0] || "");
 
       if (itemsRes?.ok) {
@@ -835,8 +861,10 @@ function MaterialRequestContent() {
                               <ArrowUpRight className="h-3.5 w-3.5" />
                             </Link>
                           )}
-                          {!canReview && statusBaku !== "APPROVED" && (
-                            <span className="text-[11px] text-slate-400">—</span>
+                                                    {!canReview && statusBaku !== "APPROVED" && (
+                            <span className="text-[11px] font-medium text-slate-400">
+                              {noPo ? "Diproses" : "Selesai"}
+                            </span>
                           )}
                         </div>
                       </td>
@@ -849,362 +877,165 @@ function MaterialRequestContent() {
         </div>
       </div>
 
+      {/* Modal Ajukan MR (Multi-Item) */}
       {modalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm">
-          <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-slate-200 bg-white p-6 shadow-xl">
-            <div className="flex items-center justify-between border-b border-slate-200 pb-3">
-              <h2 className="text-lg font-bold text-slate-900">
-                Ajukan Material Request (MR)
-              </h2>
-              <button
-                type="button"
-                onClick={() => setModalOpen(false)}
-                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-            <form onSubmit={handleSubmit} className="mt-4 space-y-4 text-sm">
-              {formError && (
-                <div className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
-                  {formError}
-                </div>
-              )}
-              <div className="grid gap-3 sm:grid-cols-2">
-                <label className="block">
-                  <span className="text-xs font-medium text-slate-600">Tanggal *</span>
-                  <input
-                    type="date"
-                    required
-                    value={tanggal}
-                    onChange={(e) => setTanggal(e.target.value)}
-                    className="mt-1 h-10 w-full rounded-xl border border-slate-200 px-3"
-                  />
-                </label>
-                <label className="block">
-                  <span className="text-xs font-medium text-slate-600">
-                    Kode Proyek *
-                  </span>
-                  <select
-                    required
-                    value={projectId}
-                    onChange={(e) => setProjectId(e.target.value)}
-                    className="mt-1 h-10 w-full rounded-xl border border-slate-200 bg-white px-3"
-                  >
-                    <option value="">Pilih proyek</option>
-                    {projects.map((p) => (
-                      <option key={p} value={p}>
-                        {p}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+        <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/50 p-4 backdrop-blur-[1px]">
+          <div className="my-6 w-full max-w-4xl">
+            {formError && (
+              <div className="mb-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-2.5 text-xs font-medium text-rose-800">
+                {formError}
               </div>
-              <label className="block">
-                <span className="text-xs font-medium text-slate-600">
-                  Nama Item / Material *
-                </span>
-                <input
-                  type="text"
-                  list="master-item-options"
-                  required
-                  value={namaItem}
-                  onChange={(e) => handleNamaItemChange(e.target.value)}
-                  placeholder="Pilih dari Master Item Active atau ketik manual"
-                  className="mt-1 h-10 w-full rounded-xl border border-slate-200 px-3"
-                />
-                <datalist id="master-item-options">
-                  {masterItems.map((m, idx) => (
-                    <option
-                      key={`${m.kode_item || "item"}-${idx}`}
-                      value={m.nama_item}
-                    >
-                      {m.kode_item
-                        ? `${m.kode_item} (${m.satuan_utama || "UNIT"})`
-                        : ""}
-                    </option>
-                  ))}
-                </datalist>
-              </label>
-              <div className="grid gap-3 sm:grid-cols-3">
-                <label className="block">
-                  <span className="text-xs font-medium text-slate-600">Qty *</span>
-                  <input
-                    type="number"
-                    step="any"
-                    min="0.01"
-                    required
-                    value={qty}
-                    onChange={(e) => setQty(e.target.value)}
-                    className="mt-1 h-10 w-full rounded-xl border border-slate-200 px-3"
-                  />
-                </label>
-                <label className="block">
-                  <span className="text-xs font-medium text-slate-600">Satuan</span>
-                  <input
-                    type="text"
-                    value={satuan}
-                    onChange={(e) => setSatuan(e.target.value)}
-                    placeholder="UNIT / ROLL / SAK"
-                    className="mt-1 h-10 w-full rounded-xl border border-slate-200 px-3"
-                  />
-                </label>
-                <label className="block">
-                  <span className="text-xs font-medium text-slate-600">Prioritas</span>
-                  <select
-                    value={prioritas}
-                    onChange={(e) => setPrioritas(e.target.value)}
-                    className="mt-1 h-10 w-full rounded-xl border border-slate-200 bg-white px-3"
-                  >
-                    <option value="NORMAL">NORMAL</option>
-                    <option value="URGENT">URGENT</option>
-                    <option value="LOW">LOW</option>
-                  </select>
-                </label>
-              </div>
-              <div className="grid gap-3 sm:grid-cols-2">
-                <label className="block">
-                  <span className="text-xs font-medium text-slate-600">Requester</span>
-                  <input
-                    type="text"
-                    value={requester}
-                    onChange={(e) => setRequester(e.target.value)}
-                    placeholder="Nama / Site Engineer"
-                    className="mt-1 h-10 w-full rounded-xl border border-slate-200 px-3"
-                  />
-                </label>
-                <label className="block">
-                  <span className="text-xs font-medium text-slate-600">
-                    Tanggal Dibutuhkan
-                  </span>
-                  <input
-                    type="date"
-                    value={tglDibutuhkan}
-                    onChange={(e) => setTglDibutuhkan(e.target.value)}
-                    className="mt-1 h-10 w-full rounded-xl border border-slate-200 px-3"
-                  />
-                </label>
-              </div>
-              <label className="block">
-                <span className="text-xs font-medium text-slate-600">
-                  Link Lampiran / File URL
-                </span>
-                <input
-                  type="url"
-                  value={fileUrl}
-                  onChange={(e) => setFileUrl(e.target.value)}
-                  placeholder="https://drive.google.com/..."
-                  className="mt-1 h-10 w-full rounded-xl border border-slate-200 px-3"
-                />
-              </label>
-              <label className="block">
-                <span className="text-xs font-medium text-slate-600">Catatan</span>
-                <textarea
-                  rows={2}
-                  value={catatan}
-                  onChange={(e) => setCatatan(e.target.value)}
-                  placeholder="Spesifikasi tambahan, lokasi drop, dll."
-                  className="mt-1 w-full rounded-xl border border-slate-200 p-3"
-                />
-              </label>
-              <div className="flex justify-end gap-2 border-t border-slate-200 pt-4">
-                <button
-                  type="button"
-                  onClick={() => setModalOpen(false)}
-                  className="h-9 rounded-xl border border-slate-200 px-4 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-                >
-                  Batal
-                </button>
-                <button
-                  type="submit"
-                  disabled={saving}
-                  className="h-9 rounded-xl bg-slate-900 px-4 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
-                >
-                  {saving ? "Menyimpan..." : "Simpan MR"}
-                </button>
-              </div>
-            </form>
+            )}
+            <MrMultiItemForm
+              projects={projectCatalog}
+              catalog={masterItems.map((m) => ({
+                kode_item: m.kode_item || "",
+                nama_item: m.nama_item,
+                jenis_item: "MATERIAL",
+                kategori: "",
+                spesifikasi: "",
+                satuan_utama: m.satuan_utama || "UNIT",
+                is_po_ready: true,
+              }))}
+              units={units}
+              conversions={conversions}
+              defaultRequester={requester}
+              onCancel={() => setModalOpen(false)}
+              onSuccess={async () => {
+                setModalOpen(false);
+                await loadData();
+              }}
+            />
           </div>
         </div>
       )}
 
+      {/* Modal Review / Approval MR */}
       {detailMr && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm">
-          <div className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-2xl border border-slate-200 bg-white p-6 shadow-xl">
-            <div className="flex items-center justify-between border-b border-slate-200 pb-3">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
+          <div className="w-full max-w-xl space-y-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-xl">
+            <div className="flex items-start justify-between gap-3 border-b border-slate-100 pb-3">
               <div>
-                <p className="text-xs font-medium uppercase tracking-wider text-slate-500">
-                  Material Request Review
-                </p>
-                <h2 className="mt-1 text-lg font-bold text-slate-900">
-                  {detailMr.mr_id}
+                <h2 className="text-lg font-bold text-slate-900">
+                  Review MR · {detailMr.mr_id}
                 </h2>
+                <p className="text-xs text-slate-500">
+                  {detailMr.project_id}
+                  {detailMr.project_name ? ` — ${detailMr.project_name}` : ""} ·{" "}
+                  {detailMr.tanggal || "—"}
+                </p>
               </div>
               <button
                 type="button"
                 onClick={() => setDetailMr(null)}
-                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100"
+                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
               >
                 <X className="h-5 w-5" />
               </button>
             </div>
-            <div className="mt-4 grid gap-3 sm:grid-cols-2">
-              <div className="rounded-xl bg-slate-50 p-3">
-                <p className="text-[11px] text-slate-500">Proyek</p>
-                <p className="mt-1 text-sm font-semibold text-slate-900">
-                  {detailMr.project_id}
-                </p>
-                <p className="text-xs text-slate-500">
-                  {detailMr.project_name || ""}
-                </p>
-              </div>
-              <div className="rounded-xl bg-slate-50 p-3">
-                <p className="text-[11px] text-slate-500">Tanggal MR</p>
-                <p className="mt-1 text-sm font-semibold text-slate-900">
-                  {detailMr.tanggal || "—"}
-                </p>
-              </div>
-              <div className="rounded-xl bg-slate-50 p-3 sm:col-span-2">
-                <p className="text-[11px] text-slate-500">Item / Material</p>
-                <p className="mt-1 text-sm font-semibold text-slate-900">
+
+            <div className="grid grid-cols-2 gap-3 rounded-xl bg-slate-50 p-3.5 text-xs">
+              <div>
+                <span className="text-slate-500">Item:</span>{" "}
+                <span className="font-semibold text-slate-900">
                   {detailMr.nama_item}
-                </p>
-                <p className="text-xs text-slate-600">
-                  {formatQty(detailMr.qty)} {detailMr.satuan}
-                </p>
-              </div>
-              <div className="rounded-xl bg-slate-50 p-3">
-                <p className="text-[11px] text-slate-500">Prioritas</p>
-                <p className="mt-1 text-sm font-semibold">
-                  {detailMr.prioritas || "NORMAL"}
-                </p>
-              </div>
-              <div className="rounded-xl bg-slate-50 p-3">
-                <p className="text-[11px] text-slate-500">Status</p>
-                <span
-                  className={`mt-1 inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${statusBadge(
-                    detailMr.status_baku || detailMr.status
-                  )}`}
-                >
-                  {detailMr.status_baku || detailMr.status || "PENDING"}
                 </span>
               </div>
-              <div className="rounded-xl bg-slate-50 p-3">
-                <p className="text-[11px] text-slate-500">Requester</p>
-                <p className="mt-1 text-sm font-medium">
+              <div>
+                <span className="text-slate-500">Qty:</span>{" "}
+                <span className="font-mono font-semibold text-slate-900">
+                  {formatQty(detailMr.qty)} {detailMr.satuan}
+                </span>
+              </div>
+              <div>
+                <span className="text-slate-500">Requester:</span>{" "}
+                <span className="font-medium text-slate-800">
                   {detailMr.requester || "—"}
-                </p>
+                </span>
               </div>
-              <div className="rounded-xl bg-slate-50 p-3">
-                <p className="text-[11px] text-slate-500">Tanggal Dibutuhkan</p>
-                <p className="mt-1 text-sm font-medium">
-                  {detailMr.tgl_dibutuhkan || "—"}
-                </p>
+              <div>
+                <span className="text-slate-500">Tgl Dibutuhkan:</span>{" "}
+                <span className="font-medium text-slate-800">
+                  {detailMr.tgl_dibutuhkan || "Belum diisi"}
+                </span>
               </div>
-              <div className="rounded-xl bg-slate-50 p-3 sm:col-span-2">
-                <p className="text-[11px] text-slate-500">Catatan &amp; Audit Trail</p>
-                <p className="mt-1 whitespace-pre-wrap text-sm text-slate-700">
-                  {detailMr.catatan || "Belum ada catatan."}
-                </p>
+              <div className="col-span-2">
+                <span className="text-slate-500">Catatan:</span>{" "}
+                <span className="text-slate-800">
+                  {detailMr.catatan || "—"}
+                </span>
               </div>
               {detailMr.file_url && (
-                <a
-                  href={detailMr.file_url}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex items-center gap-2 text-sm font-medium text-indigo-600 hover:underline sm:col-span-2"
-                >
-                  <ExternalLink className="h-4 w-4" />
-                  Buka lampiran
-                </a>
+                <div className="col-span-2">
+                  <a
+                    href={detailMr.file_url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1 font-medium text-indigo-600 hover:underline"
+                  >
+                    Buka Lampiran <ExternalLink className="h-3.5 w-3.5" />
+                  </a>
+                </div>
               )}
             </div>
-            {PENDING_REVIEW_STATES.includes(
-              safeStr(detailMr.status).toUpperCase()
-            ) && (
-              <div className="mt-5 space-y-3 border-t border-slate-200 pt-4">
-                <h3 className="text-sm font-bold text-slate-900">
-                  Keputusan Approval
-                </h3>
-                <label className="block">
-                  <span className="text-xs font-medium text-slate-600">
-                    Nama Approver
-                  </span>
-                  <input
-                    type="text"
-                    value={actor}
-                    onChange={(e) => setActor(e.target.value)}
-                    className="mt-1 h-10 w-full rounded-xl border border-slate-200 px-3 text-sm"
-                  />
+
+            <div className="space-y-3">
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-700">
+                  Nama Approver *
                 </label>
-                <label className="block">
-                  <span className="text-xs font-medium text-slate-600">
-                    Catatan Review / Alasan Penolakan
-                  </span>
-                  <textarea
-                    rows={3}
-                    value={reviewNote}
-                    onChange={(e) => setReviewNote(e.target.value)}
-                    placeholder="Tuliskan catatan keputusan..."
-                    className="mt-1 w-full rounded-xl border border-slate-200 p-3 text-sm"
-                  />
-                </label>
-                {!safeStr(detailMr.tgl_dibutuhkan).trim() && (
-                  <label className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">
-                    <input
-                      type="checkbox"
-                      checked={allowEmptyNeedBy}
-                      onChange={(e) => setAllowEmptyNeedBy(e.target.checked)}
-                      className="mt-0.5 rounded border-amber-300"
-                    />
-                    <span>
-                      <strong>Need-by Date masih kosong.</strong> Centang untuk
-                      menyetujui dengan pengecualian (wajib isi alasan di kolom
-                      catatan di atas).
-                    </span>
-                  </label>
-                )}
-                <div className="flex flex-wrap justify-end gap-2">
-                  <button
-                    type="button"
-                    disabled={updatingStatus}
-                    onClick={() => void handleMrDecision("REJECTED")}
-                    className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-rose-200 px-3 text-xs font-semibold text-rose-700 hover:bg-rose-50 disabled:opacity-50"
-                  >
-                    <XCircle className="h-4 w-4" />
-                    {updatingStatus ? "Memproses..." : "Reject"}
-                  </button>
-                  <button
-                    type="button"
-                    disabled={updatingStatus}
-                    onClick={() => void handleMrDecision("APPROVED")}
-                    className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
-                  >
-                    <CheckCircle2 className="h-4 w-4" />
-                    {updatingStatus ? "Memproses..." : "Approve"}
-                  </button>
-                </div>
+                <input
+                  value={actor}
+                  onChange={(e) => setActor(e.target.value)}
+                  placeholder="Masukkan nama approver"
+                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none focus:border-indigo-500"
+                />
               </div>
-            )}
-            {safeStr(detailMr.status_baku || detailMr.status).toUpperCase() ===
-              "APPROVED" &&
-              !safeStr(detailMr.no_po).trim() && (
-                <div className="mt-5 flex justify-end border-t border-slate-200 pt-4">
-                  <Link
-                    href={`/dashboard/purchasing/po?mr_id=${encodeURIComponent(
-                      detailMr.mr_id
-                    )}&project_id=${encodeURIComponent(
-                      detailMr.project_id
-                    )}&item=${encodeURIComponent(
-                      detailMr.nama_item
-                    )}&qty=${encodeURIComponent(detailMr.qty)}`}
-                    className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-indigo-600 px-4 text-xs font-semibold text-white hover:bg-indigo-700"
-                  >
-                    Lanjut ke Purchase Order
-                    <ArrowUpRight className="h-4 w-4" />
-                  </Link>
-                </div>
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-700">
+                  Catatan Review / Alasan Penolakan
+                </label>
+                <textarea
+                  rows={2}
+                  value={reviewNote}
+                  onChange={(e) => setReviewNote(e.target.value)}
+                  placeholder="Wajib diisi jika menolak MR"
+                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none focus:border-indigo-500"
+                />
+              </div>
+              {!safeStr(detailMr.tgl_dibutuhkan).trim() && (
+                <label className="flex cursor-pointer items-center gap-2 text-xs text-amber-800">
+                  <input
+                    type="checkbox"
+                    checked={allowEmptyNeedBy}
+                    onChange={(e) => setAllowEmptyNeedBy(e.target.checked)}
+                    className="rounded border-amber-300"
+                  />
+                  Izinkan approval meski Tanggal Dibutuhkan kosong
+                </label>
               )}
+            </div>
+
+            <div className="flex flex-wrap items-center justify-end gap-2 border-t border-slate-100 pt-3">
+              <button
+                type="button"
+                disabled={updatingStatus}
+                onClick={() => void handleMrDecision("REJECTED")}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-4 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-100 disabled:opacity-50"
+              >
+                <XCircle className="h-4 w-4" />
+                Tolak
+              </button>
+              <button
+                type="button"
+                disabled={updatingStatus}
+                onClick={() => void handleMrDecision("APPROVED")}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
+              >
+                <CheckCircle2 className="h-4 w-4" />
+                Setujui MR
+              </button>
+            </div>
           </div>
         </div>
       )}
