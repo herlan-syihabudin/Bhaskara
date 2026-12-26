@@ -16,6 +16,8 @@ export type GrTargetRow = {
   qty_terima: string;
   tgl_terima: string;
   file_url: string;
+  status_terima?: string;
+  catatan?: string;
 };
 
 type GrModalProps = {
@@ -35,6 +37,7 @@ export default function GrModal({ row, onClose, onSaved }: GrModalProps) {
   const [qtyTerima, setQtyTerima] = useState("");
   const [mode, setMode] = useState<"PARTIAL" | "RECEIVED">("RECEIVED");
   const [fileUrl, setFileUrl] = useState("");
+  const [catatan, setCatatan] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -43,8 +46,15 @@ export default function GrModal({ row, onClose, onSaved }: GrModalProps) {
     setNoSj(row.no_sj || "");
     setTglTerima(row.tgl_terima || new Date().toISOString().slice(0, 10));
     setQtyTerima(row.qty_terima || row.qty_mr || "");
-    setMode("RECEIVED");
+    setMode(
+      String(row.status_terima ?? "")
+        .toUpperCase()
+        .includes("PARTIAL")
+        ? "PARTIAL"
+        : "RECEIVED"
+    );
     setFileUrl(row.file_url || "");
+    setCatatan(row.catatan || "");
     setError(null);
   }, [row]);
 
@@ -90,6 +100,7 @@ export default function GrModal({ row, onClose, onSaved }: GrModalProps) {
           qty_terima: qtyNum,
           mode,
           file_url: fileUrl.trim(),
+          catatan: catatan.trim(),
         }),
       });
       const json = await res.json().catch(() => ({}));
@@ -134,10 +145,16 @@ export default function GrModal({ row, onClose, onSaved }: GrModalProps) {
             </div>
             <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-slate-500">
               <span>
-                Qty MR: <strong className="text-slate-800">{row.qty_mr || "—"} {row.satuan || ""}</strong>
+                Qty MR:{" "}
+                <strong className="text-slate-800">
+                  {row.qty_mr || "—"} {row.satuan || ""}
+                </strong>
               </span>
               <span>
-                Estimasi Sisa: <strong className="text-indigo-700">{sisaQty} {row.satuan || ""}</strong>
+                Estimasi Sisa:{" "}
+                <strong className="text-indigo-700">
+                  {sisaQty} {row.satuan || ""}
+                </strong>
               </span>
             </div>
           </div>
@@ -226,6 +243,19 @@ export default function GrModal({ row, onClose, onSaved }: GrModalProps) {
               />
             </label>
           </div>
+
+          <label className="block">
+            <span className="text-xs font-medium text-slate-600">
+              Catatan / Kondisi Barang (Opsional)
+            </span>
+            <textarea
+              rows={2}
+              value={catatan}
+              onChange={(e) => setCatatan(e.target.value)}
+              placeholder="Contoh: Kemasan baik, kurang 2 pcs menyusul pengiriman tahap 2..."
+              className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-xs outline-none focus:border-indigo-500"
+            />
+          </label>
 
           <div className="flex justify-end gap-2 border-t border-slate-200 pt-4">
             <button
