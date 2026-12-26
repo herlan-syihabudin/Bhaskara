@@ -62,6 +62,17 @@ type PoEntry = {
   status_po: string;
   file_url: string;
   created_at: string;
+  status_terima?: string;
+};
+
+type PoSummary = {
+  mr_ready_po: number;
+  po_draft?: number;
+  po_in_process: number;
+  total_po_value: number;
+  po_pending_approval: number;
+  po_not_fully_received: number;
+  active_vendors: number;
 };
 
 function safeStr(v: unknown): string {
@@ -89,6 +100,9 @@ function poStatusBadge(status: string) {
   if (s === "CANCELLED" || s === "REJECTED") {
     return "bg-rose-50 text-rose-700 ring-1 ring-rose-200";
   }
+  if (s === "DRAFT") {
+    return "bg-slate-100 text-slate-600 ring-1 ring-slate-200";
+  }
   return "bg-indigo-50 text-indigo-700 ring-1 ring-indigo-200";
 }
 
@@ -96,11 +110,13 @@ export default function PurchaseOrderPage() {
   const [mrItems, setMrItems] = useState<MrOption[]>([]);
   const [vendors, setVendors] = useState<VendorOption[]>([]);
   const [poList, setPoList] = useState<PoEntry[]>([]);
+  const [summary, setSummary] = useState<PoSummary | null>(null);
   const [tabPoName, setTabPoName] = useState("PO_REGISTER");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [importing, setImporting] = useState(false);
+  const [updatingPo, setUpdatingPo] = useState<string | null>(null);
 
   const [modalOpen, setModalOpen] = useState(false);
   const [selectedMrRow, setSelectedMrRow] = useState<string>("");
@@ -132,6 +148,7 @@ export default function PurchaseOrderPage() {
       setMrItems(Array.isArray(json?.mrItems) ? json.mrItems : []);
       setVendors(Array.isArray(json?.vendors) ? json.vendors : []);
       setPoList(Array.isArray(json?.poList) ? json.poList : []);
+      setSummary(json?.summary ?? null);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Gagal memuat data PO.");
     } finally {
@@ -149,12 +166,24 @@ export default function PurchaseOrderPage() {
     return map;
   }, [vendors]);
 
-    const openMrList = useMemo(
+  const openMrList = useMemo(
     () =>
       mrItems.filter(
         (m) =>
           !m.linked_no_po &&
           safeStr(m.status_mr).trim().toUpperCase() === "APPROVED"
+      ),
+    [mrItems]
+  );
+
+  const pendingMrList = useMemo(
+    () =>
+      mrItems.filter(
+        (m) =>
+          !m.linked_no_po &&
+          safeStr(m.status_mr).trim().toUpperCase() !== "APPROVED" &&
+          safeStr(m.status_mr).trim().toUpperCase() !== "REJECTED" &&
+          safeStr(m.status_mr).trim().toUpperCase() !== "CANCELLED"
       ),
     [mrItems]
   );
@@ -274,6 +303,49 @@ export default function PurchaseOrderPage() {
     }
   }
 
+  async function handlePoStatusAction(
+    po: PoEntry,
+    action: "PENDING_APPROVAL" | "APPROVED" | "ISSUED" | "REJECTED"
+  ) {
+    const actor = window.prompt(
+      `Masukkan nama PIC / Approver untuk aksi ${action} pada ${po.no_po}:`
+    );
+    if (!actor || !actor.trim()) return;
+
+    let note = "";
+    if (action === "REJECTED") {
+      const reason = window.prompt(`Alasan penolakan PO ${po.no_po} (wajib):`);
+      if (!reason || !reason.trim()) return;
+      note = reason.trim();
+    }
+
+    setUpdatingPo(po.no_po);
+    setError(null);
+    try {
+      const res = await fetch("/api/purchasing/po/status", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          no_po: po.no_po,
+          rowNumber: po.rowNumber,
+          action,
+          expectedStatus: po.status_po,
+          actor: actor.trim(),
+          note,
+        }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(safeStr(json?.error) || `Gagal mengubah status PO.`);
+      }
+      await loadData();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Gagal mengubah status PO.");
+    } finally {
+      setUpdatingPo(null);
+    }
+  }
+
   function handleExportPoCsv() {
     exportToCsv({
       filename: `PO_REGISTER_${new Date().toLocaleDateString("en-CA", {
@@ -300,6 +372,7 @@ export default function PurchaseOrderPage() {
         { header: "Total PO", value: (p) => p.total_po },
         { header: "Est. Kirim", value: (p) => p.tgl_kirim_est || "" },
         { header: "Status PO", value: (p) => p.status_po },
+        { header: "Status Logistik", value: (p) => p.status_terima || "" },
         { header: "Link File", value: (p) => p.file_url || "" },
       ],
     });
@@ -445,29 +518,50 @@ export default function PurchaseOrderPage() {
         </div>
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      {/* KPI Strip 6 kolom */}
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-6">
         <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-          <p className="text-xs font-medium text-slate-500">MR Menunggu PO</p>
+          <p className="text-[11px] font-medium text-slate-500">MR Siap PO</p>
           <p className="mt-1 text-2xl font-bold text-amber-700">
-            {openMrList.length}
+            {summary?.mr_ready_po ?? openMrList.length}
           </p>
         </div>
         <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-          <p className="text-xs font-medium text-slate-500">PO Terbit</p>
+          <p className="text-[11px] font-medium text-slate-500">PO Draft</p>
+          <p className="mt-1 text-2xl font-bold text-slate-700">
+            {summary?.po_draft ??
+              poList.filter((p) => p.status_po.toUpperCase() === "DRAFT").length}
+          </p>
+        </div>
+        <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+          <p className="text-[11px] font-medium text-slate-500">
+            Menunggu Approval
+          </p>
           <p className="mt-1 text-2xl font-bold text-indigo-700">
-            {poList.length}
+            {summary?.po_pending_approval ?? 0}
           </p>
         </div>
         <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-          <p className="text-xs font-medium text-slate-500">Total Nilai PO</p>
-          <p className="mt-1 text-xl font-bold tabular-nums text-slate-900">
-            {formatRupiah(totalNilaiPo)}
-          </p>
-        </div>
-        <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-          <p className="text-xs font-medium text-slate-500">Vendor Terdaftar</p>
+          <p className="text-[11px] font-medium text-slate-500">PO Terbit</p>
           <p className="mt-1 text-2xl font-bold text-slate-900">
-            {vendors.length}
+            {summary?.po_in_process ?? poList.length}
+          </p>
+        </div>
+        <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+          <p className="text-[11px] font-medium text-slate-500">Total Nilai PO</p>
+          <p className="mt-1 text-lg font-bold tabular-nums text-slate-900">
+            {formatRupiah(summary?.total_po_value ?? totalNilaiPo)}
+          </p>
+        </div>
+        <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+          <p className="text-[11px] font-medium text-slate-500">
+            Belum Diterima Lengkap
+          </p>
+          <p className="mt-1 text-2xl font-bold text-rose-700">
+            {summary?.po_not_fully_received ?? 0}
+          </p>
+          <p className="mt-0.5 text-[10px] text-slate-400">
+            Vendor aktif: {summary?.active_vendors ?? vendors.length}
           </p>
         </div>
       </div>
@@ -478,10 +572,11 @@ export default function PurchaseOrderPage() {
         </div>
       )}
 
+      {/* Antrean MR siap PO */}
       <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
         <div className="border-b border-slate-200 bg-slate-50 px-5 py-3">
           <h2 className="text-sm font-semibold text-slate-900">
-            Antrean MR Belum Terbit PO ({openMrList.length})
+            Antrean MR Siap Terbit PO ({openMrList.length})
           </h2>
         </div>
         <div className="overflow-x-auto">
@@ -506,7 +601,7 @@ export default function PurchaseOrderPage() {
               ) : openMrList.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="px-4 py-8 text-center text-slate-400">
-                    Semua MR sudah terikat ke PO.
+                    Semua MR approved sudah terikat ke PO.
                   </td>
                 </tr>
               ) : (
@@ -544,6 +639,64 @@ export default function PurchaseOrderPage() {
         </div>
       </div>
 
+      {/* MR Menunggu Approval (transparansi, tanpa tombol Terbitkan PO) */}
+      {pendingMrList.length > 0 && (
+        <div className="overflow-hidden rounded-2xl border border-amber-200 bg-amber-50/40 shadow-sm">
+          <div className="border-b border-amber-200 bg-amber-50 px-5 py-3">
+            <h2 className="text-sm font-semibold text-amber-900">
+              MR Menunggu Approval ({pendingMrList.length}) — belum bisa diterbitkan PO
+            </h2>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[720px] border-collapse text-left text-xs">
+              <thead>
+                <tr className="border-b border-amber-200 text-[11px] font-semibold uppercase tracking-wider text-amber-800">
+                  <th className="px-4 py-2.5">MR ID</th>
+                  <th className="px-4 py-2.5">Proyek</th>
+                  <th className="px-4 py-2.5">Item</th>
+                  <th className="px-4 py-2.5 text-right">Qty</th>
+                  <th className="px-4 py-2.5 text-center">Status MR</th>
+                  <th className="px-4 py-2.5 text-right">Aksi</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-amber-100">
+                {pendingMrList.slice(0, 15).map((m) => (
+                  <tr key={m.rowNumber}>
+                    <td className="whitespace-nowrap px-4 py-2.5 font-mono font-semibold text-slate-900">
+                      {m.mr_id}
+                    </td>
+                    <td className="whitespace-nowrap px-4 py-2.5 text-slate-700">
+                      {m.project_id}
+                    </td>
+                    <td className="px-4 py-2.5 text-slate-700">
+                      {m.nama_item || "—"}
+                    </td>
+                    <td className="whitespace-nowrap px-4 py-2.5 text-right tabular-nums text-slate-700">
+                      {m.qty} {m.satuan}
+                    </td>
+                    <td className="whitespace-nowrap px-4 py-2.5 text-center font-semibold text-amber-700">
+                      {m.status_mr}
+                    </td>
+                    <td className="whitespace-nowrap px-4 py-2.5 text-right">
+                      <Link
+                        href={`/dashboard/purchasing/mr?mr_id=${encodeURIComponent(
+                          m.mr_id
+                        )}`}
+                        className="inline-flex items-center gap-1 rounded-lg border border-amber-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-amber-800 hover:bg-amber-100"
+                      >
+                        Review MR
+                        <ArrowUpRight className="h-3 w-3" />
+                      </Link>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* Daftar PO Terbit */}
       <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
         <div className="flex flex-col gap-3 border-b border-slate-200 p-5 sm:flex-row sm:items-center sm:justify-between">
           <div>
@@ -626,9 +779,67 @@ export default function PurchaseOrderPage() {
                         >
                           {p.status_po || "SUBMITTED"}
                         </span>
+                        {p.status_terima && (
+                          <div
+                            className="mt-1 max-w-[160px] truncate text-[10px] text-slate-500"
+                            title={p.status_terima}
+                          >
+                            {p.status_terima}
+                          </div>
+                        )}
                       </td>
                       <td className="whitespace-nowrap px-4 py-3 text-right">
-                        <div className="inline-flex items-center gap-1.5">
+                        <div className="inline-flex items-center justify-end gap-1.5">
+                          {p.status_po.toUpperCase() === "DRAFT" && (
+                            <button
+                              type="button"
+                              disabled={updatingPo === p.no_po}
+                              onClick={() =>
+                                handlePoStatusAction(p, "PENDING_APPROVAL")
+                              }
+                              className="rounded-lg border border-indigo-200 bg-indigo-50 px-2 py-1.5 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-100 disabled:opacity-50"
+                            >
+                              Ajukan
+                            </button>
+                          )}
+                          {["PENDING_APPROVAL", "SUBMITTED"].includes(
+                            p.status_po.toUpperCase()
+                          ) && (
+                            <>
+                              <button
+                                type="button"
+                                disabled={updatingPo === p.no_po}
+                                onClick={() =>
+                                  handlePoStatusAction(p, "APPROVED")
+                                }
+                                className="rounded-lg border border-emerald-200 bg-emerald-50 px-2 py-1.5 text-[11px] font-semibold text-emerald-700 hover:bg-emerald-100 disabled:opacity-50"
+                              >
+                                Approve
+                              </button>
+                              <button
+                                type="button"
+                                disabled={updatingPo === p.no_po}
+                                onClick={() =>
+                                  handlePoStatusAction(p, "REJECTED")
+                                }
+                                className="rounded-lg border border-rose-200 bg-rose-50 px-2 py-1.5 text-[11px] font-semibold text-rose-700 hover:bg-rose-100 disabled:opacity-50"
+                              >
+                                Reject
+                              </button>
+                            </>
+                          )}
+                          {p.status_po.toUpperCase() === "APPROVED" && (
+                            <button
+                              type="button"
+                              disabled={updatingPo === p.no_po}
+                              onClick={() =>
+                                handlePoStatusAction(p, "ISSUED")
+                              }
+                              className="rounded-lg bg-slate-900 px-2 py-1.5 text-[11px] font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
+                            >
+                              Issue PO
+                            </button>
+                          )}
                           {p.file_url && /^https?:\/\//i.test(p.file_url) && (
                             <a
                               href={p.file_url}
