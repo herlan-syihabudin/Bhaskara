@@ -75,6 +75,22 @@ type PoSummary = {
   active_vendors: number;
 };
 
+type PoLineDraft = {
+  id: string;
+  mr_id: string;
+  mrRowNumber?: number;
+  kode_item: string;
+  nama_item: string;
+  spesifikasi: string;
+  satuan: string;
+  qty_mr: number;
+  qty_sisa: number;
+  qty_po: string;
+  harga_satuan: string;
+  diskon_rp: string;
+  tax_mode: "EXCLUDE_PPN" | "INCLUDE_PPN" | "NON_PKP";
+};
+
 function safeStr(v: unknown): string {
   return typeof v === "string" ? v : v == null ? "" : String(v);
 }
@@ -134,6 +150,15 @@ export default function PurchaseOrderPage() {
   const [fileUrl, setFileUrl] = useState("");
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+
+  // Multi-item PO
+  const [poLines, setPoLines] = useState<PoLineDraft[]>([]);
+  const [overOrderAuthorized, setOverOrderAuthorized] = useState(false);
+  const [overOrderReason, setOverOrderReason] = useState("");
+  const [paymentTerms, setPaymentTerms] = useState("NET 30");
+  const [quotationNo, setQuotationNo] = useState("");
+  const [deliveryAddress, setDeliveryAddress] = useState("");
+  const [preparedBy, setPreparedBy] = useState("");
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -214,14 +239,75 @@ export default function PurchaseOrderPage() {
     [poList]
   );
 
-  const calcPreview = useMemo(() => {
-    const gross = Math.max(0, Math.round(toNum(qtyPo) * toNum(hargaSatuan)));
-    const disc = Math.max(0, Math.min(Math.round(toNum(diskon)), gross));
-    const dpp = Math.max(0, gross - disc);
-    const ppn = kenaPpn ? Math.round(dpp * 0.11) : 0;
+  function createLineFromMr(mr?: MrOption): PoLineDraft {
+    const qtyMr = toNum(mr?.qty) || 1;
+    return {
+      id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      mr_id: mr?.mr_id || "",
+      mrRowNumber: mr?.rowNumber,
+      kode_item: "",
+      nama_item: mr?.nama_item || "",
+      spesifikasi: "",
+      satuan: mr?.satuan || "UNIT",
+      qty_mr: qtyMr,
+      qty_sisa: qtyMr,
+      qty_po: String(qtyMr),
+      harga_satuan: "",
+      diskon_rp: "0",
+      tax_mode: kenaPpn ? "EXCLUDE_PPN" : "NON_PKP",
+    };
+  }
+
+  const multiCalc = useMemo(() => {
+    let subtotal = 0;
+    let diskonTotal = 0;
+    let dppTotal = 0;
+    let ppnTotal = 0;
+    let hasOverOrder = false;
+
+    const computedLines = poLines.map((line) => {
+      const qty = Math.max(0, toNum(line.qty_po));
+      const price = Math.max(0, toNum(line.harga_satuan));
+      const gross = Math.round(qty * price);
+      const disc = Math.max(
+        0,
+        Math.min(Math.round(toNum(line.diskon_rp)), gross)
+      );
+      const afterDisc = Math.max(0, gross - disc);
+
+      let dpp = afterDisc;
+      let ppn = 0;
+      if (line.tax_mode === "INCLUDE_PPN") {
+        dpp = Math.round(afterDisc / 1.11);
+        ppn = Math.round(afterDisc - dpp);
+      } else if (line.tax_mode === "EXCLUDE_PPN") {
+        dpp = afterDisc;
+        ppn = Math.round(dpp * 0.11);
+      }
+
+      const isOver = line.mr_id ? qty > line.qty_sisa + 1e-9 : false;
+      if (isOver) hasOverOrder = true;
+
+      subtotal += gross;
+      diskonTotal += disc;
+      dppTotal += dpp;
+      ppnTotal += ppn;
+
+      return { ...line, gross, disc, dpp, ppn, subtotalLine: dpp + ppn, isOver };
+    });
+
     const ship = Math.max(0, Math.round(toNum(ongkir)));
-    return { dpp, ppn, ongkir: ship, total: dpp + ppn + ship };
-  }, [qtyPo, hargaSatuan, diskon, ongkir, kenaPpn]);
+    return {
+      lines: computedLines,
+      subtotal,
+      diskonTotal,
+      dppTotal,
+      ppnTotal,
+      ongkir: ship,
+      grandTotal: dppTotal + ppnTotal + ship,
+      hasOverOrder,
+    };
+  }, [poLines, ongkir]);
 
   function openCreateModal(presetMr?: MrOption) {
     const targetMr = presetMr ?? openMrList[0];
@@ -239,6 +325,13 @@ export default function PurchaseOrderPage() {
     setTglKirimEst("");
     setStatusPo("SUBMITTED");
     setFileUrl("");
+    setPoLines([createLineFromMr(targetMr)]);
+    setOverOrderAuthorized(false);
+    setOverOrderReason("");
+    setPaymentTerms("NET 30");
+    setQuotationNo("");
+    setDeliveryAddress("");
+    setPreparedBy("");
     setModalOpen(true);
   }
 
@@ -247,6 +340,7 @@ export default function PurchaseOrderPage() {
     const mr = openMrList.find((m) => String(m.rowNumber) === rowVal);
     if (mr?.qty) {
       setQtyPo(String(toNum(mr.qty) || 1));
+      setPoLines([createLineFromMr(mr)]);
     }
   }
 
@@ -261,14 +355,48 @@ export default function PurchaseOrderPage() {
       setFormError("Pilih vendor dari MASTER_VENDOR.");
       return;
     }
-    if (toNum(qtyPo) <= 0) {
-      setFormError("Qty PO harus lebih dari 0.");
+    if (poLines.length === 0) {
+      setFormError("Tambahkan minimal 1 item PO.");
+      return;
+    }
+    const invalidLine = poLines.find(
+      (l) => !l.nama_item.trim() || toNum(l.qty_po) <= 0
+    );
+    if (invalidLine) {
+      setFormError("Setiap item harus punya nama dan Qty PO > 0.");
+      return;
+    }
+    if (
+      multiCalc.hasOverOrder &&
+      (!overOrderAuthorized || !overOrderReason.trim())
+    ) {
+      setFormError(
+        "Qty PO melebihi sisa MR. Centang otorisasi khusus dan isi alasannya."
+      );
       return;
     }
 
     setSaving(true);
     setFormError(null);
     try {
+      const items = multiCalc.lines.map((l) => ({
+        mr_id: l.mr_id,
+        mrRowNumber: l.mrRowNumber,
+        kode_item: l.kode_item,
+        nama_item: l.nama_item,
+        spesifikasi: l.spesifikasi,
+        satuan: l.satuan,
+        qty_mr: l.qty_mr,
+        qty_po: toNum(l.qty_po),
+        harga_satuan: toNum(l.harga_satuan),
+        diskon_rp: toNum(l.diskon_rp),
+        tax_mode: l.tax_mode,
+        dpp: l.dpp,
+        ppn: l.ppn,
+        subtotal: l.subtotalLine,
+        is_over_order: l.isOver,
+      }));
+
       const res = await fetch("/api/purchasing/po", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -288,6 +416,13 @@ export default function PurchaseOrderPage() {
           tgl_kirim_est: tglKirimEst.trim(),
           status_po: statusPo,
           file_url: fileUrl.trim(),
+          items,
+          payment_terms: paymentTerms.trim(),
+          quotation_no: quotationNo.trim(),
+          delivery_address: deliveryAddress.trim(),
+          prepared_by: preparedBy.trim(),
+          over_order_authorized: overOrderAuthorized,
+          over_order_reason: overOrderReason.trim(),
         }),
       });
       const json = await res.json().catch(() => ({}));
@@ -639,7 +774,7 @@ export default function PurchaseOrderPage() {
         </div>
       </div>
 
-      {/* MR Menunggu Approval (transparansi, tanpa tombol Terbitkan PO) */}
+      {/* MR Menunggu Approval */}
       {pendingMrList.length > 0 && (
         <div className="overflow-hidden rounded-2xl border border-amber-200 bg-amber-50/40 shadow-sm">
           <div className="border-b border-amber-200 bg-amber-50 px-5 py-3">
@@ -875,7 +1010,7 @@ export default function PurchaseOrderPage() {
 
       {modalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs">
-          <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-slate-200 bg-white p-6 shadow-xl">
+          <div className="max-h-[90vh] w-full max-w-3xl overflow-y-auto rounded-2xl border border-slate-200 bg-white p-6 shadow-xl">
             <div className="flex items-center justify-between border-b border-slate-200 pb-3">
               <h2 className="text-lg font-bold text-slate-900">Terbitkan PO</h2>
               <button
@@ -896,7 +1031,7 @@ export default function PurchaseOrderPage() {
 
               <label className="block">
                 <span className="text-xs font-medium text-slate-600">
-                  Pilih Material Request (MR) *
+                  Pilih Material Request (MR) Utama *
                 </span>
                 <select
                   value={selectedMrRow}
@@ -961,7 +1096,7 @@ export default function PurchaseOrderPage() {
                 </label>
                 <label className="block">
                   <span className="text-xs font-medium text-slate-600">
-                    Kode Item (Opsional)
+                    Kode Item Utama (Opsional)
                   </span>
                   <input
                     type="text"
@@ -987,48 +1122,218 @@ export default function PurchaseOrderPage() {
                 </label>
               </div>
 
-              <div className="grid gap-3 sm:grid-cols-4">
-                <label className="block">
-                  <span className="text-xs font-medium text-slate-600">
-                    Qty PO *
-                  </span>
-                  <input
-                    type="number"
-                    step="any"
-                    min="0.01"
-                    required
-                    value={qtyPo}
-                    onChange={(e) => setQtyPo(e.target.value)}
-                    className="mt-1 h-10 w-full rounded-xl border border-slate-200 px-3"
-                  />
-                </label>
-                <label className="block">
-                  <span className="text-xs font-medium text-slate-600">
-                    Harga Satuan (Rp)
-                  </span>
-                  <input
-                    type="number"
-                    min="0"
-                    step="any"
-                    value={hargaSatuan}
-                    onChange={(e) => setHargaSatuan(e.target.value)}
-                    placeholder="0"
-                    className="mt-1 h-10 w-full rounded-xl border border-slate-200 px-3"
-                  />
-                </label>
-                <label className="block">
-                  <span className="text-xs font-medium text-slate-600">
-                    Diskon (Rp)
-                  </span>
-                  <input
-                    type="number"
-                    min="0"
-                    step="any"
-                    value={diskon}
-                    onChange={(e) => setDiskon(e.target.value)}
-                    className="mt-1 h-10 w-full rounded-xl border border-slate-200 px-3"
-                  />
-                </label>
+              {/* Multi-item detail */}
+              <div className="space-y-3 rounded-2xl border border-slate-200 bg-slate-50/70 p-4">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <h3 className="text-xs font-bold uppercase tracking-wider text-slate-700">
+                      Detail Item PO ({poLines.length} baris)
+                    </h3>
+                    <p className="text-[11px] text-slate-500">
+                      Satu PO bisa memuat banyak item atau memecah sisa qty MR.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setPoLines((prev) => [...prev, createLineFromMr()])
+                    }
+                    className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-100"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    Tambah Item
+                  </button>
+                </div>
+
+                {multiCalc.lines.map((line, idx) => (
+                  <div
+                    key={line.id}
+                    className={`space-y-2.5 rounded-xl border bg-white p-3 ${
+                      line.isOver
+                        ? "border-rose-300 ring-1 ring-rose-200"
+                        : "border-slate-200"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-semibold text-slate-700">
+                        Item #{idx + 1}{" "}
+                        {line.mr_id
+                          ? `· Ref ${line.mr_id} (Sisa: ${line.qty_sisa} ${line.satuan})`
+                          : ""}
+                      </span>
+                      {poLines.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setPoLines((prev) =>
+                              prev.filter((x) => x.id !== line.id)
+                            )
+                          }
+                          className="text-xs font-medium text-rose-600 hover:underline"
+                        >
+                          Hapus
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="grid gap-2 sm:grid-cols-4">
+                      <input
+                        type="text"
+                        value={line.kode_item}
+                        onChange={(e) =>
+                          setPoLines((prev) =>
+                            prev.map((x) =>
+                              x.id === line.id
+                                ? { ...x, kode_item: e.target.value }
+                                : x
+                            )
+                          )
+                        }
+                        placeholder="Kode item"
+                        className="h-9 rounded-lg border border-slate-200 px-2.5 text-xs"
+                      />
+                      <input
+                        type="text"
+                        value={line.nama_item}
+                        onChange={(e) =>
+                          setPoLines((prev) =>
+                            prev.map((x) =>
+                              x.id === line.id
+                                ? { ...x, nama_item: e.target.value }
+                                : x
+                            )
+                          )
+                        }
+                        placeholder="Nama barang *"
+                        className="h-9 rounded-lg border border-slate-200 px-2.5 text-xs sm:col-span-2"
+                      />
+                      <input
+                        type="text"
+                        value={line.satuan}
+                        onChange={(e) =>
+                          setPoLines((prev) =>
+                            prev.map((x) =>
+                              x.id === line.id
+                                ? { ...x, satuan: e.target.value }
+                                : x
+                            )
+                          )
+                        }
+                        placeholder="Satuan"
+                        className="h-9 rounded-lg border border-slate-200 px-2.5 text-xs"
+                      />
+                    </div>
+
+                    <div className="grid gap-2 sm:grid-cols-5">
+                      <input
+                        type="number"
+                        step="any"
+                        min="0.01"
+                        value={line.qty_po}
+                        onChange={(e) =>
+                          setPoLines((prev) =>
+                            prev.map((x) =>
+                              x.id === line.id
+                                ? { ...x, qty_po: e.target.value }
+                                : x
+                            )
+                          )
+                        }
+                        placeholder="Qty PO"
+                        className="h-9 rounded-lg border border-slate-200 px-2.5 text-xs"
+                      />
+                      <input
+                        type="number"
+                        step="any"
+                        min="0"
+                        value={line.harga_satuan}
+                        onChange={(e) =>
+                          setPoLines((prev) =>
+                            prev.map((x) =>
+                              x.id === line.id
+                                ? { ...x, harga_satuan: e.target.value }
+                                : x
+                            )
+                          )
+                        }
+                        placeholder="Harga satuan"
+                        className="h-9 rounded-lg border border-slate-200 px-2.5 text-xs"
+                      />
+                      <input
+                        type="number"
+                        step="any"
+                        min="0"
+                        value={line.diskon_rp}
+                        onChange={(e) =>
+                          setPoLines((prev) =>
+                            prev.map((x) =>
+                              x.id === line.id
+                                ? { ...x, diskon_rp: e.target.value }
+                                : x
+                            )
+                          )
+                        }
+                        placeholder="Diskon (Rp)"
+                        className="h-9 rounded-lg border border-slate-200 px-2.5 text-xs"
+                      />
+                      <select
+                        value={line.tax_mode}
+                        onChange={(e) =>
+                          setPoLines((prev) =>
+                            prev.map((x) =>
+                              x.id === line.id
+                                ? {
+                                    ...x,
+                                    tax_mode: e.target.value as PoLineDraft["tax_mode"],
+                                  }
+                                : x
+                            )
+                          )
+                        }
+                        className="h-9 rounded-lg border border-slate-200 bg-white px-2 text-xs"
+                      >
+                        <option value="EXCLUDE_PPN">PPN Eksklusif</option>
+                        <option value="INCLUDE_PPN">PPN Inklusif</option>
+                        <option value="NON_PKP">Non-PPN</option>
+                      </select>
+                      <div className="flex items-center justify-end rounded-lg bg-slate-50 px-2.5 font-mono text-xs font-semibold text-slate-800">
+                        {formatRupiah(line.subtotalLine)}
+                      </div>
+                    </div>
+
+                    {line.isOver && (
+                      <p className="text-[11px] font-medium text-rose-700">
+                        Qty PO melebihi sisa MR ({line.qty_sisa} {line.satuan}).
+                      </p>
+                    )}
+                  </div>
+                ))}
+
+                {multiCalc.hasOverOrder && (
+                  <div className="space-y-2 rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-800">
+                    <label className="flex items-center gap-2 font-semibold">
+                      <input
+                        type="checkbox"
+                        checked={overOrderAuthorized}
+                        onChange={(e) =>
+                          setOverOrderAuthorized(e.target.checked)
+                        }
+                      />
+                      Otorisasi khusus: izinkan Qty PO melebihi sisa MR
+                    </label>
+                    <input
+                      type="text"
+                      value={overOrderReason}
+                      onChange={(e) => setOverOrderReason(e.target.value)}
+                      placeholder="Wajib isi alasan over-order (mis. minimum order vendor)..."
+                      className="h-9 w-full rounded-lg border border-rose-200 bg-white px-3 text-xs text-slate-900"
+                    />
+                  </div>
+                )}
+              </div>
+
+              {/* Ongkir & totals */}
+              <div className="grid gap-3 sm:grid-cols-2">
                 <label className="block">
                   <span className="text-xs font-medium text-slate-600">
                     Ongkir (Rp)
@@ -1042,30 +1347,81 @@ export default function PurchaseOrderPage() {
                     className="mt-1 h-10 w-full rounded-xl border border-slate-200 px-3"
                   />
                 </label>
-              </div>
-
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-slate-50 p-3 text-xs ring-1 ring-slate-200/70">
-                <label className="inline-flex cursor-pointer items-center gap-2 font-medium text-slate-700">
-                  <input
-                    type="checkbox"
-                    checked={kenaPpn}
-                    onChange={(e) => setKenaPpn(e.target.checked)}
-                    className="h-4 w-4 rounded border-slate-300 text-indigo-600"
-                  />
-                  Hitung PPN 11% otomatis
-                </label>
-                <div className="flex flex-wrap gap-x-4 gap-y-1 font-mono text-slate-700">
-                  <span>
-                    DPP: <strong>{formatRupiah(calcPreview.dpp)}</strong>
-                  </span>
-                  <span>
-                    PPN: <strong>{formatRupiah(calcPreview.ppn)}</strong>
-                  </span>
-                  <span className="text-indigo-700">
-                    Total: <strong>{formatRupiah(calcPreview.total)}</strong>
-                  </span>
+                <div className="rounded-xl bg-slate-50 p-3 text-xs ring-1 ring-slate-200/70">
+                  <div className="flex justify-between">
+                    <span className="text-slate-600">DPP</span>
+                    <span className="font-mono font-semibold text-slate-900">
+                      {formatRupiah(multiCalc.dppTotal)}
+                    </span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-slate-600">PPN</span>
+                    <span className="font-mono font-semibold text-slate-900">
+                      {formatRupiah(multiCalc.ppnTotal)}
+                    </span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-slate-600">Ongkir</span>
+                    <span className="font-mono font-semibold text-slate-900">
+                      {formatRupiah(multiCalc.ongkir)}
+                    </span>
+                  </div>
+                  <div className="mt-1 flex justify-between border-t border-slate-200 pt-1.5 text-sm font-bold">
+                    <span className="text-indigo-700">Grand Total</span>
+                    <span className="font-mono text-indigo-700">
+                      {formatRupiah(multiCalc.grandTotal)}
+                    </span>
+                  </div>
                 </div>
               </div>
+
+              <div className="grid gap-3 sm:grid-cols-3">
+                <label className="block">
+                  <span className="text-xs font-medium text-slate-600">
+                    Payment Terms
+                  </span>
+                  <input
+                    type="text"
+                    value={paymentTerms}
+                    onChange={(e) => setPaymentTerms(e.target.value)}
+                    className="mt-1 h-10 w-full rounded-xl border border-slate-200 px-3"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-slate-600">
+                    Quotation No
+                  </span>
+                  <input
+                    type="text"
+                    value={quotationNo}
+                    onChange={(e) => setQuotationNo(e.target.value)}
+                    className="mt-1 h-10 w-full rounded-xl border border-slate-200 px-3"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-slate-600">
+                    Prepared By
+                  </span>
+                  <input
+                    type="text"
+                    value={preparedBy}
+                    onChange={(e) => setPreparedBy(e.target.value)}
+                    className="mt-1 h-10 w-full rounded-xl border border-slate-200 px-3"
+                  />
+                </label>
+              </div>
+
+              <label className="block">
+                <span className="text-xs font-medium text-slate-600">
+                  Delivery Address
+                </span>
+                <textarea
+                  rows={2}
+                  value={deliveryAddress}
+                  onChange={(e) => setDeliveryAddress(e.target.value)}
+                  className="mt-1 w-full rounded-xl border border-slate-200 p-3 text-sm"
+                />
+              </label>
 
               <div className="grid gap-3 sm:grid-cols-2">
                 <label className="block">
