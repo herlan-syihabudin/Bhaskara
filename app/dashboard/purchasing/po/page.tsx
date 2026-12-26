@@ -149,8 +149,13 @@ export default function PurchaseOrderPage() {
     return map;
   }, [vendors]);
 
-  const openMrList = useMemo(
-    () => mrItems.filter((m) => !m.linked_no_po),
+    const openMrList = useMemo(
+    () =>
+      mrItems.filter(
+        (m) =>
+          !m.linked_no_po &&
+          safeStr(m.status_mr).trim().toUpperCase() === "APPROVED"
+      ),
     [mrItems]
   );
 
