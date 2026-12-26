@@ -50,12 +50,16 @@ function generateNextLogId(existingIds: string[]): string {
   return `LOG-${String(maxNum + 1).padStart(3, "0")}`;
 }
 
-function buildDefaultPoNumber(projectId: string, existingPoNos: string[]): string {
+function buildDefaultPoNumber(
+  projectId: string,
+  existingPoNos: string[]
+): string {
   const now = new Date();
   const yyyy = now.getFullYear();
   const mm = String(now.getMonth() + 1).padStart(2, "0");
   const yyyymm = `${yyyy}${mm}`;
-  const cleanProj = safeStr(projectId).replace(/^PRJ-/i, "").trim() || "GEN";
+  const cleanProj =
+    safeStr(projectId).replace(/^PRJ-/i, "").trim() || "GEN";
   const prefix = `PO/${cleanProj}/BBM/${yyyymm}-`;
 
   let maxSeq = 0;
@@ -152,6 +156,7 @@ export async function GET() {
         status_po: safeStr(r?.[14]).trim() || "SUBMITTED",
         file_url: safeStr(r?.[15]).trim(),
         created_at: safeStr(r?.[16]).trim(),
+        status_terima: logByMr.get(safeStr(r?.[2]).trim())?.status_terima || "",
       }))
       .filter((p) => p.no_po || p.mr_id);
 
@@ -179,7 +184,8 @@ export async function GET() {
           prioritas: safeStr(r?.[6]).trim(),
           status_mr: safeStr(r?.[7]).trim() || "PENDING",
           linked_no_po: linkedPo?.no_po || linkedLog?.no_po || "",
-          linked_vendor_id: linkedPo?.vendor_id || linkedLog?.vendor_id || "",
+          linked_vendor_id:
+            linkedPo?.vendor_id || linkedLog?.vendor_id || "",
           linked_log_id: linkedLog?.log_id || "",
           status_terima: linkedLog?.status_terima || "",
           status_po: linkedPo?.status_po || "",
@@ -187,8 +193,45 @@ export async function GET() {
       })
       .filter((m) => m.mr_id || m.nama_item);
 
+    const approvedReadyMrCount = mrItems.filter(
+      (m) =>
+        m.status_mr.trim().toUpperCase() === "APPROVED" && !m.linked_no_po
+    ).length;
+
+    const summary = {
+      mr_ready_po: approvedReadyMrCount,
+      po_in_process: poRegister.filter((p) =>
+        [
+          "DRAFT",
+          "PENDING_APPROVAL",
+          "SUBMITTED",
+          "APPROVED",
+          "ISSUED",
+          "ACKNOWLEDGED",
+          "PARTIALLY_RECEIVED",
+        ].includes(p.status_po.toUpperCase())
+      ).length,
+      total_po_value: poRegister.reduce(
+        (acc, p) => acc + (p.total_po || 0),
+        0
+      ),
+      po_pending_approval: poRegister.filter((p) =>
+        ["PENDING_APPROVAL", "SUBMITTED"].includes(p.status_po.toUpperCase())
+      ).length,
+      po_not_fully_received: poRegister.filter(
+        (p) =>
+          !["RECEIVED", "CLOSED", "REJECTED", "CANCELLED"].includes(
+            p.status_po.toUpperCase()
+          )
+      ).length,
+      active_vendors: vendors.filter((v) =>
+        canIssuePoFromVendor(v.status)
+      ).length,
+    };
+
     return NextResponse.json({
       tab_po: PO_TAB,
+      summary,
       mrItems,
       vendors,
       poList: [...poRegister].reverse(),
@@ -225,6 +268,29 @@ export async function POST(req: NextRequest) {
     }
 
     const sheets = getSheets();
+
+    // Gate: MR harus APPROVED atau ORDERED sebelum diterbitkan PO
+    if (Number.isInteger(mrRowNumber) && mrRowNumber >= 2) {
+      const mrCheckRows = await safeGetValues(
+        sheets,
+        SHEET_ID,
+        `MATERIAL_REQUESTS!H${mrRowNumber}:H${mrRowNumber}`
+      );
+      const mrStatusNow = safeStr(mrCheckRows?.[0]?.[0])
+        .trim()
+        .toUpperCase();
+      if (mrStatusNow !== "APPROVED" && mrStatusNow !== "ORDERED") {
+        return NextResponse.json(
+          {
+            error: `MR masih berstatus ${
+              mrStatusNow || "PENDING_REVIEW"
+            }. Approve MR terlebih dahulu sebelum menerbitkan PO.`,
+          },
+          { status: 400 }
+        );
+      }
+    }
+
     const [vendorRows, logRows, poRows] = await Promise.all([
       safeGetValues(sheets, SHEET_ID, "MASTER_VENDOR!A1:Q500"),
       safeGetValues(sheets, SHEET_ID, "LOGISTIK!A1:K1000"),
@@ -233,7 +299,10 @@ export async function POST(req: NextRequest) {
 
     const vendorRow = vendorRows
       .slice(1)
-      .find((r) => safeStr(r?.[0]).trim().toUpperCase() === vendor_id.toUpperCase());
+      .find(
+        (r) =>
+          safeStr(r?.[0]).trim().toUpperCase() === vendor_id.toUpperCase()
+      );
 
     if (!vendorRow) {
       return NextResponse.json(
@@ -258,17 +327,18 @@ export async function POST(req: NextRequest) {
       .filter(Boolean);
 
     const existingPoNos = poRows
-  .slice(1)
-  .map((r) => safeStr(r?.[0]).trim())
-  .filter(Boolean);
+      .slice(1)
+      .map((r) => safeStr(r?.[0]).trim())
+      .filter(Boolean);
 
-const no_po =
-  safeStr(body?.no_po).trim() ||
-  buildDefaultPoNumber(project_id, existingPoNos);
+    const no_po =
+      safeStr(body?.no_po).trim() ||
+      buildDefaultPoNumber(project_id, existingPoNos);
 
     const pr_id = safeStr(body?.pr_id).trim();
     const kode_item = safeStr(body?.kode_item).trim();
-    const nama_item = safeStr(body?.nama_item).trim() || kode_item || mr_id;
+    const nama_item =
+      safeStr(body?.nama_item).trim() || kode_item || mr_id;
     const qty_po = toNum(body?.qty_po ?? body?.qty, 0);
     const harga_satuan = toNum(body?.harga_satuan, 0);
     const diskon_rp_input = Math.max(0, roundRp(toNum(body?.diskon, 0)));
@@ -276,7 +346,9 @@ const no_po =
 
     const kena_ppn =
       body?.kena_ppn === undefined ? true : Boolean(body?.kena_ppn);
-    const taxModeInput = safeStr(body?.tax_mode).trim().toUpperCase() as TaxMode;
+    const taxModeInput = safeStr(body?.tax_mode)
+      .trim()
+      .toUpperCase() as TaxMode;
     const tax_mode: TaxMode =
       taxModeInput === "INCLUDE_PPN" || taxModeInput === "NON_PKP"
         ? taxModeInput
@@ -373,7 +445,10 @@ const no_po =
       }
     });
 
-    const defaultStatusTerima = `PO Terbit (Tgl PO: ${created_at.slice(0, 10)}) - Belum Ada SJ/GR`;
+    const defaultStatusTerima = `PO Terbit (Tgl PO: ${created_at.slice(
+      0,
+      10
+    )}) - Belum Ada SJ/GR`;
 
     if (matchedRowNumber !== null) {
       const existingLog = logRows[matchedRowNumber - 1] ?? [];
