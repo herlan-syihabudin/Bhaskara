@@ -13,13 +13,29 @@ import {
   X,
 } from "lucide-react";
 
-type VendorStatus = "PENDING_VERIFY" | "ACTIVE" | "INACTIVE" | "BLACKLIST";
+type VendorStatus =
+  | "PENDING_VERIFY"
+  | "APPROVED"
+  | "ACTIVE"
+  | "SUSPENDED"
+  | "INACTIVE"
+  | "BLACKLIST";
+
+type VendorType =
+  | "MATERIAL_SUPPLIER"
+  | "SUBCONTRACTOR"
+  | "SERVICE_PROVIDER"
+  | "EQUIPMENT_RENTAL"
+  | "MANUFACTURER"
+  | "DISTRIBUTOR"
+  | "GENERAL_SUPPLIER";
 
 type VendorItem = {
   rowNumber: number;
   vendor_id: string;
   nama_vendor: string;
   kategori: string;
+  vendor_type: VendorType;
   pic_nama: string;
   no_tlp: string;
   email: string;
@@ -27,6 +43,7 @@ type VendorItem = {
   kota: string;
   bank: string;
   no_rekening: string;
+  no_rekening_masked: string;
   atas_nama: string;
   npwp: string;
   no_sbu_kualifikasi: string;
@@ -34,13 +51,25 @@ type VendorItem = {
   top_hari: string;
   status: VendorStatus;
   catatan: string;
+  transaction_ready: boolean;
+  ap_ready: boolean;
   is_complete: boolean;
+  missing_transaction: string[];
+  missing_admin: string[];
   missing_fields: string[];
 };
 
 type VendorFormState = Omit<
   VendorItem,
-  "rowNumber" | "is_complete" | "missing_fields"
+  | "rowNumber"
+  | "vendor_type"
+  | "no_rekening_masked"
+  | "transaction_ready"
+  | "ap_ready"
+  | "is_complete"
+  | "missing_transaction"
+  | "missing_admin"
+  | "missing_fields"
 >;
 
 type DuplicateCandidate = {
@@ -86,16 +115,34 @@ function safeStr(v: unknown): string {
 
 function statusBadgeClass(status: string) {
   const s = safeStr(status).toUpperCase();
-  if (s === "ACTIVE") {
+  if (s === "APPROVED" || s === "ACTIVE") {
     return "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200";
   }
   if (s === "BLACKLIST") {
     return "bg-rose-50 text-rose-700 ring-1 ring-rose-200";
   }
+  if (s === "SUSPENDED") {
+    return "bg-orange-50 text-orange-800 ring-1 ring-orange-200";
+  }
   if (s === "PENDING_VERIFY") {
     return "bg-amber-50 text-amber-700 ring-1 ring-amber-200";
   }
   return "bg-slate-100 text-slate-600 ring-1 ring-slate-200";
+}
+
+function labelVendorType(t: string) {
+  switch (t) {
+    case "SUBCONTRACTOR":
+      return "Subkon";
+    case "EQUIPMENT_RENTAL":
+      return "Rental Alat";
+    case "SERVICE_PROVIDER":
+      return "Jasa";
+    case "GENERAL_SUPPLIER":
+      return "General";
+    default:
+      return "Material";
+  }
 }
 
 export default function VendorManagementPage() {
@@ -105,6 +152,7 @@ export default function VendorManagementPage() {
 
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("ALL");
+  const [typeFilter, setTypeFilter] = useState("ALL");
 
   const [modalOpen, setModalOpen] = useState(false);
   const [editingRowNumber, setEditingRowNumber] = useState<number | null>(null);
@@ -131,7 +179,7 @@ export default function VendorManagementPage() {
         throw new Error(
           safeStr(json?.message) ||
             safeStr(json?.error) ||
-            `HTTP ${res.status}`,
+            `HTTP ${res.status}`
         );
       }
 
@@ -142,6 +190,8 @@ export default function VendorManagementPage() {
           vendor_id: safeStr(v?.vendor_id),
           nama_vendor: safeStr(v?.nama_vendor),
           kategori: safeStr(v?.kategori) || "Material",
+          vendor_type:
+            (safeStr(v?.vendor_type) as VendorType) || "MATERIAL_SUPPLIER",
           pic_nama: safeStr(v?.pic_nama),
           no_tlp: safeStr(v?.no_tlp),
           email: safeStr(v?.email),
@@ -149,6 +199,8 @@ export default function VendorManagementPage() {
           kota: safeStr(v?.kota),
           bank: safeStr(v?.bank),
           no_rekening: safeStr(v?.no_rekening),
+          no_rekening_masked:
+            safeStr(v?.no_rekening_masked) || safeStr(v?.no_rekening),
           atas_nama: safeStr(v?.atas_nama),
           npwp: safeStr(v?.npwp),
           no_sbu_kualifikasi: safeStr(v?.no_sbu_kualifikasi),
@@ -156,11 +208,17 @@ export default function VendorManagementPage() {
           top_hari: safeStr(v?.top_hari) || "30",
           status: (safeStr(v?.status) as VendorStatus) || "PENDING_VERIFY",
           catatan: safeStr(v?.catatan),
+          transaction_ready: Boolean(v?.transaction_ready),
+          ap_ready: Boolean(v?.ap_ready),
           is_complete: Boolean(v?.is_complete),
+          missing_transaction: Array.isArray(v?.missing_transaction)
+            ? v.missing_transaction
+            : [],
+          missing_admin: Array.isArray(v?.missing_admin) ? v.missing_admin : [],
           missing_fields: Array.isArray(v?.missing_fields)
             ? v.missing_fields
             : [],
-        }),
+        })
       );
 
       setVendors(normalized);
@@ -182,43 +240,42 @@ export default function VendorManagementPage() {
       const matchStatus =
         statusFilter === "ALL"
           ? true
+          : statusFilter === "PO_READY"
+          ? v.transaction_ready
           : statusFilter === "INCOMPLETE"
           ? !v.is_complete
           : safeStr(v.status).toUpperCase() === statusFilter;
 
       if (!matchStatus) return false;
+      if (typeFilter !== "ALL" && v.vendor_type !== typeFilter) return false;
       if (!q) return true;
 
       return [
         v.vendor_id,
         v.nama_vendor,
         v.kategori,
+        v.vendor_type,
         v.kota,
         v.pic_nama,
         v.npwp,
-        v.no_rekening,
       ]
         .join(" ")
         .toLowerCase()
         .includes(q);
     });
-  }, [vendors, search, statusFilter]);
+  }, [vendors, search, statusFilter, typeFilter]);
 
   const stats = useMemo(() => {
     const total = vendors.length;
-    const active = vendors.filter(
-      (v) => safeStr(v.status).toUpperCase() === "ACTIVE",
-    ).length;
+    const poReady = vendors.filter((v) => v.transaction_ready).length;
+    const apReady = vendors.filter((v) => v.ap_ready).length;
     const withNpwp = vendors.filter((v) =>
-      Boolean(safeStr(v.npwp).trim()),
+      Boolean(safeStr(v.npwp).trim())
     ).length;
     const withSbu = vendors.filter((v) =>
-      Boolean(safeStr(v.no_sbu_kualifikasi).trim()),
+      Boolean(safeStr(v.no_sbu_kualifikasi).trim())
     ).length;
-    const incompleteActive = vendors.filter(
-      (v) => safeStr(v.status).toUpperCase() === "ACTIVE" && !v.is_complete,
-    ).length;
-    return { total, active, withNpwp, withSbu, incompleteActive };
+    return { total, poReady, apReady, withNpwp, withSbu };
   }, [vendors]);
 
   function resetModalState() {
@@ -312,12 +369,17 @@ export default function VendorManagementPage() {
         return;
       }
 
-      if (res.status === 422 && safeStr(json?.code) === "INCOMPLETE_VENDOR") {
+      if (
+        res.status === 422 &&
+        safeStr(json?.code).startsWith("INCOMPLETE_VENDOR")
+      ) {
         const missing = Array.isArray(json?.missing_fields)
           ? json.missing_fields.join(", ")
           : "";
         setFormError(
-          `${safeStr(json?.message) || "Vendor belum lengkap."}${missing ? ` (${missing})` : ""}`,
+          `${safeStr(json?.message) || "Vendor belum lengkap."}${
+            missing ? ` (${missing})` : ""
+          }`
         );
         return;
       }
@@ -339,21 +401,24 @@ export default function VendorManagementPage() {
     }
   }
 
-  const modalCompleteness = useMemo(() => {
-    const missing: string[] = [];
-    if (!safeStr(form.nama_vendor).trim()) missing.push("Nama Vendor");
-    if (!safeStr(form.kategori).trim()) missing.push("Kategori");
-    if (!safeStr(form.alamat).trim()) missing.push("Alamat");
-    if (!safeStr(form.kota).trim()) missing.push("Kota");
+  const modalReadiness = useMemo(() => {
+    const missingTx: string[] = [];
+    if (!safeStr(form.nama_vendor).trim()) missingTx.push("Nama Vendor");
+    if (!safeStr(form.kategori).trim()) missingTx.push("Kategori");
+    if (!safeStr(form.alamat).trim()) missingTx.push("Alamat");
+    if (!safeStr(form.kota).trim()) missingTx.push("Kota");
     if (!safeStr(form.no_tlp).trim() && !safeStr(form.email).trim()) {
-      missing.push("Kontak");
+      missingTx.push("Telepon/Email");
     }
-    if (!safeStr(form.npwp).trim()) missing.push("NPWP");
-    if (!safeStr(form.bank).trim()) missing.push("Bank");
-    if (!safeStr(form.no_rekening).trim()) missing.push("Rekening");
-    if (!safeStr(form.atas_nama).trim()) missing.push("Atas Nama");
-    if (!safeStr(form.tarif_pph).trim()) missing.push("PPh");
-    return { isComplete: missing.length === 0, missingFields: missing };
+
+    const missingAdmin: string[] = [];
+    if (!safeStr(form.npwp).trim()) missingAdmin.push("NPWP");
+    if (!safeStr(form.tarif_pph).trim()) missingAdmin.push("PPh");
+    if (!safeStr(form.bank).trim()) missingAdmin.push("Bank");
+    if (!safeStr(form.no_rekening).trim()) missingAdmin.push("Rekening");
+    if (!safeStr(form.atas_nama).trim()) missingAdmin.push("Atas Nama");
+
+    return { missingTx, missingAdmin };
   }, [form]);
 
   const isEditing = editingRowNumber !== null;
@@ -400,7 +465,7 @@ export default function VendorManagementPage() {
         </div>
       </div>
 
-      {/* KPI */}
+      {/* KPI 2-Level */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
         <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
           <p className="text-xs font-medium text-slate-500">Total Vendor</p>
@@ -408,16 +473,24 @@ export default function VendorManagementPage() {
             {stats.total}
           </p>
         </div>
-        <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-          <p className="text-xs font-medium text-slate-500">Vendor Aktif</p>
+        <div className="rounded-2xl border border-emerald-200 bg-emerald-50/50 p-4 shadow-sm">
+          <p className="text-xs font-medium text-emerald-800">
+            PO Ready (Min. Transaksi)
+          </p>
           <p className="mt-1 text-2xl font-bold text-emerald-700">
-            {stats.active}
+            {stats.poReady}
+          </p>
+        </div>
+        <div className="rounded-2xl border border-sky-200 bg-sky-50/50 p-4 shadow-sm">
+          <p className="text-xs font-medium text-sky-800">
+            AP Ready (Pajak &amp; Bank)
+          </p>
+          <p className="mt-1 text-2xl font-bold text-sky-700">
+            {stats.apReady}
           </p>
         </div>
         <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-          <p className="text-xs font-medium text-slate-500">
-            Terdaftar NPWP
-          </p>
+          <p className="text-xs font-medium text-slate-500">Terdaftar NPWP</p>
           <p className="mt-1 text-2xl font-bold text-indigo-700">
             {stats.withNpwp}
           </p>
@@ -431,17 +504,6 @@ export default function VendorManagementPage() {
             {stats.withSbu}
           </p>
         </div>
-        <div className="rounded-2xl border border-amber-200 bg-amber-50/60 p-4 shadow-sm">
-          <p className="text-xs font-medium text-amber-800">
-            Aktif · Belum Lengkap
-          </p>
-          <p className="mt-1 text-2xl font-bold text-amber-800">
-            {stats.incompleteActive}
-          </p>
-          <p className="mt-0.5 text-[11px] text-amber-700">
-            Perlu dilengkapi sebelum terbit PO
-          </p>
-        </div>
       </div>
 
       {/* Toolbar */}
@@ -452,23 +514,41 @@ export default function VendorManagementPage() {
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Cari ID, nama vendor, kategori, kota, NPWP, atau rekening..."
+            placeholder="Cari ID, nama vendor, kategori, kota, atau NPWP..."
             className="h-9 w-full rounded-xl border border-slate-200 pl-9 pr-3 text-sm text-slate-800 outline-none focus:border-indigo-500"
           />
         </div>
 
-        <select
-          value={statusFilter}
-          onChange={(e) => setStatusFilter(e.target.value)}
-          className="h-9 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 outline-none focus:border-indigo-500"
-        >
-          <option value="ALL">Semua Status</option>
-          <option value="PENDING_VERIFY">PENDING_VERIFY</option>
-          <option value="ACTIVE">ACTIVE</option>
-          <option value="INACTIVE">INACTIVE</option>
-          <option value="BLACKLIST">BLACKLIST</option>
-          <option value="INCOMPLETE">Belum Lengkap (Siap Audit)</option>
-        </select>
+        <div className="flex flex-wrap gap-2">
+          <select
+            value={typeFilter}
+            onChange={(e) => setTypeFilter(e.target.value)}
+            className="h-9 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 outline-none focus:border-indigo-500"
+          >
+            <option value="ALL">Semua Tipe</option>
+            <option value="MATERIAL_SUPPLIER">Material Supplier</option>
+            <option value="SUBCONTRACTOR">Subcontractor</option>
+            <option value="SERVICE_PROVIDER">Service Provider</option>
+            <option value="EQUIPMENT_RENTAL">Equipment Rental</option>
+            <option value="GENERAL_SUPPLIER">General Supplier</option>
+          </select>
+
+          <select
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value)}
+            className="h-9 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 outline-none focus:border-indigo-500"
+          >
+            <option value="ALL">Semua Status</option>
+            <option value="PO_READY">PO Ready</option>
+            <option value="PENDING_VERIFY">PENDING_VERIFY</option>
+            <option value="APPROVED">APPROVED</option>
+            <option value="ACTIVE">ACTIVE</option>
+            <option value="SUSPENDED">SUSPENDED</option>
+            <option value="INACTIVE">INACTIVE</option>
+            <option value="BLACKLIST">BLACKLIST</option>
+            <option value="INCOMPLETE">Belum Lengkap (Admin)</option>
+          </select>
+        </div>
       </div>
 
       {error && (
@@ -480,16 +560,16 @@ export default function VendorManagementPage() {
       {/* Table */}
       <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[960px] border-collapse text-left text-sm">
+          <table className="w-full min-w-[980px] border-collapse text-left text-sm">
             <thead>
               <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
                 <th className="px-4 py-3">ID</th>
-                <th className="px-4 py-3">Vendor &amp; Kategori</th>
+                <th className="px-4 py-3">Vendor &amp; Klasifikasi</th>
                 <th className="px-4 py-3">PIC &amp; Kontak</th>
-                <th className="px-4 py-3">Rekening Pembayaran</th>
+                <th className="px-4 py-3">Rekening (Masked)</th>
                 <th className="px-4 py-3">Pajak / SBU</th>
                 <th className="px-4 py-3 text-center">TOP</th>
-                <th className="px-4 py-3 text-center">Status</th>
+                <th className="px-4 py-3 text-center">Status / Gate</th>
                 <th className="px-4 py-3 text-right">Aksi</th>
               </tr>
             </thead>
@@ -513,87 +593,105 @@ export default function VendorManagementPage() {
                   </td>
                 </tr>
               ) : (
-                filtered.map((v) => {
-                  const isActive =
-                    safeStr(v.status).toUpperCase() === "ACTIVE";
-                  return (
-                    <tr
-                      key={`${v.rowNumber}-${v.vendor_id}`}
-                      className="hover:bg-slate-50/70"
-                    >
-                      <td className="whitespace-nowrap px-4 py-3 font-mono text-xs font-semibold text-slate-900">
-                        {v.vendor_id || "—"}
-                      </td>
-                      <td className="px-4 py-3">
-                        <div className="font-semibold text-slate-900">
+                filtered.map((v) => (
+                  <tr
+                    key={`${v.rowNumber}-${v.vendor_id}`}
+                    className="hover:bg-slate-50/70"
+                  >
+                    <td className="whitespace-nowrap px-4 py-3 font-mono text-xs font-semibold text-slate-900">
+                      {v.vendor_id || "—"}
+                    </td>
+                    <td className="px-4 py-3">
+                      <div className="flex items-center gap-1.5">
+                        <span className="font-semibold text-slate-900">
                           {v.nama_vendor || "—"}
-                        </div>
-                        <div className="text-xs text-slate-500">
-                          {v.kategori || "Umum"}
-                          {v.kota ? ` · ${v.kota}` : ""}
-                        </div>
-                        {!v.is_complete && v.missing_fields.length > 0 && (
-                          <span
-                            title={`Kurang: ${v.missing_fields.join(", ")}`}
-                            className="mt-1 inline-flex items-center rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-700 ring-1 ring-amber-200"
-                          >
-                            Belum Lengkap · {v.missing_fields.join(", ")}
+                        </span>
+                        <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">
+                          {labelVendorType(v.vendor_type)}
+                        </span>
+                      </div>
+                      <div className="text-xs text-slate-500">
+                        {v.kategori || "Umum"}
+                        {v.kota ? ` · ${v.kota}` : ""}
+                      </div>
+                      {!v.transaction_ready &&
+                        v.missing_transaction.length > 0 && (
+                          <span className="mt-1 inline-flex items-center rounded-full bg-rose-50 px-2 py-0.5 text-[10px] font-semibold text-rose-700 ring-1 ring-rose-200">
+                            Kurang Syarat PO: {v.missing_transaction.join(", ")}
                           </span>
                         )}
-                      </td>
-                      <td className="px-4 py-3 text-xs text-slate-700">
-                        <div className="font-medium">{v.pic_nama || "—"}</div>
-                        <div className="text-slate-500">
-                          {v.no_tlp || v.email || "—"}
-                        </div>
-                      </td>
-                      <td className="px-4 py-3 text-xs text-slate-700">
-                        <div className="font-medium">
-                          {v.bank ? `${v.bank} · ${v.no_rekening}` : "—"}
-                        </div>
-                        <div className="text-slate-500">
-                          {v.atas_nama || ""}
-                        </div>
-                      </td>
-                      <td className="px-4 py-3 text-xs text-slate-700">
-                        <div>NPWP: {v.npwp || "—"}</div>
-                        <div className="text-slate-500">
-                          PPh: {v.tarif_pph || "—"}
-                          {v.no_sbu_kualifikasi
-                            ? ` · SBU: ${v.no_sbu_kualifikasi}`
-                            : ""}
-                        </div>
-                      </td>
-                      <td className="whitespace-nowrap px-4 py-3 text-center text-xs tabular-nums text-slate-700">
-                        {v.top_hari ? `${v.top_hari} hr` : "—"}
-                      </td>
-                      <td className="whitespace-nowrap px-4 py-3 text-center">
-                        <span
-                          className={`inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${statusBadgeClass(
-                            v.status,
-                          )}`}
-                        >
-                          {v.status || "PENDING_VERIFY"}
-                        </span>
-                        {isActive && !v.is_complete && (
-                          <div className="mt-1 text-[10px] font-medium text-amber-700">
-                            ⚠ PO diblok sampai lengkap
-                          </div>
+                      {v.transaction_ready &&
+                        !v.ap_ready &&
+                        v.missing_admin.length > 0 && (
+                          <span className="mt-1 inline-flex items-center rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-700 ring-1 ring-amber-200">
+                            Kurang Admin/AP: {v.missing_admin.join(", ")}
+                          </span>
                         )}
-                      </td>
-                      <td className="whitespace-nowrap px-4 py-3 text-right">
-                        <button
-                          type="button"
-                          onClick={() => openEditModal(v)}
-                          className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                    </td>
+                    <td className="px-4 py-3 text-xs text-slate-700">
+                      <div className="font-medium">{v.pic_nama || "—"}</div>
+                      <div className="text-slate-500">
+                        {v.no_tlp || v.email || "—"}
+                      </div>
+                    </td>
+                    <td className="px-4 py-3 text-xs text-slate-700">
+                      <div className="font-mono font-medium">
+                        {v.bank ? `${v.bank} · ${v.no_rekening_masked}` : "—"}
+                      </div>
+                      <div className="text-slate-500">{v.atas_nama || ""}</div>
+                    </td>
+                    <td className="px-4 py-3 text-xs text-slate-700">
+                      <div>NPWP: {v.npwp || "—"}</div>
+                      <div className="text-slate-500">
+                        PPh: {v.tarif_pph || "—"}
+                        {v.no_sbu_kualifikasi
+                          ? ` · SBU: ${v.no_sbu_kualifikasi}`
+                          : ""}
+                      </div>
+                    </td>
+                    <td className="whitespace-nowrap px-4 py-3 text-center text-xs tabular-nums text-slate-700">
+                      {v.top_hari ? `${v.top_hari} hr` : "—"}
+                    </td>
+                    <td className="whitespace-nowrap px-4 py-3 text-center">
+                      <span
+                        className={`inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${statusBadgeClass(
+                          v.status
+                        )}`}
+                      >
+                        {v.status || "PENDING_VERIFY"}
+                      </span>
+                      <div className="mt-1 flex justify-center gap-1 text-[10px] font-semibold">
+                        <span
+                          className={
+                            v.transaction_ready
+                              ? "text-emerald-700"
+                              : "text-rose-600"
+                          }
                         >
-                          <Pencil className="h-3.5 w-3.5" />
-                          Edit
-                        </button>
-                      </td>
-                    </tr>
-                  );
-                })
+                          {v.transaction_ready ? "PO ✓" : "PO ✕"}
+                        </span>
+                        <span className="text-slate-300">·</span>
+                        <span
+                          className={
+                            v.ap_ready ? "text-sky-700" : "text-amber-700"
+                          }
+                        >
+                          {v.ap_ready ? "AP ✓" : "AP !"}
+                        </span>
+                      </div>
+                    </td>
+                    <td className="whitespace-nowrap px-4 py-3 text-right">
+                      <button
+                        type="button"
+                        onClick={() => openEditModal(v)}
+                        className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                      >
+                        <Pencil className="h-3.5 w-3.5" />
+                        Edit
+                      </button>
+                    </td>
+                  </tr>
+                ))
               )}
             </tbody>
           </table>
@@ -607,9 +705,7 @@ export default function VendorManagementPage() {
             <div className="flex items-center justify-between border-b border-slate-200 pb-3">
               <div>
                 <h2 className="text-lg font-bold text-slate-900">
-                  {isEditing
-                    ? "Edit Vendor"
-                    : "Tambah Vendor Baru"}
+                  {isEditing ? "Edit Vendor" : "Tambah Vendor Baru"}
                 </h2>
                 <p className="text-xs text-slate-500">
                   {isEditing
@@ -633,20 +729,26 @@ export default function VendorManagementPage() {
                 </div>
               )}
 
-              {/* Banner kelengkapan untuk vendor ACTIVE */}
-              {form.status === "ACTIVE" && !modalCompleteness.isComplete && (
-                <div className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
-                  <p className="font-semibold">
-                    Vendor aktif ini belum punya:{" "}
-                    {modalCompleteness.missingFields.join(", ")}.
-                  </p>
-                  <p className="mt-0.5 text-amber-700">
-                    Lengkapi dulu sebelum menyimpan status ACTIVE.
-                  </p>
-                </div>
-              )}
+              {(form.status === "ACTIVE" || form.status === "APPROVED") &&
+                modalReadiness.missingTx.length > 0 && (
+                  <div className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800">
+                    <p className="font-semibold">
+                      Syarat minimum PO belum lengkap:{" "}
+                      {modalReadiness.missingTx.join(", ")}.
+                    </p>
+                  </div>
+                )}
 
-              {/* Duplicate warning */}
+              {modalReadiness.missingTx.length === 0 &&
+                modalReadiness.missingAdmin.length > 0 && (
+                  <div className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+                    <p className="font-semibold">
+                      Syarat PO sudah lengkap, namun data Finance/AP masih
+                      kurang: {modalReadiness.missingAdmin.join(", ")}.
+                    </p>
+                  </div>
+                )}
+
               {showDuplicateWarning && duplicates.length > 0 && (
                 <div className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800">
                   <p className="font-semibold">
@@ -845,10 +947,7 @@ export default function VendorManagementPage() {
                     <button
                       type="button"
                       onClick={() =>
-                        setForm({
-                          ...form,
-                          atas_nama: form.nama_vendor,
-                        })
+                        setForm({ ...form, atas_nama: form.nama_vendor })
                       }
                       className="text-[10px] font-semibold text-indigo-600 hover:text-indigo-800"
                     >
@@ -926,7 +1025,9 @@ export default function VendorManagementPage() {
                     className="mt-1 h-9 w-full rounded-xl border border-slate-200 bg-white px-3"
                   >
                     <option value="PENDING_VERIFY">PENDING_VERIFY</option>
+                    <option value="APPROVED">APPROVED</option>
                     <option value="ACTIVE">ACTIVE</option>
+                    <option value="SUSPENDED">SUSPENDED</option>
                     <option value="INACTIVE">INACTIVE</option>
                     <option value="BLACKLIST">BLACKLIST</option>
                   </select>
