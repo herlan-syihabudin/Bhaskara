@@ -270,7 +270,12 @@ export async function GET() {
         ].includes(p.normStatus)
       ).length,
       total_po_value: normalizedPo
-        .filter((p) => !["REJECTED", "CANCELLED"].includes(p.normStatus))
+        .filter(
+          (p) =>
+            !["REJECTED", "CANCELLED", "INCOMPLETE_ITEMS"].includes(
+              p.normStatus
+            )
+        )
         .reduce((acc, p) => acc + (p.total_po || 0), 0),
       total_po_issued_value: normalizedPo
         .filter((p) => issuedStatuses.includes(p.normStatus))
@@ -339,9 +344,7 @@ export async function POST(req: NextRequest) {
                 safeStr(body?.tax_mode).trim().toUpperCase() ===
                   "INCLUDE_PPN" ||
                 safeStr(body?.tax_mode).trim().toUpperCase() === "NON_PKP"
-                  ? (safeStr(body?.tax_mode)
-                      .trim()
-                      .toUpperCase() as TaxMode)
+                  ? (safeStr(body?.tax_mode).trim().toUpperCase() as TaxMode)
                   : body?.kena_ppn === false
                   ? "NON_PKP"
                   : "EXCLUDE_PPN",
@@ -580,24 +583,62 @@ export async function POST(req: NextRequest) {
         created_at,
       ]);
 
+      // Verifikasi penyimpanan PO_ITEMS (tanpa silent catch)
+      let itemsSaved = false;
       try {
-        await sheets.spreadsheets.values.append({
+        const appendItemsRes = await sheets.spreadsheets.values.append({
           spreadsheetId: SHEET_ID,
           range: `${PO_ITEMS_TAB}!A:M`,
           valueInputOption: "USER_ENTERED",
           insertDataOption: "INSERT_ROWS",
           requestBody: { values: itemRows },
         });
-      } catch {
-        // Lewati jika tab PO_ITEMS belum tersedia
+        const updatedRows = appendItemsRes.data.updates?.updatedRows ?? 0;
+        itemsSaved = updatedRows === itemRows.length;
+      } catch (itemErr) {
+        console.error("PO_ITEMS APPEND ERROR:", itemErr);
+      }
+
+      if (!itemsSaved) {
+        const poCheckRows = await safeGetValues(
+          sheets,
+          SHEET_ID,
+          `${PO_TAB}!A1:Q2000`
+        );
+        const newPoIdx = poCheckRows.findIndex(
+          (r, idx) =>
+            idx > 0 &&
+            safeStr(r?.[0]).trim().toUpperCase() === no_po.toUpperCase()
+        );
+        if (newPoIdx >= 1) {
+          await sheets.spreadsheets.values.update({
+            spreadsheetId: SHEET_ID,
+            range: `${PO_TAB}!O${newPoIdx + 1}`,
+            valueInputOption: "USER_ENTERED",
+            requestBody: { values: [["INCOMPLETE_ITEMS"]] },
+          });
+        }
+        return NextResponse.json(
+          {
+            error: `Header PO ${no_po} tersimpan, tetapi gagal menyimpan rincian ke ${PO_ITEMS_TAB}. Status ditandai INCOMPLETE_ITEMS dan PO belum disinkronkan ke LOGISTIK.`,
+            no_po,
+            status_po: "INCOMPLETE_ITEMS",
+          },
+          { status: 500 }
+        );
       }
     }
 
-    // Jangan sinkronkan ke LOGISTIK atau kunci MR=ORDERED saat masih DRAFT
+    // Gate ketat: hanya sinkronkan ke LOGISTIK & kunci MR=ORDERED jika PO resmi ISSUED ke atas
     let matchedLogId = "";
-    const isDraft = status_po === "DRAFT";
+    const canSyncLogistik = [
+      "ISSUED",
+      "ACKNOWLEDGED",
+      "PARTIALLY_RECEIVED",
+      "RECEIVED",
+    ].includes(status_po);
 
-    if (!isDraft) {
+    if (canSyncLogistik) {
       let matchedRowNumber: number | null = null;
       logRows.slice(1).forEach((r, idx) => {
         const logPo = safeStr(r?.[3]).trim();
