@@ -64,10 +64,7 @@ function normKey(v: unknown): string {
 }
 
 function formatYmd(date = new Date()): string {
-  const y = date.getFullYear();
-  const m = String(date.getMonth() + 1).padStart(2, "0");
-  const d = String(date.getDate()).padStart(2, "0");
-  return `${y}-${m}-${d}`;
+  return date.toLocaleDateString("en-CA", { timeZone: "Asia/Jakarta" });
 }
 
 function calcAgingHours(dateStr: string): number | null {
@@ -179,7 +176,7 @@ export async function GET(req: NextRequest) {
         ? projRowsPrimary
         : await safeGetValues(sheets, SHEET_ID, `${TAB_PROJECTS_FALLBACK}!A1:J500`);
 
-    // 1. Master Proyek (nama tampil di UI, project_id tersimpan)
+    // 1. Master Proyek
     const projectSet = new Set<string>();
     const projectNames: Record<string, string> = {};
     const projectCatalog: Array<{
@@ -336,12 +333,20 @@ export async function GET(req: NextRequest) {
       const noPoCombined = poInfo?.no_po_list.join(", ") || logInfo?.no_po || "";
 
       let fulfillmentStatus: "OPEN" | "PARTIAL" | "COMPLETE" = "OPEN";
+      let fulfillmentLabel = "Belum Dipesan";
+
       if ((qtyNum > 0 && qtyReceived >= qtyNum) || canonicalStatus === "RECEIVED") {
         fulfillmentStatus = "COMPLETE";
-      } else if (qtyReceived > 0 || (qtyOrdered > 0 && qtyOrdered < qtyNum)) {
+        fulfillmentLabel = "Diterima Lengkap";
+      } else if (qtyReceived > 0 && qtyReceived < qtyNum) {
         fulfillmentStatus = "PARTIAL";
+        fulfillmentLabel = "Parsial · Menunggu GR";
+      } else if (qtyOrdered > 0 && qtyOrdered < qtyNum) {
+        fulfillmentStatus = "PARTIAL";
+        fulfillmentLabel = "Parsial · Sebagian PO";
       } else if (qtyOrdered >= qtyNum && qtyNum > 0) {
-        fulfillmentStatus = "PARTIAL";
+        fulfillmentStatus = "OPEN";
+        fulfillmentLabel = "Dipesan · Menunggu GR";
       }
 
       let effectiveStatus = canonicalStatus;
@@ -397,6 +402,7 @@ export async function GET(req: NextRequest) {
         qty_received: qtyReceived,
         qty_outstanding: qtyOutstanding,
         fulfillment_status: fulfillmentStatus,
+        fulfillment_label: fulfillmentLabel,
         satuan,
         prioritas,
         status: rawStatus,
@@ -417,6 +423,15 @@ export async function GET(req: NextRequest) {
         status_terima: logInfo?.status_terima || "",
       });
     }
+
+    // Sorting terbaru di atas
+    allItems.sort((a, b) => {
+      const ta = calcAgingHours(a.submitted_at || a.tanggal);
+      const tb = calcAgingHours(b.submitted_at || b.tanggal);
+      if (ta != null && tb != null && ta !== tb) return ta - tb;
+      if (b.rowNumber !== a.rowNumber) return b.rowNumber - a.rowNumber;
+      return b.mr_id.localeCompare(a.mr_id);
+    });
 
     // 5. Filter
     const items = allItems.filter((item) => {
@@ -506,6 +521,7 @@ export async function POST(req: NextRequest) {
     const catatan = safeStr(body.catatan).trim();
     const approverId = safeStr(body.approver_id).trim();
     const action = normKey(body.action || "SUBMIT");
+    const isDraft = action === "DRAFT";
 
     if (!projectId) {
       return NextResponse.json(
@@ -513,7 +529,7 @@ export async function POST(req: NextRequest) {
         { status: 400 }
       );
     }
-    if (!requester) {
+    if (!isDraft && !requester) {
       return NextResponse.json(
         { error: "Nama requester wajib diisi untuk akuntabilitas." },
         { status: 400 }
@@ -542,41 +558,48 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    for (let i = 0; i < rawItems.length; i++) {
-      const it = rawItems[i];
-      const qtyVal = toNum(it.qty_mr ?? it.qty, 0);
-      if (!safeStr(it.nama_item).trim()) {
-        return NextResponse.json(
-          { error: `Item #${i + 1}: nama item wajib diisi.` },
-          { status: 400 }
-        );
+    if (!isDraft) {
+      for (let i = 0; i < rawItems.length; i++) {
+        const it = rawItems[i];
+        const qtyVal = toNum(it.qty_mr ?? it.qty, 0);
+        if (!safeStr(it.nama_item).trim()) {
+          return NextResponse.json(
+            { error: `Item #${i + 1}: nama item wajib diisi.` },
+            { status: 400 }
+          );
+        }
+        if (!Number.isFinite(qtyVal) || qtyVal <= 0) {
+          return NextResponse.json(
+            { error: `Item #${i + 1}: qty harus lebih dari 0.` },
+            { status: 400 }
+          );
+        }
+        if (!safeStr(it.satuan).trim()) {
+          return NextResponse.json(
+            { error: `Item #${i + 1}: satuan wajib dipilih.` },
+            { status: 400 }
+          );
+        }
       }
-      if (!Number.isFinite(qtyVal) || qtyVal <= 0) {
-        return NextResponse.json(
-          { error: `Item #${i + 1}: qty harus lebih dari 0.` },
-          { status: 400 }
-        );
-      }
-      if (!safeStr(it.satuan).trim()) {
-        return NextResponse.json(
-          { error: `Item #${i + 1}: satuan wajib dipilih.` },
-          { status: 400 }
-        );
-      }
+    } else if (rawItems.every((it) => !safeStr(it.nama_item).trim())) {
+      return NextResponse.json(
+        { error: "Isi minimal 1 nama item untuk menyimpan draft." },
+        { status: 400 }
+      );
     }
 
     const sheets = getSheets();
     const existingIds = await safeGetValues(sheets, SHEET_ID, `${TAB_MR}!A2:A3000`);
-    const mrId = safeStr(body.mr_id).trim() || buildNextMrId(
-      existingIds.map((r) => r?.[0] ?? ""),
-      tanggal
-    );
+    const mrId =
+      safeStr(body.mr_id).trim() ||
+      buildNextMrId(
+        existingIds.map((r) => r?.[0] ?? ""),
+        tanggal
+      );
 
-    const isDraft = action === "DRAFT";
     const status = isDraft ? "DRAFT" : "PENDING_REVIEW";
     const submittedAt = isDraft ? "" : new Date().toISOString();
 
-    // 1 baris per item di MATERIAL_REQUESTS (tetap pakai 1 tab yang ada)
     const rowsToAppend = rawItems.map((it) => {
       const qtyNum = toNum(it.qty_mr ?? it.qty, 0);
       const satuan = safeStr(it.satuan).trim() || "UNIT";
@@ -691,12 +714,40 @@ export async function PATCH(req: NextRequest) {
         safeStr(cur[13]).trim() ||
         (statusToSave !== "DRAFT" ? new Date().toISOString() : "");
 
+      const isFieldEdit =
+        body?.nama_item !== undefined ||
+        body?.qty !== undefined ||
+        body?.satuan !== undefined ||
+        body?.project_id !== undefined;
+
+      if (curStatus !== "DRAFT" && isFieldEdit && !body?.allow_revision) {
+        return NextResponse.json(
+          {
+            error: `MR ${mrId} sudah berstatus ${curStatus}. Perubahan item harus melalui revisi (allow_revision + revision_reason).`,
+          },
+          { status: 409 }
+        );
+      }
+
+      const baseNote =
+        body?.catatan !== undefined
+          ? safeStr(body.catatan).trim()
+          : safeStr(cur[11]).trim();
+      const revisionReason = safeStr(body?.revision_reason).trim();
+      const actorName = safeStr(body?.actor || body?.requester || "user").trim();
+      const finalNote =
+        curStatus !== "DRAFT" && isFieldEdit && revisionReason
+          ? `${baseNote} [REV ${formatYmd()} by ${actorName}: ${revisionReason}]`.trim()
+          : baseNote;
+
       const updated = [
         safeStr(cur[0]).trim(),
         body?.tanggal ? safeStr(body.tanggal).trim() : safeStr(cur[1]).trim(),
         body?.project_id ? safeStr(body.project_id).trim() : safeStr(cur[2]).trim(),
         body?.nama_item ? safeStr(body.nama_item).trim() : safeStr(cur[3]).trim(),
-        body?.qty !== undefined ? toNum(body.qty, toNum(cur[4], 0)) : safeStr(cur[4]).trim(),
+        body?.qty !== undefined
+          ? toNum(body.qty, toNum(cur[4], 0))
+          : safeStr(cur[4]).trim(),
         body?.satuan ? safeStr(body.satuan).trim() : safeStr(cur[5]).trim(),
         body?.prioritas ? normKey(body.prioritas) : safeStr(cur[6]).trim(),
         statusToSave,
@@ -707,9 +758,7 @@ export async function PATCH(req: NextRequest) {
         body?.file_url !== undefined
           ? safeStr(body.file_url).trim()
           : safeStr(cur[10]).trim(),
-        body?.catatan !== undefined
-          ? safeStr(body.catatan).trim()
-          : safeStr(cur[11]).trim(),
+        finalNote,
         nextApprover !== undefined ? nextApprover : safeStr(cur[12]).trim(),
         submittedAtToSave,
         body?.kode_item !== undefined
