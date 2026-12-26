@@ -6,9 +6,47 @@ export const dynamic = "force-dynamic";
 
 const TAB_MR = (process.env.GS_TAB_MR || "MATERIAL_REQUESTS").trim();
 const TAB_PO = (process.env.GS_TAB_PO || "PO_REGISTER").trim();
+const TAB_PO_ITEMS = (process.env.GS_TAB_PO_ITEMS || "PO_ITEMS").trim();
 const TAB_LOGISTIK = (process.env.GS_TAB_LOGISTIK || "LOGISTIK").trim();
 const TAB_PROJECTS = (process.env.GS_TAB_PROJECTS || "PROJECTS").trim();
 const TAB_PROJECTS_FALLBACK = "MASTER_PROYEK";
+const TAB_ITEMS = (process.env.GS_TAB_ITEM || "MASTER_ITEM").trim();
+const TAB_UNITS = (process.env.GS_TAB_UNIT || "MASTER_UNIT").trim();
+const TAB_UNIT_CONV = (
+  process.env.GS_TAB_UNIT_CONV || "ITEM_UNIT_CONVERSION"
+).trim();
+
+type MrItemInput = {
+  kode_item?: string;
+  nama_item: string;
+  spesifikasi?: string;
+  kategori?: string;
+  jenis_item?: string;
+  qty_mr?: number;
+  qty?: number;
+  satuan: string;
+  tgl_dibutuhkan_item?: string;
+  catatan_item?: string;
+  request_new_item?: boolean;
+};
+
+const DEFAULT_UNITS = [
+  { unit_code: "m", nama_satuan: "Meter", kelompok: "Panjang", is_pupr_standard: true },
+  { unit_code: "m2", nama_satuan: "Meter Persegi", kelompok: "Luas", is_pupr_standard: true },
+  { unit_code: "m3", nama_satuan: "Meter Kubik", kelompok: "Volume", is_pupr_standard: true },
+  { unit_code: "kg", nama_satuan: "Kilogram", kelompok: "Berat", is_pupr_standard: true },
+  { unit_code: "ton", nama_satuan: "Ton", kelompok: "Berat", is_pupr_standard: true },
+  { unit_code: "pcs", nama_satuan: "Pieces", kelompok: "Jumlah", is_pupr_standard: false },
+  { unit_code: "unit", nama_satuan: "Unit", kelompok: "Jumlah", is_pupr_standard: false },
+  { unit_code: "bh", nama_satuan: "Buah", kelompok: "Jumlah", is_pupr_standard: true },
+  { unit_code: "sak", nama_satuan: "Sak", kelompok: "Kemasan", is_pupr_standard: false },
+  { unit_code: "btg", nama_satuan: "Batang", kelompok: "Kemasan", is_pupr_standard: false },
+  { unit_code: "roll", nama_satuan: "Roll", kelompok: "Kemasan", is_pupr_standard: false },
+  { unit_code: "lbr", nama_satuan: "Lembar", kelompok: "Kemasan", is_pupr_standard: false },
+  { unit_code: "ls", nama_satuan: "Lump Sum", kelompok: "Pekerjaan", is_pupr_standard: true },
+  { unit_code: "set", nama_satuan: "Set", kelompok: "Pekerjaan", is_pupr_standard: false },
+  { unit_code: "titik", nama_satuan: "Titik", kelompok: "Pekerjaan", is_pupr_standard: false },
+];
 
 function safeStr(v: unknown): string {
   return typeof v === "string" ? v : v == null ? "" : String(v);
@@ -35,7 +73,10 @@ function formatYmd(date = new Date()): string {
 function calcAgingHours(dateStr: string): number | null {
   const s = dateStr.trim();
   if (!s) return null;
-  const ms = Date.parse(s);
+  const idMatch = s.match(/^(\d{1,2})[\/-](\d{1,2})[\/-](\d{4})$/);
+  const ms = idMatch
+    ? Date.UTC(Number(idMatch[3]), Number(idMatch[2]) - 1, Number(idMatch[1]))
+    : Date.parse(s);
   if (!Number.isFinite(ms)) return null;
   const diff = (Date.now() - ms) / (1000 * 60 * 60);
   return diff >= 0 ? Math.round(diff) : 0;
@@ -105,24 +146,111 @@ export async function GET(req: NextRequest) {
     }
 
     const { searchParams } = new URL(req.url);
-    const projectFilter = normKey(searchParams.get("project_id") || "");
+    const projectFilter = normKey(
+      searchParams.get("project_id") || searchParams.get("projectId") || ""
+    );
     const statusFilter = normKey(searchParams.get("status") || "");
     const mrIdFilter = normKey(searchParams.get("mr_id") || "");
+    const requesterFilter = safeStr(searchParams.get("requester")).trim().toLowerCase();
 
     const sheets = getSheets();
-    const [mrRows, poRows, logRows, projRowsPrimary] = await Promise.all([
-      safeGetValues(sheets, SHEET_ID, `${TAB_MR}!A1:P2000`),
+    const [
+      mrRows,
+      poRows,
+      poItemRows,
+      logRows,
+      projRowsPrimary,
+      masterItemRows,
+      unitRows,
+      convRows,
+    ] = await Promise.all([
+      safeGetValues(sheets, SHEET_ID, `${TAB_MR}!A1:P3000`),
       safeGetValues(sheets, SHEET_ID, `${TAB_PO}!A1:Q2000`),
+      safeGetValues(sheets, SHEET_ID, `${TAB_PO_ITEMS}!A1:N8000`),
       safeGetValues(sheets, SHEET_ID, `${TAB_LOGISTIK}!A1:K2000`),
-      safeGetValues(sheets, SHEET_ID, `${TAB_PROJECTS}!A1:E200`),
+      safeGetValues(sheets, SHEET_ID, `${TAB_PROJECTS}!A1:J500`),
+      safeGetValues(sheets, SHEET_ID, `${TAB_ITEMS}!A1:R3000`),
+      safeGetValues(sheets, SHEET_ID, `${TAB_UNITS}!A1:D500`),
+      safeGetValues(sheets, SHEET_ID, `${TAB_UNIT_CONV}!A1:D3000`),
     ]);
 
     const projRows =
       projRowsPrimary.length > 1
         ? projRowsPrimary
-        : await safeGetValues(sheets, SHEET_ID, `${TAB_PROJECTS_FALLBACK}!A1:E200`);
+        : await safeGetValues(sheets, SHEET_ID, `${TAB_PROJECTS_FALLBACK}!A1:J500`);
 
-    // 1. Map PO_REGISTER by mr_id (A=no_po, C=mr_id, G=qty_po)
+    // 1. Master Proyek (nama tampil di UI, project_id tersimpan)
+    const projectSet = new Set<string>();
+    const projectNames: Record<string, string> = {};
+    const projectCatalog: Array<{
+      project_id: string;
+      nama_proyek: string;
+      status: string;
+    }> = [];
+
+    for (let i = 1; i < projRows.length; i++) {
+      const r = projRows[i] ?? [];
+      const code = safeStr(r[0]).trim();
+      const name = safeStr(r[1]).trim();
+      const status = safeStr(r[6]).trim() || "ACTIVE";
+      if (code) {
+        projectSet.add(code);
+        if (name) projectNames[code] = name;
+        projectCatalog.push({
+          project_id: code,
+          nama_proyek: name || code,
+          status,
+        });
+      }
+    }
+
+    // 2. Master Item, Master Unit, Konversi
+    const catalog = masterItemRows
+      .slice(1)
+      .map((r) => {
+        const validasiFinance = normKey(r?.[16] || "PENDING");
+        const statusItem = safeStr(r?.[17]).trim() || "Pending Review";
+        return {
+          kode_item: safeStr(r?.[0]).trim(),
+          nama_item: safeStr(r?.[1]).trim(),
+          jenis_item: safeStr(r?.[2]).trim() || "MATERIAL",
+          kategori: safeStr(r?.[3]).trim(),
+          spesifikasi: safeStr(r?.[4]).trim(),
+          brand: safeStr(r?.[5]).trim(),
+          satuan_utama: safeStr(r?.[6]).trim(),
+          satuan_pembelian: safeStr(r?.[7]).trim(),
+          validasi_finance: validasiFinance,
+          status_item: statusItem,
+          is_po_ready:
+            normKey(statusItem) === "ACTIVE" && validasiFinance === "APPROVED",
+        };
+      })
+      .filter((i) => i.kode_item && i.nama_item);
+
+    const units =
+      unitRows.length > 1
+        ? unitRows
+            .slice(1)
+            .map((r) => ({
+              unit_code: safeStr(r?.[0]).trim(),
+              nama_satuan: safeStr(r?.[1]).trim() || safeStr(r?.[0]).trim(),
+              kelompok: safeStr(r?.[2]).trim() || "Umum",
+              is_pupr_standard: normKey(r?.[3]) === "TRUE",
+            }))
+            .filter((u) => u.unit_code)
+        : DEFAULT_UNITS;
+
+    const conversions = convRows
+      .slice(1)
+      .map((r) => ({
+        kode_item: safeStr(r?.[0]).trim(),
+        from_unit: safeStr(r?.[1]).trim(),
+        to_unit: safeStr(r?.[2]).trim(),
+        factor: toNum(r?.[3], 1),
+      }))
+      .filter((c) => c.kode_item && c.from_unit && c.to_unit);
+
+    // 3. PO & GR lookup
     const poByMr = new Map<string, { no_po_list: string[]; qty_ordered: number }>();
     for (let i = 1; i < poRows.length; i++) {
       const r = poRows[i] ?? [];
@@ -136,7 +264,18 @@ export async function GET(req: NextRequest) {
       poByMr.set(mrIdKey, cur);
     }
 
-    // 2. Map LOGISTIK by mr_id (B=mr_id, D=no_po, I=qty_terima, J=status_terima)
+    const orderedByMrItem = new Map<string, number>();
+    for (let i = 1; i < poItemRows.length; i++) {
+      const r = poItemRows[i] ?? [];
+      const mrId = normKey(r[2]);
+      const kodeItem = normKey(r[3]);
+      const qtyPo = toNum(r[8], 0);
+      if (mrId && kodeItem) {
+        const k = `${mrId}::${kodeItem}`;
+        orderedByMrItem.set(k, (orderedByMrItem.get(k) ?? 0) + qtyPo);
+      }
+    }
+
     const logByMr = new Map<
       string,
       { no_po: string; qty_received: number; status_terima: string }
@@ -156,20 +295,7 @@ export async function GET(req: NextRequest) {
       });
     }
 
-    // 3. Project lookup
-    const projectSet = new Set<string>();
-    const projectNames: Record<string, string> = {};
-    for (let i = 1; i < projRows.length; i++) {
-      const r = projRows[i] ?? [];
-      const code = safeStr(r[0]).trim();
-      const name = safeStr(r[1]).trim();
-      if (code) {
-        projectSet.add(code);
-        if (name) projectNames[code] = name;
-      }
-    }
-
-    // 4. Build MR list with fulfillment & aging
+    // 4. Baca semua baris dari MATERIAL_REQUESTS
     const todayYmd = formatYmd();
     const allItems = [];
 
@@ -193,22 +319,24 @@ export async function GET(req: NextRequest) {
       const tglDibutuhkan = safeStr(r[9]).trim();
       const fileUrl = safeStr(r[10]).trim();
       const catatan = safeStr(r[11]).trim();
+      const approverId = safeStr(r[12]).trim();
+      const submittedAt = safeStr(r[13]).trim();
+      const kodeItem = safeStr(r[14]).trim();
 
       const poInfo = poByMr.get(mrKey);
       const logInfo = logByMr.get(mrKey);
 
-      const qtyOrdered = poInfo?.qty_ordered ?? 0;
+      const itemOrdered = kodeItem
+        ? orderedByMrItem.get(`${mrKey}::${normKey(kodeItem)}`)
+        : undefined;
+      const qtyOrdered = itemOrdered ?? poInfo?.qty_ordered ?? 0;
       const qtyReceived = logInfo?.qty_received ?? 0;
       const qtyOutstanding = Math.max(0, qtyNum - qtyReceived);
 
-      const noPoCombined =
-        poInfo?.no_po_list.join(", ") || logInfo?.no_po || "";
+      const noPoCombined = poInfo?.no_po_list.join(", ") || logInfo?.no_po || "";
 
-      // Fulfillment status
       let fulfillmentStatus: "OPEN" | "PARTIAL" | "COMPLETE" = "OPEN";
-      if (qtyNum > 0 && qtyReceived >= qtyNum) {
-        fulfillmentStatus = "COMPLETE";
-      } else if (canonicalStatus === "RECEIVED") {
+      if ((qtyNum > 0 && qtyReceived >= qtyNum) || canonicalStatus === "RECEIVED") {
         fulfillmentStatus = "COMPLETE";
       } else if (qtyReceived > 0 || (qtyOrdered > 0 && qtyOrdered < qtyNum)) {
         fulfillmentStatus = "PARTIAL";
@@ -216,7 +344,6 @@ export async function GET(req: NextRequest) {
         fulfillmentStatus = "PARTIAL";
       }
 
-      // Auto-detect derived display status for partial cases
       let effectiveStatus = canonicalStatus;
       if (
         qtyNum > 0 &&
@@ -234,13 +361,20 @@ export async function GET(req: NextRequest) {
         effectiveStatus = "PARTIALLY_RECEIVED";
       }
 
-      const agingHours = calcAgingHours(tanggal);
+      const agingRef = submittedAt || tanggal;
+      const agingHours =
+        effectiveStatus === "DRAFT" ? null : calcAgingHours(agingRef);
       const isTerminal = ["RECEIVED", "REJECTED", "CANCELLED", "CLOSED"].includes(
         effectiveStatus
       );
-      const isStalled = !isTerminal && agingHours != null && agingHours >= 48;
+      const isStalled =
+        !isTerminal &&
+        effectiveStatus !== "DRAFT" &&
+        agingHours != null &&
+        agingHours >= 48;
       const isOverdue =
         !isTerminal &&
+        effectiveStatus !== "DRAFT" &&
         Boolean(tglDibutuhkan) &&
         tglDibutuhkan < todayYmd &&
         fulfillmentStatus !== "COMPLETE";
@@ -255,6 +389,7 @@ export async function GET(req: NextRequest) {
         tanggal,
         project_id: projectId,
         project_name: projectNames[projectId] || "",
+        kode_item: kodeItem,
         nama_item: namaItem,
         qty: String(qtyNum || safeStr(r[4]).trim()),
         qty_requested: qtyNum,
@@ -266,8 +401,10 @@ export async function GET(req: NextRequest) {
         prioritas,
         status: rawStatus,
         status_baku: effectiveStatus,
-        requester: requester || "",
-        approver: "Approver belum ditetapkan",
+        requester,
+        approver: approverId || "Approver belum ditetapkan",
+        approver_id: approverId,
+        submitted_at: submittedAt,
         tgl_dibutuhkan: tglDibutuhkan,
         aging_hours: agingHours,
         aging_label: formatAgingLabel(agingHours),
@@ -281,9 +418,13 @@ export async function GET(req: NextRequest) {
       });
     }
 
-    // 5. Apply filters (mendukung deep link ?status=PENDING&mr_id=...)
+    // 5. Filter
     const items = allItems.filter((item) => {
-      if (projectFilter && projectFilter !== "ALL" && normKey(item.project_id) !== projectFilter) {
+      if (
+        projectFilter &&
+        projectFilter !== "ALL" &&
+        normKey(item.project_id) !== projectFilter
+      ) {
         return false;
       }
       if (statusFilter && statusFilter !== "ALL") {
@@ -293,19 +434,27 @@ export async function GET(req: NextRequest) {
           statusFilter === "PENDING" && item.status_baku === "PENDING_REVIEW";
         if (!matchRaw && !matchBaku && !matchPendingAlias) return false;
       }
-      if (mrIdFilter && !normKey(item.mr_id).includes(mrIdFilter)) {
+      if (mrIdFilter && !normKey(item.mr_id).includes(mrIdFilter)) return false;
+      if (
+        requesterFilter &&
+        !item.requester.toLowerCase().includes(requesterFilter)
+      ) {
         return false;
       }
       return true;
     });
 
-    // 6. Summary counters (konsisten dengan data aktual)
     const summary = {
       total: allItems.length,
-      pending_review: allItems.filter((x) => x.status_baku === "PENDING_REVIEW").length,
+      draft: allItems.filter((x) => x.status_baku === "DRAFT").length,
+      pending_review: allItems.filter((x) =>
+        ["PENDING_REVIEW", "SUBMITTED"].includes(x.status_baku)
+      ).length,
       approved: allItems.filter((x) => x.status_baku === "APPROVED").length,
       po_issued: allItems.filter((x) =>
-        ["ORDERED", "PARTIALLY_ORDERED", "PARTIALLY_RECEIVED"].includes(x.status_baku)
+        ["ORDERED", "PARTIALLY_ORDERED", "PARTIALLY_RECEIVED"].includes(
+          x.status_baku
+        )
       ).length,
       received: allItems.filter((x) => x.status_baku === "RECEIVED").length,
       rejected: allItems.filter((x) => x.status_baku === "REJECTED").length,
@@ -321,6 +470,10 @@ export async function GET(req: NextRequest) {
       summary,
       projects,
       projectNames,
+      projectCatalog,
+      catalog,
+      units,
+      conversions,
       total: items.length,
     });
   } catch (err) {
@@ -343,20 +496,20 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Payload JSON tidak valid." }, { status: 400 });
     }
 
-    const tanggal = safeStr(body.tanggal).trim() || formatYmd();
+    const tanggal =
+      safeStr(body.tanggal || body.tanggal_mr).trim() || formatYmd();
     const projectId = safeStr(body.project_id).trim();
-    const namaItem = safeStr(body.nama_item).trim();
-    const qtyNum = Number(body.qty);
-    const satuan = safeStr(body.satuan).trim() || "UNIT";
     const prioritas = safeStr(body.prioritas).trim().toUpperCase() || "NORMAL";
     const requester = safeStr(body.requester).trim();
     const tglDibutuhkan = safeStr(body.tgl_dibutuhkan).trim();
     const fileUrl = safeStr(body.file_url).trim();
     const catatan = safeStr(body.catatan).trim();
+    const approverId = safeStr(body.approver_id).trim();
+    const action = normKey(body.action || "SUBMIT");
 
-    if (!projectId || !namaItem) {
+    if (!projectId) {
       return NextResponse.json(
-        { error: "Kode proyek dan nama item wajib diisi." },
+        { error: "Nama/kode proyek wajib dipilih." },
         { status: 400 }
       );
     }
@@ -366,55 +519,114 @@ export async function POST(req: NextRequest) {
         { status: 400 }
       );
     }
-    if (!Number.isFinite(qtyNum) || qtyNum <= 0) {
+
+    const rawItems: MrItemInput[] = Array.isArray(body.items)
+      ? body.items
+      : [
+          {
+            kode_item: safeStr(body.kode_item).trim(),
+            nama_item: safeStr(body.nama_item).trim(),
+            spesifikasi: safeStr(body.spesifikasi).trim(),
+            qty_mr: toNum(body.qty, 0),
+            satuan: safeStr(body.satuan).trim() || "UNIT",
+            tgl_dibutuhkan_item: tglDibutuhkan,
+            catatan_item: catatan,
+            request_new_item: !safeStr(body.kode_item).trim(),
+          },
+        ];
+
+    if (rawItems.length === 0) {
       return NextResponse.json(
-        { error: "Qty harus berupa angka lebih dari 0." },
+        { error: "Minimal 1 item MR wajib diisi." },
         { status: 400 }
       );
     }
 
+    for (let i = 0; i < rawItems.length; i++) {
+      const it = rawItems[i];
+      const qtyVal = toNum(it.qty_mr ?? it.qty, 0);
+      if (!safeStr(it.nama_item).trim()) {
+        return NextResponse.json(
+          { error: `Item #${i + 1}: nama item wajib diisi.` },
+          { status: 400 }
+        );
+      }
+      if (!Number.isFinite(qtyVal) || qtyVal <= 0) {
+        return NextResponse.json(
+          { error: `Item #${i + 1}: qty harus lebih dari 0.` },
+          { status: 400 }
+        );
+      }
+      if (!safeStr(it.satuan).trim()) {
+        return NextResponse.json(
+          { error: `Item #${i + 1}: satuan wajib dipilih.` },
+          { status: 400 }
+        );
+      }
+    }
+
     const sheets = getSheets();
-    const existingIds = await safeGetValues(sheets, SHEET_ID, `${TAB_MR}!A2:A2000`);
-    const mrId = buildNextMrId(
+    const existingIds = await safeGetValues(sheets, SHEET_ID, `${TAB_MR}!A2:A3000`);
+    const mrId = safeStr(body.mr_id).trim() || buildNextMrId(
       existingIds.map((r) => r?.[0] ?? ""),
       tanggal
     );
 
-    const status = "PENDING_REVIEW";
-    const rowValues = [
-      mrId,
-      tanggal,
-      projectId,
-      namaItem,
-      qtyNum,
-      satuan,
-      prioritas,
-      status,
-      requester,
-      tglDibutuhkan,
-      fileUrl,
-      catatan,
-    ];
+    const isDraft = action === "DRAFT";
+    const status = isDraft ? "DRAFT" : "PENDING_REVIEW";
+    const submittedAt = isDraft ? "" : new Date().toISOString();
+
+    // 1 baris per item di MATERIAL_REQUESTS (tetap pakai 1 tab yang ada)
+    const rowsToAppend = rawItems.map((it) => {
+      const qtyNum = toNum(it.qty_mr ?? it.qty, 0);
+      const satuan = safeStr(it.satuan).trim() || "UNIT";
+      const kodeItem = safeStr(it.kode_item).trim();
+      const itemNote = safeStr(it.catatan_item).trim();
+      const isPendingMaster = Boolean(it.request_new_item || !kodeItem);
+
+      const noteParts = [catatan, itemNote].filter(Boolean);
+      if (isPendingMaster) noteParts.push("[PENDING_MASTER_ITEM]");
+
+      return [
+        mrId,
+        tanggal,
+        projectId,
+        safeStr(it.nama_item).trim(),
+        qtyNum,
+        satuan,
+        prioritas,
+        status,
+        requester,
+        safeStr(it.tgl_dibutuhkan_item).trim() || tglDibutuhkan,
+        fileUrl,
+        noteParts.join(" · "),
+        approverId,
+        submittedAt,
+        kodeItem,
+      ];
+    });
 
     await sheets.spreadsheets.values.append({
       spreadsheetId: SHEET_ID,
-      range: `${TAB_MR}!A:L`,
+      range: `${TAB_MR}!A:O`,
       valueInputOption: "USER_ENTERED",
       insertDataOption: "INSERT_ROWS",
-      requestBody: { values: [rowValues] },
+      requestBody: { values: rowsToAppend },
     });
 
     return NextResponse.json(
       {
         ok: true,
         mr_id: mrId,
+        status,
+        items_count: rowsToAppend.length,
         item: {
           mr_id: mrId,
           tanggal,
           project_id: projectId,
-          nama_item: namaItem,
-          qty: String(qtyNum),
-          satuan,
+          nama_item: safeStr(rawItems[0].nama_item).trim(),
+          qty: String(toNum(rawItems[0].qty_mr ?? rawItems[0].qty, 0)),
+          satuan: safeStr(rawItems[0].satuan).trim() || "UNIT",
           prioritas,
           status,
           requester,
@@ -429,6 +641,100 @@ export async function POST(req: NextRequest) {
     console.error("MR POST ERROR:", err);
     return NextResponse.json(
       { error: "Gagal menyimpan Material Request." },
+      { status: 500 }
+    );
+  }
+}
+
+export async function PATCH(req: NextRequest) {
+  try {
+    if (!SHEET_ID) {
+      return NextResponse.json({ error: "GS_SHEET_ID belum diatur." }, { status: 500 });
+    }
+
+    const body = await req.json().catch(() => null);
+    const mrId = normKey(body?.mr_id);
+    if (!mrId) {
+      return NextResponse.json({ error: "mr_id wajib diisi." }, { status: 400 });
+    }
+
+    const sheets = getSheets();
+    const mrRows = await safeGetValues(sheets, SHEET_ID, `${TAB_MR}!A1:O3000`);
+    const targetRow = Number(body?.rowNumber);
+
+    const matchingIndices: number[] = [];
+    for (let i = 1; i < mrRows.length; i++) {
+      if (normKey(mrRows[i]?.[0]) === mrId) {
+        if (!Number.isInteger(targetRow) || targetRow === i + 1) {
+          matchingIndices.push(i);
+        }
+      }
+    }
+
+    if (matchingIndices.length === 0) {
+      return NextResponse.json(
+        { error: `MR ${mrId} tidak ditemukan di ${TAB_MR}.` },
+        { status: 404 }
+      );
+    }
+
+    const nextStatus = body?.status ? normKey(body.status) : "";
+    const nextApprover =
+      body?.approver_id !== undefined ? safeStr(body.approver_id).trim() : undefined;
+
+    for (const idx of matchingIndices) {
+      const rowNumber = idx + 1;
+      const cur = mrRows[idx] ?? [];
+      const curStatus = normalizeMrStatus(safeStr(cur[7]) || "PENDING_REVIEW");
+      const statusToSave = nextStatus || curStatus;
+      const submittedAtToSave =
+        safeStr(cur[13]).trim() ||
+        (statusToSave !== "DRAFT" ? new Date().toISOString() : "");
+
+      const updated = [
+        safeStr(cur[0]).trim(),
+        body?.tanggal ? safeStr(body.tanggal).trim() : safeStr(cur[1]).trim(),
+        body?.project_id ? safeStr(body.project_id).trim() : safeStr(cur[2]).trim(),
+        body?.nama_item ? safeStr(body.nama_item).trim() : safeStr(cur[3]).trim(),
+        body?.qty !== undefined ? toNum(body.qty, toNum(cur[4], 0)) : safeStr(cur[4]).trim(),
+        body?.satuan ? safeStr(body.satuan).trim() : safeStr(cur[5]).trim(),
+        body?.prioritas ? normKey(body.prioritas) : safeStr(cur[6]).trim(),
+        statusToSave,
+        body?.requester ? safeStr(body.requester).trim() : safeStr(cur[8]).trim(),
+        body?.tgl_dibutuhkan !== undefined
+          ? safeStr(body.tgl_dibutuhkan).trim()
+          : safeStr(cur[9]).trim(),
+        body?.file_url !== undefined
+          ? safeStr(body.file_url).trim()
+          : safeStr(cur[10]).trim(),
+        body?.catatan !== undefined
+          ? safeStr(body.catatan).trim()
+          : safeStr(cur[11]).trim(),
+        nextApprover !== undefined ? nextApprover : safeStr(cur[12]).trim(),
+        submittedAtToSave,
+        body?.kode_item !== undefined
+          ? safeStr(body.kode_item).trim()
+          : safeStr(cur[14]).trim(),
+      ];
+
+      await sheets.spreadsheets.values.update({
+        spreadsheetId: SHEET_ID,
+        range: `${TAB_MR}!A${rowNumber}:O${rowNumber}`,
+        valueInputOption: "USER_ENTERED",
+        requestBody: { values: [updated] },
+      });
+    }
+
+    return NextResponse.json({
+      ok: true,
+      mr_id: mrId,
+      updated_rows: matchingIndices.length,
+      status: nextStatus || undefined,
+    });
+  } catch (err) {
+    console.error("MR PATCH ERROR:", err);
+    return NextResponse.json(
+      { error: "Gagal mengupdate Material Request." },
       { status: 500 }
     );
   }
