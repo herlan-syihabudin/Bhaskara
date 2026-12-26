@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
+import { Suspense } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowLeft,
@@ -211,7 +212,7 @@ function isGrValidForStatus(statusPo: string): boolean {
   ].includes(s);
 }
 
-export default function PurchaseOrderPage() {
+function PurchaseOrderContent() {
   const searchParams = useSearchParams();
   const deepLinkHandledRef = useRef(false);
 
@@ -227,10 +228,8 @@ export default function PurchaseOrderPage() {
   const [importing, setImporting] = useState(false);
   const [updatingPo, setUpdatingPo] = useState<string | null>(null);
 
-  // Drawer Detail PO
   const [detailPo, setDetailPo] = useState<PoEntry | null>(null);
 
-  // Modal Create PO
   const [modalOpen, setModalOpen] = useState(false);
   const [selectedMrRow, setSelectedMrRow] = useState<string>("");
   const [vendorId, setVendorId] = useState("");
@@ -244,7 +243,6 @@ export default function PurchaseOrderPage() {
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
 
-  // Multi-item PO & komersial
   const [poLines, setPoLines] = useState<PoLineDraft[]>([]);
   const [overOrderAuthorized, setOverOrderAuthorized] = useState(false);
   const [overOrderReason, setOverOrderReason] = useState("");
@@ -359,7 +357,6 @@ export default function PurchaseOrderPage() {
     [createLineFromMr, openMrList, vendors]
   );
 
-  // Auto-open modal dari deep link ?mr_id=... (sekali saja)
   useEffect(() => {
     if (loading || deepLinkHandledRef.current) return;
     const queryMrId = safeStr(searchParams?.get("mr_id")).trim();
@@ -696,7 +693,6 @@ export default function PurchaseOrderPage() {
 
   return (
     <section className="space-y-6">
-      {/* Header */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <Link
@@ -775,7 +771,6 @@ export default function PurchaseOrderPage() {
         </div>
       </div>
 
-      {/* 6 KPI */}
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-6">
         <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
           <p className="text-[11px] font-medium text-slate-500">MR Siap PO</p>
@@ -831,7 +826,6 @@ export default function PurchaseOrderPage() {
         </div>
       )}
 
-      {/* Antrean MR Approved */}
       <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
         <div className="border-b border-slate-200 bg-slate-50 px-5 py-3">
           <h2 className="text-sm font-semibold text-slate-900">
@@ -898,7 +892,6 @@ export default function PurchaseOrderPage() {
         </div>
       </div>
 
-      {/* MR Menunggu Approval (Read-Only Gate) */}
       {pendingMrList.length > 0 && (
         <div className="overflow-hidden rounded-2xl border border-amber-200/80 bg-amber-50/30 shadow-sm">
           <div className="border-b border-amber-200/70 bg-amber-50 px-5 py-3">
@@ -927,7 +920,9 @@ export default function PurchaseOrderPage() {
                     <td className="whitespace-nowrap px-4 py-2 text-xs text-slate-700">
                       {m.project_id}
                     </td>
-                    <td className="px-4 py-2 text-slate-800">{m.nama_item || "—"}</td>
+                    <td className="px-4 py-2 text-slate-800">
+                      {m.nama_item || "—"}
+                    </td>
                     <td className="whitespace-nowrap px-4 py-2 text-right tabular-nums text-xs text-slate-700">
                       {m.qty} {m.satuan}
                     </td>
@@ -950,7 +945,6 @@ export default function PurchaseOrderPage() {
         </div>
       )}
 
-      {/* Daftar Purchase Order */}
       <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
         <div className="flex flex-col gap-3 border-b border-slate-200 p-5 sm:flex-row sm:items-center sm:justify-between">
           <div>
@@ -1162,7 +1156,6 @@ export default function PurchaseOrderPage() {
         </div>
       </div>
 
-      {/* Drawer Detail PO */}
       {detailPo && (
         <div className="fixed inset-0 z-50 flex justify-end bg-slate-900/40 backdrop-blur-xs">
           <div className="flex h-full w-full max-w-lg flex-col justify-between overflow-y-auto bg-white p-6 shadow-2xl">
@@ -1333,7 +1326,6 @@ export default function PurchaseOrderPage() {
         </div>
       )}
 
-      {/* Modal Terbitkan PO (biarkan sama seperti sebelumnya) */}
       {modalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs">
           <div className="max-h-[90vh] w-full max-w-3xl overflow-y-auto rounded-2xl border border-slate-200 bg-white p-6 shadow-xl">
@@ -1627,7 +1619,9 @@ export default function PurchaseOrderPage() {
                       <input
                         type="checkbox"
                         checked={overOrderAuthorized}
-                        onChange={(e) => setOverOrderAuthorized(e.target.checked)}
+                        onChange={(e) =>
+                          setOverOrderAuthorized(e.target.checked)
+                        }
                       />
                       Otorisasi khusus: izinkan Qty PO melebihi sisa MR
                     </label>
@@ -1813,5 +1807,19 @@ export default function PurchaseOrderPage() {
         </div>
       )}
     </section>
+  );
+}
+
+export default function PurchaseOrderPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="p-6 text-sm text-slate-500">
+          Memuat halaman Purchase Order...
+        </div>
+      }
+    >
+      <PurchaseOrderContent />
+    </Suspense>
   );
 }
