@@ -15,6 +15,14 @@ function safeStr(v: unknown): string {
   return typeof v === "string" ? v : v == null ? "" : String(v);
 }
 
+function normPo(v: unknown): string {
+  return safeStr(v).trim().toUpperCase().replace(/\s+/g, "");
+}
+
+function normKey(v: unknown): string {
+  return safeStr(v).trim().toUpperCase();
+}
+
 function toNum(v: unknown, fallback = 0): number {
   if (typeof v === "number") return Number.isFinite(v) ? v : fallback;
   const cleaned = safeStr(v).replace(/[^\d.-]/g, "");
@@ -68,21 +76,40 @@ function evaluate3WayMatch(params: {
 
   const manual = safeStr(params.manualStatus).trim().toUpperCase();
   if (manual === "READY_AP" && hasGr && notes.length === 0) {
-    return { status_3way: "READY_AP", catatan_selisih: "Lolos 3-Way Match (Siap AP)", selisih_rp };
+    return {
+      status_3way: "READY_AP",
+      catatan_selisih: "Lolos 3-Way Match (Siap AP)",
+      selisih_rp,
+    };
   }
   if (!hasGr) {
-    return { status_3way: "PENDING_GR", catatan_selisih: notes.join(" · "), selisih_rp };
+    return {
+      status_3way: "PENDING_GR",
+      catatan_selisih: notes.join(" · "),
+      selisih_rp,
+    };
   }
   if (notes.length > 0) {
-    return { status_3way: "MISMATCH", catatan_selisih: notes.join(" · "), selisih_rp };
+    return {
+      status_3way: "MISMATCH",
+      catatan_selisih: notes.join(" · "),
+      selisih_rp,
+    };
   }
-  return { status_3way: "MATCHED", catatan_selisih: "PO, GR, dan Invoice cocok", selisih_rp };
+  return {
+    status_3way: "MATCHED",
+    catatan_selisih: "PO, GR, dan Invoice cocok",
+    selisih_rp,
+  };
 }
 
 export async function GET() {
   try {
     if (!SHEET_ID) {
-      return NextResponse.json({ error: "GS_SHEET_ID belum diatur." }, { status: 500 });
+      return NextResponse.json(
+        { error: "GS_SHEET_ID belum diatur." },
+        { status: 500 }
+      );
     }
 
     const sheets = getSheets();
@@ -99,31 +126,43 @@ export async function GET() {
       if (id) vendorMap.set(id, safeStr(r?.[1]).trim());
     }
 
-    const logByPo = new Map<string, { no_sj: string; qty_terima: number; status_terima: string }>();
+    const logByPo = new Map<
+      string,
+      { no_sj: string; qty_terima: number; status_terima: string }
+    >();
+    const logByMr = new Map<
+      string,
+      { no_sj: string; qty_terima: number; status_terima: string }
+    >();
+
     for (const r of logRows.slice(1)) {
-      const noPo = safeStr(r?.[3]).trim();
-      if (noPo && !logByPo.has(noPo)) {
-        logByPo.set(noPo, {
-          no_sj: safeStr(r?.[4]).trim(),
-          qty_terima: toNum(r?.[8], 0),
-          status_terima: safeStr(r?.[9]).trim(),
-        });
-      }
+      const entry = {
+        no_sj: safeStr(r?.[4]).trim(),
+        qty_terima: toNum(r?.[8], 0),
+        status_terima: safeStr(r?.[9]).trim(),
+      };
+      const poKey = normPo(r?.[3]);
+      const mrKey = normKey(r?.[1]);
+      if (poKey && !logByPo.has(poKey)) logByPo.set(poKey, entry);
+      if (mrKey && !logByMr.has(mrKey)) logByMr.set(mrKey, entry);
     }
 
     const poList = poRows
       .slice(1)
       .map((r) => {
         const no_po = safeStr(r?.[0]).trim();
+        const mr_id = safeStr(r?.[2]).trim();
         const vendor_id = safeStr(r?.[4]).trim();
-        const logInfo = logByPo.get(no_po);
+        const logInfo =
+          logByPo.get(normPo(no_po)) ?? logByMr.get(normKey(mr_id));
         return {
           no_po,
-          mr_id: safeStr(r?.[2]).trim(),
+          mr_id,
           project_id: safeStr(r?.[3]).trim(),
           vendor_id,
           vendor_name: vendorMap.get(vendor_id) || vendor_id,
           qty_po: toNum(r?.[6], 0),
+          harga_satuan: toNum(r?.[7], 0),
           total_po: toNum(r?.[12], 0),
           status_po: safeStr(r?.[14]).trim() || "SUBMITTED",
           no_sj: logInfo?.no_sj || "",
@@ -133,13 +172,13 @@ export async function GET() {
       })
       .filter((p) => p.no_po);
 
-    const poMap = new Map(poList.map((p) => [p.no_po, p]));
+    const poMap = new Map(poList.map((p) => [normPo(p.no_po), p]));
 
     const invoices = invRows
       .slice(1)
       .map((r, idx) => {
         const no_po = safeStr(r?.[4]).trim();
-        const po = poMap.get(no_po);
+        const po = poMap.get(normPo(no_po));
         const vendor_id = safeStr(r?.[7]).trim() || po?.vendor_id || "";
         const nilai_invoice = toNum(r?.[8], 0);
         const no_faktur_pajak = safeStr(r?.[9]).trim();
@@ -172,6 +211,7 @@ export async function GET() {
           vendor_name: vendorMap.get(vendor_id) || vendor_id,
           nilai_invoice,
           total_po,
+          harga_satuan: po?.harga_satuan ?? 0,
           selisih_rp: evalRes.selisih_rp,
           no_sj: po?.no_sj || "",
           qty_po,
@@ -195,14 +235,20 @@ export async function GET() {
     });
   } catch (err) {
     console.error("INVOICES GET ERROR:", err);
-    return NextResponse.json({ error: "Gagal memuat data Invoice Verification." }, { status: 500 });
+    return NextResponse.json(
+      { error: "Gagal memuat data Invoice Verification." },
+      { status: 500 }
+    );
   }
 }
 
 export async function POST(req: NextRequest) {
   try {
     if (!SHEET_ID) {
-      return NextResponse.json({ error: "GS_SHEET_ID belum diatur." }, { status: 500 });
+      return NextResponse.json(
+        { error: "GS_SHEET_ID belum diatur." },
+        { status: 500 }
+      );
     }
 
     const body = await req.json();
@@ -224,16 +270,31 @@ export async function POST(req: NextRequest) {
       safeGetValues(sheets, SHEET_ID, `${TAB_INV}!A1:P1000`),
     ]);
 
-    const poRow = poRows.slice(1).find((r) => safeStr(r?.[0]).trim() === no_po);
+    const poKey = normPo(no_po);
+    const poRow = poRows.slice(1).find((r) => normPo(r?.[0]) === poKey);
     const total_po = poRow ? toNum(poRow[12], 0) : 0;
     const qty_po = poRow ? toNum(poRow[6], 0) : 0;
-    const mr_id = safeStr(body?.mr_id).trim() || (poRow ? safeStr(poRow[2]).trim() : "");
-    const project_id = safeStr(body?.project_id).trim() || (poRow ? safeStr(poRow[3]).trim() : "");
-    const vendor_id = safeStr(body?.vendor_id).trim() || (poRow ? safeStr(poRow[4]).trim() : "");
+    const mr_id =
+      safeStr(body?.mr_id).trim() || (poRow ? safeStr(poRow[2]).trim() : "");
+    const project_id =
+      safeStr(body?.project_id).trim() ||
+      (poRow ? safeStr(poRow[3]).trim() : "");
+    const vendor_id =
+      safeStr(body?.vendor_id).trim() ||
+      (poRow ? safeStr(poRow[4]).trim() : "");
 
-    const logRow = logRows.slice(1).find((r) => safeStr(r?.[3]).trim() === no_po);
+    const mrKey = normKey(mr_id);
+    const logRow = logRows
+      .slice(1)
+      .find(
+        (r) =>
+          normPo(r?.[3]) === poKey || (mrKey && normKey(r?.[1]) === mrKey)
+      );
     const qty_terima = logRow ? toNum(logRow[8], 0) : 0;
-    const status_terima = logRow ? safeStr(logRow[9]).trim() : "Belum ada GR";
+    const no_sj = logRow ? safeStr(logRow[4]).trim() : "";
+    const status_terima = logRow
+      ? safeStr(logRow[9]).trim()
+      : "Belum ada GR";
 
     const no_faktur_pajak = safeStr(body?.no_faktur_pajak).trim();
     const evalRes = evaluate3WayMatch({
@@ -247,12 +308,18 @@ export async function POST(req: NextRequest) {
 
     const seq = invRows.length;
     const now = new Date();
-    const invoice_id = `INV-${now.toISOString().slice(0, 10).replace(/-/g, "")}-${String(seq).padStart(3, "0")}`;
-    const tgl_invoice = safeStr(body?.tgl_invoice).trim() || now.toISOString().slice(0, 10);
+    const invoice_id = `INV-${now
+      .toISOString()
+      .slice(0, 10)
+      .replace(/-/g, "")}-${String(seq).padStart(3, "0")}`;
+    const tgl_invoice =
+      safeStr(body?.tgl_invoice).trim() || now.toISOString().slice(0, 10);
     const jatuh_tempo = safeStr(body?.jatuh_tempo).trim();
     const file_url = safeStr(body?.file_url).trim();
     const catatan = safeStr(body?.catatan).trim();
-    const catatan_final = catatan ? `${evalRes.catatan_selisih} | ${catatan}` : evalRes.catatan_selisih;
+    const catatan_final = catatan
+      ? `${evalRes.catatan_selisih} | ${catatan}`
+      : evalRes.catatan_selisih;
 
     const rowValues = [
       invoice_id,
@@ -282,27 +349,43 @@ export async function POST(req: NextRequest) {
     });
 
     return NextResponse.json(
-      { ok: true, invoice_id, status_3way: evalRes.status_3way, selisih_rp: evalRes.selisih_rp },
+      {
+        ok: true,
+        invoice_id,
+        status_3way: evalRes.status_3way,
+        selisih_rp: evalRes.selisih_rp,
+        po_snapshot: { no_po, mr_id, project_id, vendor_id, qty_po, total_po },
+        gr_snapshot: { no_sj, qty_terima, status_terima },
+      },
       { status: 201 }
     );
   } catch (err) {
     console.error("INVOICES POST ERROR:", err);
-    return NextResponse.json({ error: "Gagal menyimpan invoice." }, { status: 500 });
+    return NextResponse.json(
+      { error: "Gagal menyimpan invoice." },
+      { status: 500 }
+    );
   }
 }
 
 export async function PATCH(req: NextRequest) {
   try {
     if (!SHEET_ID) {
-      return NextResponse.json({ error: "GS_SHEET_ID belum diatur." }, { status: 500 });
+      return NextResponse.json(
+        { error: "GS_SHEET_ID belum diatur." },
+        { status: 500 }
+      );
     }
 
     const body = await req.json();
     const rowNumber = Number(body?.rowNumber);
-    const action = safeStr(body?.action).trim().toUpperCase(); // APPROVE_AP | HOLD_MISMATCH
+    const action = safeStr(body?.action).trim().toUpperCase();
 
     if (!Number.isInteger(rowNumber) || rowNumber < 2) {
-      return NextResponse.json({ error: "rowNumber tidak valid." }, { status: 400 });
+      return NextResponse.json(
+        { error: "rowNumber tidak valid." },
+        { status: 400 }
+      );
     }
 
     const sheets = getSheets();
@@ -312,14 +395,19 @@ export async function PATCH(req: NextRequest) {
     });
     const row = readRes.data.values?.[0];
     if (!row || row.length === 0) {
-      return NextResponse.json({ error: "Baris invoice tidak ditemukan." }, { status: 404 });
+      return NextResponse.json(
+        { error: "Baris invoice tidak ditemukan." },
+        { status: 404 }
+      );
     }
 
     const current3Way = safeStr(row[10]).trim().toUpperCase();
     if (action === "APPROVE_AP") {
       if (current3Way === "PENDING_GR" || current3Way === "MISMATCH") {
         return NextResponse.json(
-          { error: `Invoice berstatus ${current3Way} belum boleh dikirim ke Finance AP.` },
+          {
+            error: `Invoice berstatus ${current3Way} belum boleh dikirim ke Finance AP.`,
+          },
           { status: 400 }
         );
       }
@@ -329,10 +417,22 @@ export async function PATCH(req: NextRequest) {
         range: `${TAB_INV}!K${rowNumber}:O${rowNumber}`,
         valueInputOption: "USER_ENTERED",
         requestBody: {
-          values: [["READY_AP", safeStr(row[11]), safeStr(row[12]), "READY_FOR_PAYMENT", verifiedAt]],
+          values: [
+            [
+              "READY_AP",
+              safeStr(row[11]),
+              safeStr(row[12]),
+              "READY_FOR_PAYMENT",
+              verifiedAt,
+            ],
+          ],
         },
       });
-      return NextResponse.json({ ok: true, status_3way: "READY_AP", status_ap: "READY_FOR_PAYMENT" });
+      return NextResponse.json({
+        ok: true,
+        status_3way: "READY_AP",
+        status_ap: "READY_FOR_PAYMENT",
+      });
     }
 
     await sheets.spreadsheets.values.update({
@@ -340,12 +440,26 @@ export async function PATCH(req: NextRequest) {
       range: `${TAB_INV}!K${rowNumber}:N${rowNumber}`,
       valueInputOption: "USER_ENTERED",
       requestBody: {
-        values: [["MISMATCH", safeStr(body?.catatan || row[11]), safeStr(row[12]), "HOLD_AP"]],
+        values: [
+          [
+            "MISMATCH",
+            safeStr(body?.catatan || row[11]),
+            safeStr(row[12]),
+            "HOLD_AP",
+          ],
+        ],
       },
     });
-    return NextResponse.json({ ok: true, status_3way: "MISMATCH", status_ap: "HOLD_AP" });
+    return NextResponse.json({
+      ok: true,
+      status_3way: "MISMATCH",
+      status_ap: "HOLD_AP",
+    });
   } catch (err) {
     console.error("INVOICES PATCH ERROR:", err);
-    return NextResponse.json({ error: "Gagal memperbarui status verifikasi invoice." }, { status: 500 });
+    return NextResponse.json(
+      { error: "Gagal memperbarui status verifikasi invoice." },
+      { status: 500 }
+    );
   }
 }
