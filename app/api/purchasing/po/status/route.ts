@@ -8,6 +8,7 @@ const PO_TAB = (process.env.GS_TAB_PO || "PO_REGISTER").trim();
 
 const ALLOWED_TRANSITIONS: Record<string, string[]> = {
   DRAFT: ["PENDING_APPROVAL", "CANCELLED"],
+  INCOMPLETE_ITEMS: ["DRAFT", "CANCELLED"],
   PENDING_APPROVAL: ["APPROVED", "REJECTED", "DRAFT"],
   SUBMITTED: ["PENDING_APPROVAL", "APPROVED", "ISSUED", "REJECTED", "CANCELLED"],
   APPROVED: ["ISSUED", "CANCELLED"],
@@ -179,7 +180,7 @@ export async function POST(req: NextRequest) {
       }),
     ]);
 
-    // Auto-sync ke LOGISTIK & kunci MR=ORDERED saat PO resmi diterbitkan (ISSUED)
+    // Auto-sync ke LOGISTIK & kunci MR=ORDERED hanya saat PO resmi diterbitkan (ISSUED)
     if (nextStatus === "ISSUED") {
       try {
         const [logRes, mrRes] = await Promise.all([
@@ -267,7 +268,8 @@ export async function POST(req: NextRequest) {
         if (mr_id) {
           const mrRows = mrRes.data.values ?? [];
           const mrIdx = mrRows.findIndex(
-            (r, i) => i > 0 && safeStr(r?.[0]).toUpperCase() === mr_id.toUpperCase()
+            (r, i) =>
+              i > 0 && safeStr(r?.[0]).toUpperCase() === mr_id.toUpperCase()
           );
           if (mrIdx > 0) {
             const mrStatusNow = safeStr(mrRows[mrIdx]?.[7]).toUpperCase();
