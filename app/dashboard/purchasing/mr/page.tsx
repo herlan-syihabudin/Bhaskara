@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
-import type { FormEvent } from "react";
 import {
   MrMultiItemForm,
   type ProjectOption,
@@ -127,11 +126,10 @@ export default function MaterialRequestPage() {
 
 function MaterialRequestContent() {
   const searchParams = useSearchParams();
-  
-  const [projectCatalog, setProjectCatalog] = useState<ProjectOption[]>([]);
-const [units, setUnits] = useState<UnitOption[]>([]);
-const [conversions, setConversions] = useState<UnitConversionOption[]>([]);
 
+  const [projectCatalog, setProjectCatalog] = useState<ProjectOption[]>([]);
+  const [units, setUnits] = useState<UnitOption[]>([]);
+  const [conversions, setConversions] = useState<UnitConversionOption[]>([]);
 
   const [items, setItems] = useState<MrItem[]>([]);
   const [projects, setProjects] = useState<string[]>([]);
@@ -148,27 +146,14 @@ const [conversions, setConversions] = useState<UnitConversionOption[]>([]);
   const [onlyPartial, setOnlyPartial] = useState(false);
 
   const [modalOpen, setModalOpen] = useState(false);
+  const [poQueueOpen, setPoQueueOpen] = useState(false);
   const [detailMr, setDetailMr] = useState<MrItem | null>(null);
 
   const [actor, setActor] = useState("");
   const [reviewNote, setReviewNote] = useState("");
   const [updatingStatus, setUpdatingStatus] = useState(false);
   const [allowEmptyNeedBy, setAllowEmptyNeedBy] = useState(false);
-
-  const [tanggal, setTanggal] = useState(
-    () => new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Jakarta" })
-  );
-  const [projectId, setProjectId] = useState("");
-  const [namaItem, setNamaItem] = useState("");
-  const [qty, setQty] = useState("");
-  const [satuan, setSatuan] = useState("UNIT");
-  const [prioritas, setPrioritas] = useState("NORMAL");
   const [requester, setRequester] = useState("");
-  const [tglDibutuhkan, setTglDibutuhkan] = useState("");
-  const [fileUrl, setFileUrl] = useState("");
-  const [catatan, setCatatan] = useState("");
-
-  const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
 
   const loadData = useCallback(async () => {
@@ -196,22 +181,21 @@ const [conversions, setConversions] = useState<UnitConversionOption[]>([]);
       setItems(list);
       setSummary((json?.summary as MrSummary | undefined) ?? null);
       setProjects(projList);
+
       const projCatalog: ProjectOption[] = Array.isArray(json?.projectCatalog)
-  ? json.projectCatalog
-  : projList.map((code) => ({
-      project_id: code,
-      nama_proyek: json?.projectNames?.[code] || code,
-    }));
+        ? json.projectCatalog
+        : projList.map((code) => ({
+            project_id: code,
+            nama_proyek: json?.projectNames?.[code] || code,
+          }));
 
-setProjectCatalog(projCatalog);
-if (Array.isArray(json?.units) && json.units.length > 0) {
-  setUnits(json.units);
-}
-if (Array.isArray(json?.conversions)) {
-  setConversions(json.conversions);
-}
-
-      setProjectId((prev) => prev || projList[0] || "");
+      setProjectCatalog(projCatalog);
+      if (Array.isArray(json?.units) && json.units.length > 0) {
+        setUnits(json.units);
+      }
+      if (Array.isArray(json?.conversions)) {
+        setConversions(json.conversions);
+      }
 
       if (itemsRes?.ok) {
         const itemsJson = await itemsRes.json().catch(() => null);
@@ -264,21 +248,22 @@ if (Array.isArray(json?.conversions)) {
     if (found) setDetailMr(found);
   }, [searchParams, items]);
 
-  const masterSatuanMap = useMemo(() => {
-    const map = new Map<string, string>();
-    for (const item of masterItems) {
-      if (item.satuan_utama) {
-        map.set(item.nama_item.toLowerCase(), item.satuan_utama);
-      }
-    }
-    return map;
-  }, [masterItems]);
-
-  function handleNamaItemChange(value: string) {
-    setNamaItem(value);
-    const matched = masterSatuanMap.get(value.trim().toLowerCase());
-    if (matched) setSatuan(matched);
-  }
+  const poQueueItems = useMemo(() => {
+    return items.filter((m) => {
+      const st = safeStr(m.status_baku || m.status).toUpperCase();
+      const noPo = safeStr(m.no_po).trim();
+      const sisa = m.qty_outstanding ?? Number(m.qty ?? 0);
+      const isEligible = [
+        "APPROVED",
+        "PARTIALLY_ORDERED",
+        "PARTIALLY_RECEIVED",
+      ].includes(st);
+      return (
+        isEligible &&
+        (!noPo || sisa > 0 || m.fulfillment_status === "PARTIAL")
+      );
+    });
+  }, [items]);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -391,58 +376,6 @@ if (Array.isArray(json?.conversions)) {
     );
   }
 
-  async function handleSubmit(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    if (!projectId.trim() || !namaItem.trim()) {
-      setFormError("Kode Proyek dan Nama Item wajib diisi.");
-      return;
-    }
-    const qtyNum = Number(qty);
-    if (!Number.isFinite(qtyNum) || qtyNum <= 0) {
-      setFormError("Qty harus lebih dari 0.");
-      return;
-    }
-    setSaving(true);
-    setFormError(null);
-    try {
-      const res = await fetch("/api/purchasing/mr", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          tanggal,
-          project_id: projectId.trim(),
-          nama_item: namaItem.trim(),
-          qty: qtyNum,
-          satuan: satuan.trim() || "UNIT",
-          prioritas,
-          requester: requester.trim(),
-          tgl_dibutuhkan: tglDibutuhkan.trim(),
-          file_url: fileUrl.trim(),
-          catatan: catatan.trim(),
-        }),
-      });
-      const json = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        throw new Error(safeStr(json?.error) || "Gagal mengajukan MR.");
-      }
-      setNamaItem("");
-      setQty("");
-      setRequester("");
-      setTglDibutuhkan("");
-      setFileUrl("");
-      setCatatan("");
-      setFormError(null);
-      setModalOpen(false);
-      await loadData();
-    } catch (err) {
-      setFormError(
-        err instanceof Error ? err.message : "Gagal menyimpan MR."
-      );
-    } finally {
-      setSaving(false);
-    }
-  }
-
   async function handleMrDecision(action: "APPROVED" | "REJECTED") {
     if (!detailMr) return;
     if (!actor.trim()) {
@@ -529,13 +462,16 @@ if (Array.isArray(json?.conversions)) {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <Link
-            href="/dashboard/purchasing/po"
-            className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+          <button
+            type="button"
+            onClick={() => setPoQueueOpen(true)}
+            className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50/70 px-3 text-xs font-semibold text-indigo-700 hover:bg-indigo-100"
           >
             Antrean PO
-            <ArrowUpRight className="h-3.5 w-3.5" />
-          </Link>
+            <span className="rounded-full bg-indigo-600 px-1.5 py-0.5 text-[10px] font-bold text-white tabular-nums">
+              {poQueueItems.length}
+            </span>
+          </button>
           <button
             type="button"
             onClick={handleExportCsv}
@@ -627,6 +563,7 @@ if (Array.isArray(json?.conversions)) {
             setOnlyOverdue(false);
             setOnlyPartial(false);
             setStatusFilter("APPROVED");
+            setPoQueueOpen(true);
           }}
           className="rounded-xl border border-sky-200 bg-sky-50/60 p-3 text-left transition hover:shadow-sm"
         >
@@ -847,21 +784,16 @@ if (Array.isArray(json?.conversions)) {
                             Review
                           </button>
                           {statusBaku === "APPROVED" && !noPo && (
-                            <Link
-                              href={`/dashboard/purchasing/po?mr_id=${encodeURIComponent(
-                                m.mr_id
-                              )}&project_id=${encodeURIComponent(
-                                m.project_id
-                              )}&item=${encodeURIComponent(
-                                m.nama_item
-                              )}&qty=${encodeURIComponent(m.qty)}`}
-                              className="inline-flex h-8 items-center gap-1 rounded-lg bg-indigo-600 px-2.5 text-xs font-semibold text-white hover:bg-indigo-700"
+                            <button
+                              type="button"
+                              onClick={() => setPoQueueOpen(true)}
+                              className="inline-flex h-8 items-center gap-1 rounded-lg bg-indigo-50 px-2.5 text-xs font-semibold text-indigo-700 ring-1 ring-indigo-200 hover:bg-indigo-100"
                             >
-                              Ke PO
+                              Antrean PO
                               <ArrowUpRight className="h-3.5 w-3.5" />
-                            </Link>
+                            </button>
                           )}
-                                                    {!canReview && statusBaku !== "APPROVED" && (
+                          {!canReview && statusBaku !== "APPROVED" && (
                             <span className="text-[11px] font-medium text-slate-400">
                               {noPo ? "Diproses" : "Selesai"}
                             </span>
@@ -876,6 +808,109 @@ if (Array.isArray(json?.conversions)) {
           </table>
         </div>
       </div>
+
+      {/* Popup Informasi Antrean PO (Tanpa Harga & Tanpa Aksi Terbit PO) */}
+      {poQueueOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-[1px]">
+          <div className="flex max-h-[85vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xl">
+            <div className="flex items-center justify-between border-b border-slate-100 px-6 py-4">
+              <div>
+                <h2 className="text-lg font-bold text-slate-900">
+                  Informasi Antrean PO
+                </h2>
+                <p className="text-xs text-slate-500">
+                  Daftar MR yang siap atau sedang diproses ke PO ({poQueueItems.length} baris · tanpa informasi harga).
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPoQueueOpen(false)}
+                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="overflow-y-auto p-6">
+              {poQueueItems.length === 0 ? (
+                <div className="rounded-xl border border-dashed border-slate-200 py-10 text-center text-sm text-slate-400">
+                  Tidak ada MR dalam antrean PO saat ini.
+                </div>
+              ) : (
+                <div className="overflow-x-auto rounded-xl border border-slate-200">
+                  <table className="w-full min-w-[720px] border-collapse text-left text-xs">
+                    <thead>
+                      <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-semibold uppercase text-slate-500">
+                        <th className="px-3.5 py-2.5">MR ID</th>
+                        <th className="px-3.5 py-2.5">Proyek</th>
+                        <th className="px-3.5 py-2.5">Item</th>
+                        <th className="px-3.5 py-2.5 text-right">Qty MR</th>
+                        <th className="px-3.5 py-2.5 text-right">Sisa Belum PO/GR</th>
+                        <th className="px-3.5 py-2.5">No. PO</th>
+                        <th className="px-3.5 py-2.5 text-center">Status</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {poQueueItems.map((m) => (
+                        <tr
+                          key={`q-${m.rowNumber}-${m.mr_id}`}
+                          className="hover:bg-slate-50/70"
+                        >
+                          <td className="whitespace-nowrap px-3.5 py-2.5 font-mono font-semibold text-slate-900">
+                            {m.mr_id}
+                          </td>
+                          <td className="px-3.5 py-2.5 text-slate-700">
+                            <div className="font-semibold">{m.project_id}</div>
+                            {m.project_name && (
+                              <div className="text-[11px] text-slate-500">
+                                {m.project_name}
+                              </div>
+                            )}
+                          </td>
+                          <td className="px-3.5 py-2.5 text-slate-900">
+                            {m.nama_item}
+                          </td>
+                          <td className="whitespace-nowrap px-3.5 py-2.5 text-right tabular-nums text-slate-700">
+                            {formatQty(m.qty)} {m.satuan}
+                          </td>
+                          <td className="whitespace-nowrap px-3.5 py-2.5 text-right font-semibold tabular-nums text-indigo-700">
+                            {formatQty(String(m.qty_outstanding ?? m.qty))} {m.satuan}
+                          </td>
+                          <td className="whitespace-nowrap px-3.5 py-2.5 font-mono text-slate-600">
+                            {safeStr(m.no_po).trim() || "Belum terbit"}
+                          </td>
+                          <td className="whitespace-nowrap px-3.5 py-2.5 text-center">
+                            <span
+                              className={`inline-flex rounded-full px-2 py-0.5 text-[10px] font-semibold ${statusBadge(
+                                m.status_baku || m.status
+                              )}`}
+                            >
+                              {m.status_baku || m.status}
+                            </span>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+
+            <div className="flex items-center justify-between border-t border-slate-100 bg-slate-50/60 px-6 py-3 text-xs">
+              <span className="text-slate-500">
+                Mode informasi saja — penerbitan PO &amp; harga dikelola di modul PO.
+              </span>
+              <button
+                type="button"
+                onClick={() => setPoQueueOpen(false)}
+                className="rounded-xl border border-slate-200 bg-white px-3.5 py-1.5 font-semibold text-slate-700 hover:bg-slate-50"
+              >
+                Tutup
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Modal Ajukan MR (Multi-Item) */}
       {modalOpen && (
@@ -902,6 +937,7 @@ if (Array.isArray(json?.conversions)) {
               defaultRequester={requester}
               onCancel={() => setModalOpen(false)}
               onSuccess={async () => {
+                setRequester("");
                 setModalOpen(false);
                 await loadData();
               }}
