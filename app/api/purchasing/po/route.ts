@@ -114,7 +114,7 @@ export async function GET() {
       safeGetValues(sheets, SHEET_ID, "MATERIAL_REQUESTS!A1:L500"),
       safeGetValues(sheets, SHEET_ID, "MASTER_VENDOR!A1:Q500"),
       safeGetValues(sheets, SHEET_ID, "LOGISTIK!A1:K500"),
-      safeGetValues(sheets, SHEET_ID, `${PO_TAB}!A1:Q1000`),
+      safeGetValues(sheets, SHEET_ID, `${PO_TAB}!A1:R1000`),
     ]);
 
     const vendors = vendorRows
@@ -128,6 +128,16 @@ export async function GET() {
       }))
       .filter((v) => v.vendor_id && v.nama_vendor);
 
+    const logByPo = new Map<
+      string,
+      {
+        rowNumber: number;
+        log_id: string;
+        no_po: string;
+        vendor_id: string;
+        status_terima: string;
+      }
+    >();
     const logByMr = new Map<
       string,
       {
@@ -138,43 +148,54 @@ export async function GET() {
         status_terima: string;
       }
     >();
+
     for (const [idx, r] of logRows.slice(1).entries()) {
       const mr_id = safeStr(r?.[1]).trim();
+      const no_po = safeStr(r?.[3]).trim();
+      const info = {
+        rowNumber: idx + 2,
+        log_id: safeStr(r?.[0]).trim(),
+        no_po,
+        vendor_id: safeStr(r?.[5]).trim(),
+        status_terima: safeStr(r?.[9]).trim(),
+      };
+      if (no_po && !logByPo.has(no_po)) {
+        logByPo.set(no_po, info);
+      }
       if (mr_id && !logByMr.has(mr_id)) {
-        logByMr.set(mr_id, {
-          rowNumber: idx + 2,
-          log_id: safeStr(r?.[0]).trim(),
-          no_po: safeStr(r?.[3]).trim(),
-          vendor_id: safeStr(r?.[5]).trim(),
-          status_terima: safeStr(r?.[9]).trim(),
-        });
+        logByMr.set(mr_id, info);
       }
     }
 
     const poRegister = poRows
       .slice(1)
-      .map((r, idx) => ({
-        rowNumber: idx + 2,
-        no_po: safeStr(r?.[0]).trim(),
-        pr_id: safeStr(r?.[1]).trim(),
-        mr_id: safeStr(r?.[2]).trim(),
-        project_id: safeStr(r?.[3]).trim(),
-        vendor_id: safeStr(r?.[4]).trim(),
-        kode_item: safeStr(r?.[5]).trim(),
-        qty_po: toNum(r?.[6], 0),
-        harga_satuan: toNum(r?.[7], 0),
-        diskon: toNum(r?.[8], 0),
-        dpp: toNum(r?.[9], 0),
-        ppn_11: toNum(r?.[10], 0),
-        ongkir: toNum(r?.[11], 0),
-        total_po: toNum(r?.[12], 0),
-        tgl_kirim_est: safeStr(r?.[13]).trim(),
-        status_po: safeStr(r?.[14]).trim() || "SUBMITTED",
-        file_url: safeStr(r?.[15]).trim(),
-        created_at: safeStr(r?.[16]).trim(),
-        status_terima:
-          logByMr.get(safeStr(r?.[2]).trim())?.status_terima || "",
-      }))
+      .map((r, idx) => {
+        const no_po = safeStr(r?.[0]).trim();
+        const mr_id = safeStr(r?.[2]).trim();
+        const matchedLog = logByPo.get(no_po) ?? logByMr.get(mr_id);
+        return {
+          rowNumber: idx + 2,
+          no_po,
+          pr_id: safeStr(r?.[1]).trim(),
+          mr_id,
+          project_id: safeStr(r?.[3]).trim(),
+          vendor_id: safeStr(r?.[4]).trim(),
+          kode_item: safeStr(r?.[5]).trim(),
+          qty_po: toNum(r?.[6], 0),
+          harga_satuan: toNum(r?.[7], 0),
+          diskon: toNum(r?.[8], 0),
+          dpp: toNum(r?.[9], 0),
+          ppn_11: toNum(r?.[10], 0),
+          ongkir: toNum(r?.[11], 0),
+          total_po: toNum(r?.[12], 0),
+          tgl_kirim_est: safeStr(r?.[13]).trim(),
+          status_po: safeStr(r?.[14]).trim() || "DRAFT",
+          file_url: safeStr(r?.[15]).trim(),
+          created_at: safeStr(r?.[16]).trim(),
+          audit_log: safeStr(r?.[17]).trim(),
+          status_terima: matchedLog?.status_terima || "",
+        };
+      })
       .filter((p) => p.no_po || p.mr_id);
 
     const poByMr = new Map<string, (typeof poRegister)[number]>();
@@ -220,6 +241,14 @@ export async function GET() {
       normStatus: p.status_po.trim().toUpperCase(),
     }));
 
+    const issuedStatuses = [
+      "ISSUED",
+      "ACKNOWLEDGED",
+      "PARTIALLY_RECEIVED",
+      "RECEIVED",
+      "CLOSED",
+    ];
+
     const summary = {
       mr_ready_po: approvedReadyMrCount,
       po_draft: normalizedPo.filter((p) => p.normStatus === "DRAFT").length,
@@ -227,13 +256,7 @@ export async function GET() {
         ["PENDING_APPROVAL", "SUBMITTED"].includes(p.normStatus)
       ).length,
       po_issued: normalizedPo.filter((p) =>
-        [
-          "ISSUED",
-          "ACKNOWLEDGED",
-          "PARTIALLY_RECEIVED",
-          "RECEIVED",
-          "CLOSED",
-        ].includes(p.normStatus)
+        issuedStatuses.includes(p.normStatus)
       ).length,
       po_in_process: normalizedPo.filter((p) =>
         [
@@ -248,6 +271,9 @@ export async function GET() {
       ).length,
       total_po_value: normalizedPo
         .filter((p) => !["REJECTED", "CANCELLED"].includes(p.normStatus))
+        .reduce((acc, p) => acc + (p.total_po || 0), 0),
+      total_po_issued_value: normalizedPo
+        .filter((p) => issuedStatuses.includes(p.normStatus))
         .reduce((acc, p) => acc + (p.total_po || 0), 0),
       po_not_fully_received: normalizedPo.filter((p) =>
         ["ISSUED", "ACKNOWLEDGED", "PARTIALLY_RECEIVED"].includes(
@@ -288,6 +314,7 @@ export async function POST(req: NextRequest) {
     const project_id = safeStr(body?.project_id).trim();
     const vendor_id = safeStr(body?.vendor_id).trim();
     const mrRowNumber = Number(body?.mrRowNumber);
+    const allowUpdate = Boolean(body?.allowUpdate);
 
     if (!mr_id || !project_id || !vendor_id) {
       return NextResponse.json(
@@ -370,7 +397,7 @@ export async function POST(req: NextRequest) {
     const [vendorRows, logRows, poRows] = await Promise.all([
       safeGetValues(sheets, SHEET_ID, "MASTER_VENDOR!A1:Q500"),
       safeGetValues(sheets, SHEET_ID, "LOGISTIK!A1:K1000"),
-      safeGetValues(sheets, SHEET_ID, `${PO_TAB}!A1:Q1000`),
+      safeGetValues(sheets, SHEET_ID, `${PO_TAB}!A1:R1000`),
     ]);
 
     const vendorRow = vendorRows
@@ -410,6 +437,25 @@ export async function POST(req: NextRequest) {
     const no_po =
       safeStr(body?.no_po).trim() ||
       buildDefaultPoNumber(project_id, existingPoNos);
+
+    let matchedPoRow: number | null = null;
+    poRows.slice(1).forEach((r, idx) => {
+      if (
+        safeStr(r?.[0]).trim().toUpperCase() === no_po.toUpperCase() &&
+        matchedPoRow === null
+      ) {
+        matchedPoRow = idx + 2;
+      }
+    });
+
+    if (matchedPoRow !== null && !allowUpdate) {
+      return NextResponse.json(
+        {
+          error: `Nomor PO ${no_po} sudah terdaftar di ${PO_TAB}. Gunakan nomor PO lain atau aktifkan mode revisi.`,
+        },
+        { status: 409 }
+      );
+    }
 
     const pr_id = safeStr(body?.pr_id).trim();
     const kode_item =
@@ -456,7 +502,7 @@ export async function POST(req: NextRequest) {
     const tgl_kirim_est = safeStr(
       body?.tgl_kirim_est ?? body?.tgl_kirim
     ).trim();
-    const status_po = safeStr(body?.status_po).trim() || "DRAFT";
+    const status_po = (safeStr(body?.status_po).trim() || "DRAFT").toUpperCase();
     const file_url = safeStr(body?.file_url).trim();
     const created_at = new Date().toISOString();
 
@@ -480,13 +526,6 @@ export async function POST(req: NextRequest) {
       created_at,
     ];
 
-    let matchedPoRow: number | null = null;
-    poRows.slice(1).forEach((r, idx) => {
-      if (safeStr(r?.[0]).trim() === no_po && matchedPoRow === null) {
-        matchedPoRow = idx + 2;
-      }
-    });
-
     if (matchedPoRow !== null) {
       await sheets.spreadsheets.values.update({
         spreadsheetId: SHEET_ID,
@@ -499,6 +538,7 @@ export async function POST(req: NextRequest) {
         spreadsheetId: SHEET_ID,
         range: `${PO_TAB}!A:Q`,
         valueInputOption: "USER_ENTERED",
+        insertDataOption: "INSERT_ROWS",
         requestBody: { values: [poRowValues] },
       });
     }
@@ -524,91 +564,105 @@ export async function POST(req: NextRequest) {
         spreadsheetId: SHEET_ID,
         range: `${PO_ITEMS_TAB}!A:M`,
         valueInputOption: "USER_ENTERED",
+        insertDataOption: "INSERT_ROWS",
         requestBody: { values: itemRows },
       });
     } catch {
       // Lewati jika tab PO_ITEMS belum tersedia
     }
 
-    let matchedRowNumber: number | null = null;
+    // Jangan sinkronkan ke LOGISTIK atau kunci MR=ORDERED saat masih DRAFT
     let matchedLogId = "";
-    logRows.slice(1).forEach((r, idx) => {
-      if (safeStr(r?.[1]).trim() === mr_id && matchedRowNumber === null) {
-        matchedRowNumber = idx + 2;
-        matchedLogId = safeStr(r?.[0]).trim();
+    const isDraft = status_po === "DRAFT";
+
+    if (!isDraft) {
+      let matchedRowNumber: number | null = null;
+      logRows.slice(1).forEach((r, idx) => {
+        const logPo = safeStr(r?.[3]).trim();
+        const logMr = safeStr(r?.[1]).trim();
+        if (
+          (logPo && logPo.toUpperCase() === no_po.toUpperCase()) ||
+          (!logPo && logMr === mr_id)
+        ) {
+          if (matchedRowNumber === null) {
+            matchedRowNumber = idx + 2;
+            matchedLogId = safeStr(r?.[0]).trim();
+          }
+        }
+      });
+
+      const defaultStatusTerima = `PO ${status_po} (Tgl PO: ${created_at.slice(
+        0,
+        10
+      )}) - Belum Ada SJ/GR`;
+
+      if (matchedRowNumber !== null) {
+        const existingLog = logRows[matchedRowNumber - 1] ?? [];
+        const existingStatusTerima = safeStr(existingLog[9]).trim();
+        const status_terima =
+          safeStr(body?.status_terima).trim() ||
+          (isFinalOrReceivingStatus(existingStatusTerima)
+            ? existingStatusTerima
+            : defaultStatusTerima);
+
+        await sheets.spreadsheets.values.update({
+          spreadsheetId: SHEET_ID,
+          range: `LOGISTIK!C${matchedRowNumber}:K${matchedRowNumber}`,
+          valueInputOption: "USER_ENTERED",
+          requestBody: {
+            values: [
+              [
+                project_id,
+                no_po,
+                safeStr(existingLog[4]).trim(),
+                vendor_id,
+                tgl_kirim_est,
+                safeStr(existingLog[7]).trim(),
+                safeStr(existingLog[8]).trim(),
+                status_terima,
+                file_url || safeStr(existingLog[10]).trim(),
+              ],
+            ],
+          },
+        });
+      } else {
+        matchedLogId = generateNextLogId(existingLogIds);
+        const status_terima =
+          safeStr(body?.status_terima).trim() || defaultStatusTerima;
+
+        await sheets.spreadsheets.values.append({
+          spreadsheetId: SHEET_ID,
+          range: "LOGISTIK!A:K",
+          valueInputOption: "USER_ENTERED",
+          insertDataOption: "INSERT_ROWS",
+          requestBody: {
+            values: [
+              [
+                matchedLogId,
+                mr_id,
+                project_id,
+                no_po,
+                "",
+                vendor_id,
+                tgl_kirim_est,
+                "",
+                "",
+                status_terima,
+                file_url,
+              ],
+            ],
+          },
+        });
       }
-    });
 
-    const defaultStatusTerima = `PO Terbit (Tgl PO: ${created_at.slice(
-      0,
-      10
-    )}) - Belum Ada SJ/GR`;
-
-    if (matchedRowNumber !== null) {
-      const existingLog = logRows[matchedRowNumber - 1] ?? [];
-      const existingStatusTerima = safeStr(existingLog[9]).trim();
-      const status_terima =
-        safeStr(body?.status_terima).trim() ||
-        (isFinalOrReceivingStatus(existingStatusTerima)
-          ? existingStatusTerima
-          : defaultStatusTerima);
-
-      await sheets.spreadsheets.values.update({
-        spreadsheetId: SHEET_ID,
-        range: `LOGISTIK!C${matchedRowNumber}:K${matchedRowNumber}`,
-        valueInputOption: "USER_ENTERED",
-        requestBody: {
-          values: [
-            [
-              project_id,
-              no_po,
-              safeStr(existingLog[4]).trim(),
-              vendor_id,
-              tgl_kirim_est,
-              safeStr(existingLog[7]).trim(),
-              safeStr(existingLog[8]).trim(),
-              status_terima,
-              file_url || safeStr(existingLog[10]).trim(),
-            ],
-          ],
-        },
-      });
-    } else {
-      matchedLogId = generateNextLogId(existingLogIds);
-      const status_terima =
-        safeStr(body?.status_terima).trim() || defaultStatusTerima;
-
-      await sheets.spreadsheets.values.append({
-        spreadsheetId: SHEET_ID,
-        range: "LOGISTIK!A:K",
-        valueInputOption: "USER_ENTERED",
-        requestBody: {
-          values: [
-            [
-              matchedLogId,
-              mr_id,
-              project_id,
-              no_po,
-              "",
-              vendor_id,
-              tgl_kirim_est,
-              "",
-              "",
-              status_terima,
-              file_url,
-            ],
-          ],
-        },
-      });
-    }
-
-    if (Number.isInteger(mrRowNumber) && mrRowNumber >= 2) {
-      await sheets.spreadsheets.values.update({
-        spreadsheetId: SHEET_ID,
-        range: `MATERIAL_REQUESTS!H${mrRowNumber}`,
-        valueInputOption: "USER_ENTERED",
-        requestBody: { values: [["ORDERED"]] },
-      });
+      if (Number.isInteger(mrRowNumber) && mrRowNumber >= 2) {
+        await sheets.spreadsheets.values.update({
+          spreadsheetId: SHEET_ID,
+          range: `MATERIAL_REQUESTS!H${mrRowNumber}`,
+          valueInputOption: "USER_ENTERED",
+          requestBody: { values: [["ORDERED"]] },
+        });
+      }
     }
 
     return NextResponse.json(
@@ -616,6 +670,7 @@ export async function POST(req: NextRequest) {
         ok: true,
         tab_po: PO_TAB,
         no_po,
+        status_po,
         log_id: matchedLogId,
         mr_id,
         vendor_id,
