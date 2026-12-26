@@ -10,6 +10,14 @@ function safeStr(v: unknown): string {
   return typeof v === "string" ? v.trim() : v == null ? "" : String(v).trim();
 }
 
+function normStatus(raw: string): string {
+  const s = safeStr(raw).toUpperCase();
+  if (!s || s === "PENDING" || s === "PENDING REVIEW" || s === "PENDING_REVIEW") {
+    return "PENDING_REVIEW";
+  }
+  return s;
+}
+
 export async function POST(req: NextRequest) {
   try {
     if (!SHEET_ID) {
@@ -24,11 +32,20 @@ export async function POST(req: NextRequest) {
     const mrId = safeStr(body?.mr_id);
     const action = safeStr(body?.action).toUpperCase(); // "APPROVED" | "REJECTED" | "PENDING"
     const note = safeStr(body?.note);
-    const actor = safeStr(body?.actor) || "Purchasing/Approver";
+    const actor = safeStr(body?.actor);
+    const expectedStatus = safeStr(body?.expectedStatus);
+    const allowEmptyNeedBy = Boolean(body?.allowEmptyNeedBy);
 
     if (!["APPROVED", "REJECTED", "PENDING"].includes(action)) {
       return NextResponse.json(
         { error: "Action status tidak valid." },
+        { status: 400 }
+      );
+    }
+
+    if (!actor) {
+      return NextResponse.json(
+        { error: "Nama approver wajib diisi." },
         { status: 400 }
       );
     }
@@ -68,9 +85,55 @@ export async function POST(req: NextRequest) {
     }
 
     const existing = rows[targetRow - 1] ?? [];
+    const currentRawStatus = safeStr(existing[7]) || "PENDING_REVIEW";
+    const currentStatus = normStatus(currentRawStatus);
+
+    // 1. Cegah double approval bersamaan (Optimistic Concurrency Check)
+    if (expectedStatus && currentStatus !== normStatus(expectedStatus)) {
+      return NextResponse.json(
+        {
+          error: `Status MR sudah berubah menjadi ${currentStatus} oleh pengguna lain. Silakan refresh data.`,
+          currentStatus,
+        },
+        { status: 409 }
+      );
+    }
+
+    // Jika bukan dari PENDING_REVIEW, tolak approval/reject ulang agar tidak dobel
+    if (
+      (action === "APPROVED" || action === "REJECTED") &&
+      !["PENDING_REVIEW", "SUBMITTED", "UNDER_REVIEW"].includes(currentStatus)
+    ) {
+      return NextResponse.json(
+        {
+          error: `MR sudah berstatus ${currentStatus} dan tidak bisa diproses ulang.`,
+          currentStatus,
+        },
+        { status: 409 }
+      );
+    }
+
+    // 2. Guard Need-by Date (kolom J = index 9)
+    const needByDate = safeStr(existing[9]);
+    if (action === "APPROVED" && !needByDate) {
+      if (!allowEmptyNeedBy || !note) {
+        return NextResponse.json(
+          {
+            error:
+              "Tanggal dibutuhkan (Need-by Date) masih kosong. Lengkapi tanggal terlebih dahulu, atau centang pengecualian dan isi alasannya.",
+          },
+          { status: 400 }
+        );
+      }
+    }
+
     const oldCatatan = safeStr(existing[11]);
     const stamp = new Date().toISOString().slice(0, 16).replace("T", " ");
-    const auditEntry = `[${action} by ${actor} @ ${stamp}${
+    const exceptionTag =
+      action === "APPROVED" && !needByDate && allowEmptyNeedBy
+        ? " [PENGECUALIAN NEED-BY KOSONG]"
+        : "";
+    const auditEntry = `[${currentStatus}->${action} by ${actor} @ ${stamp}${exceptionTag}${
       note ? `: ${note}` : ""
     }]`;
     const nextCatatan = oldCatatan ? `${oldCatatan} | ${auditEntry}` : auditEntry;
@@ -95,7 +158,10 @@ export async function POST(req: NextRequest) {
       ok: true,
       mr_id: mrId || safeStr(existing[0]),
       rowNumber: targetRow,
+      previousStatus: currentStatus,
       status: action,
+      approver: actor,
+      decidedAt: stamp,
       catatan: nextCatatan,
     });
   } catch (err) {
