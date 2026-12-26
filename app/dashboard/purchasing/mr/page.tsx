@@ -77,8 +77,8 @@ type MrDocumentGroup = {
   total_qty_received: number;
 };
 
-type MrTab = "ALL" | "REVIEW" | "READY_PO" | "IN_PROCESS" | "HISTORY";
-type QuickFlag = "NONE" | "OVERDUE" | "PARTIAL";
+type MrTabGroupKey = "REVIEW" | "READY_PO" | "IN_PROCESS" | "HISTORY";
+type MrView = "ALL" | MrTabGroupKey | "OVERDUE" | "PARTIAL";
 
 type MasterItemOption = {
   kode_item?: string;
@@ -98,7 +98,7 @@ type MrSummary = {
   partial: number;
 };
 
-const TAB_GROUPS: Record<Exclude<MrTab, "ALL">, string[]> = {
+const TAB_GROUPS: Record<MrTabGroupKey, string[]> = {
   REVIEW: ["PENDING", "PENDING_REVIEW", "SUBMITTED", "UNDER_REVIEW", ""],
   READY_PO: ["APPROVED", "READY_FOR_PO"],
   IN_PROCESS: [
@@ -193,8 +193,7 @@ function MaterialRequestContent() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const [activeTab, setActiveTab] = useState<MrTab>("ALL");
-  const [quickFlag, setQuickFlag] = useState<QuickFlag>("NONE");
+  const [activeView, setActiveView] = useState<MrView>("ALL");
   const [search, setSearch] = useState("");
   const [projectFilter, setProjectFilter] = useState("ALL");
   const [requesterFilter, setRequesterFilter] = useState("ALL");
@@ -289,9 +288,9 @@ function MaterialRequestContent() {
     const qMrId = safeStr(searchParams.get("mr_id")).trim();
     if (qStatus) {
       if (["PENDING", "PENDING_REVIEW", "SUBMITTED"].includes(qStatus)) {
-        setActiveTab("REVIEW");
+        setActiveView("REVIEW");
       } else if (["APPROVED", "READY_FOR_PO"].includes(qStatus)) {
-        setActiveTab("READY_PO");
+        setActiveView("READY_PO");
       } else if (
         [
           "ORDERED",
@@ -301,11 +300,11 @@ function MaterialRequestContent() {
           "PARTIALLY_RECEIVED",
         ].includes(qStatus)
       ) {
-        setActiveTab("IN_PROCESS");
+        setActiveView("IN_PROCESS");
       } else if (
         ["RECEIVED", "CLOSED", "REJECTED", "CANCELLED"].includes(qStatus)
       ) {
-        setActiveTab("HISTORY");
+        setActiveView("HISTORY");
       }
     }
     if (qMrId) {
@@ -397,12 +396,19 @@ function MaterialRequestContent() {
       READY_PO: 0,
       IN_PROCESS: 0,
       HISTORY: 0,
+      OVERDUE: 0,
+      PARTIAL: 0,
     };
     for (const doc of mrDocuments) {
       if (TAB_GROUPS.REVIEW.includes(doc.status_baku)) counts.REVIEW++;
       else if (TAB_GROUPS.READY_PO.includes(doc.status_baku)) counts.READY_PO++;
       else if (TAB_GROUPS.IN_PROCESS.includes(doc.status_baku)) counts.IN_PROCESS++;
       else if (TAB_GROUPS.HISTORY.includes(doc.status_baku)) counts.HISTORY++;
+
+      if (doc.is_overdue) counts.OVERDUE++;
+      if (doc.items.some((i) => i.fulfillment_status === "PARTIAL")) {
+        counts.PARTIAL++;
+      }
     }
     return counts;
   }, [mrDocuments]);
@@ -429,7 +435,19 @@ function MaterialRequestContent() {
   const filteredDocs = useMemo(() => {
     const q = search.trim().toLowerCase();
     return mrDocuments.filter((doc) => {
-      if (activeTab !== "ALL" && !TAB_GROUPS[activeTab].includes(doc.status_baku)) {
+      if (activeView === "OVERDUE" && !doc.is_overdue) return false;
+      if (
+        activeView === "PARTIAL" &&
+        !doc.items.some((i) => i.fulfillment_status === "PARTIAL")
+      ) {
+        return false;
+      }
+      if (
+        activeView !== "ALL" &&
+        activeView !== "OVERDUE" &&
+        activeView !== "PARTIAL" &&
+        !TAB_GROUPS[activeView].includes(doc.status_baku)
+      ) {
         return false;
       }
       if (projectFilter !== "ALL" && doc.project_id !== projectFilter) return false;
@@ -438,13 +456,6 @@ function MaterialRequestContent() {
       }
       if (dateFrom && doc.tanggal < dateFrom) return false;
       if (dateTo && doc.tanggal > dateTo) return false;
-      if (quickFlag === "OVERDUE" && !doc.is_overdue) return false;
-      if (
-        quickFlag === "PARTIAL" &&
-        !doc.items.some((i) => i.fulfillment_status === "PARTIAL")
-      ) {
-        return false;
-      }
       if (!q) return true;
       const itemText = doc.items
         .map((i) => `${i.nama_item} ${i.catatan ?? ""}`)
@@ -463,12 +474,11 @@ function MaterialRequestContent() {
     });
   }, [
     mrDocuments,
-    activeTab,
+    activeView,
     projectFilter,
     requesterFilter,
     dateFrom,
     dateTo,
-    quickFlag,
     search,
   ]);
 
@@ -487,12 +497,11 @@ function MaterialRequestContent() {
   useEffect(() => {
     setPage(1);
   }, [
-    activeTab,
+    activeView,
     projectFilter,
     requesterFilter,
     dateFrom,
     dateTo,
-    quickFlag,
     search,
     pageSize,
   ]);
@@ -537,7 +546,7 @@ function MaterialRequestContent() {
         tgl_dibutuhkan: m.tgl_dibutuhkan || "",
         catatan: m.catatan || "",
       })),
-      `Tab: ${activeTab} · Proyek: ${projectFilter}`
+      `View: ${activeView} · Proyek: ${projectFilter}`
     );
   }
 
@@ -600,6 +609,16 @@ function MaterialRequestContent() {
       setUpdatingStatus(false);
     }
   }
+
+  const viewButtons: { key: MrView; label: string; count: number }[] = [
+    { key: "ALL", label: "Semua MR", count: tabCounts.ALL },
+    { key: "REVIEW", label: "Perlu Review", count: tabCounts.REVIEW },
+    { key: "READY_PO", label: "Siap PO", count: tabCounts.READY_PO },
+    { key: "IN_PROCESS", label: "Dalam Proses", count: tabCounts.IN_PROCESS },
+    { key: "HISTORY", label: "Riwayat", count: tabCounts.HISTORY },
+    { key: "OVERDUE", label: "Overdue", count: summary?.overdue ?? tabCounts.OVERDUE },
+    { key: "PARTIAL", label: "Parsial", count: summary?.partial ?? tabCounts.PARTIAL },
+  ];
 
   return (
     <section className="space-y-6">
@@ -704,89 +723,44 @@ function MaterialRequestContent() {
         ))}
       </div>
 
-      {/* Tab ERP + Quick Flags Sejajar */}
+      {/* Tab & Quick View Sejajar (Exclusive: klik 1 menutup yang lain) */}
       <div className="flex flex-wrap items-center gap-2">
-        {(
-          [
-            { key: "ALL", label: "Semua MR", count: tabCounts.ALL },
-            { key: "REVIEW", label: "Perlu Review", count: tabCounts.REVIEW },
-            { key: "READY_PO", label: "Siap PO", count: tabCounts.READY_PO },
-            { key: "IN_PROCESS", label: "Dalam Proses", count: tabCounts.IN_PROCESS },
-            { key: "HISTORY", label: "Riwayat", count: tabCounts.HISTORY },
-          ] as const
-        ).map((t) => (
-          <button
-            key={t.key}
-            type="button"
-            onClick={() => setActiveTab(t.key)}
-            className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition ${
-              activeTab === t.key
-                ? "bg-slate-900 text-white"
-                : "border border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
-            }`}
-          >
-            {t.label}
-            <span
-              className={`rounded-full px-1.5 py-0.5 text-[10px] tabular-nums ${
-                activeTab === t.key
-                  ? "bg-white/20 text-white"
-                  : "bg-slate-100 text-slate-600"
-              }`}
-            >
-              {t.count}
-            </span>
-          </button>
-        ))}
+        {viewButtons.map((t) => {
+          const active = activeView === t.key;
+          const isOverdue = t.key === "OVERDUE";
+          const isPartial = t.key === "PARTIAL";
 
-        <span className="mx-1 hidden h-5 w-px bg-slate-200 sm:inline-block" />
-
-        <button
-          type="button"
-          aria-pressed={quickFlag === "OVERDUE"}
-          onClick={() =>
-            setQuickFlag((prev) => (prev === "OVERDUE" ? "NONE" : "OVERDUE"))
-          }
-          className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition ${
-            quickFlag === "OVERDUE"
+          const btnClass = active
+            ? isOverdue
               ? "border-rose-600 bg-rose-600 text-white"
-              : "border-rose-200 bg-rose-50/70 text-rose-700 hover:bg-rose-100"
-          }`}
-        >
-          Overdue
-          <span
-            className={`rounded-full px-1.5 py-0.5 text-[10px] tabular-nums ${
-              quickFlag === "OVERDUE"
-                ? "bg-white/20 text-white"
-                : "bg-rose-100 text-rose-800"
-            }`}
-          >
-            {summary?.overdue ?? 0}
-          </span>
-        </button>
+              : isPartial
+                ? "border-indigo-600 bg-indigo-600 text-white"
+                : "border-slate-900 bg-slate-900 text-white"
+            : isOverdue
+              ? "border-rose-200 bg-rose-50/70 text-rose-700 hover:bg-rose-100"
+              : isPartial
+                ? "border-indigo-200 bg-indigo-50/70 text-indigo-700 hover:bg-indigo-100"
+                : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50";
 
-        <button
-          type="button"
-          aria-pressed={quickFlag === "PARTIAL"}
-          onClick={() =>
-            setQuickFlag((prev) => (prev === "PARTIAL" ? "NONE" : "PARTIAL"))
-          }
-          className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition ${
-            quickFlag === "PARTIAL"
-              ? "border-indigo-600 bg-indigo-600 text-white"
-              : "border-indigo-200 bg-indigo-50/70 text-indigo-700 hover:bg-indigo-100"
-          }`}
-        >
-          Parsial
-          <span
-            className={`rounded-full px-1.5 py-0.5 text-[10px] tabular-nums ${
-              quickFlag === "PARTIAL"
-                ? "bg-white/20 text-white"
-                : "bg-indigo-100 text-indigo-800"
-            }`}
-          >
-            {summary?.partial ?? 0}
-          </span>
-        </button>
+          return (
+            <button
+              key={t.key}
+              type="button"
+              aria-pressed={active}
+              onClick={() => setActiveView(t.key)}
+              className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-semibold transition ${btnClass}`}
+            >
+              {t.label}
+              <span
+                className={`rounded-full px-1.5 py-0.5 text-[10px] tabular-nums ${
+                  active ? "bg-white/20 text-white" : "bg-black/5 text-current"
+                }`}
+              >
+                {t.count}
+              </span>
+            </button>
+          );
+        })}
       </div>
 
       {/* Filter Bar */}
