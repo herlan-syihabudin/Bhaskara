@@ -11,7 +11,7 @@ const TAB_LOG = (process.env.GS_TAB_LOGISTIK || "LOGISTIK").trim();
 const TAB_GR_ITEMS = (process.env.GS_TAB_GR_ITEMS || "GR_ITEMS").trim();
 const TAB_INV = (process.env.GS_TAB_INVOICE || "INVOICE_VERIFY").trim();
 const TAB_VENDOR = (process.env.GS_TAB_VENDOR || "MASTER_VENDOR").trim();
-const TAB_PROJECT = (process.env.GS_TAB_PROJECT || "MASTER_PROJECT").trim();
+const TAB_PROJECT = (process.env.GS_TAB_PROJECTS || "PROJECTS").trim();
 
 const PROJECT_LABELS: Record<string, string> = {
   "PRJ-DCI": "Proyek DCI",
