@@ -142,6 +142,7 @@ function MaterialRequestContent() {
   const [actor, setActor] = useState("");
   const [reviewNote, setReviewNote] = useState("");
   const [updatingStatus, setUpdatingStatus] = useState(false);
+  const [allowEmptyNeedBy, setAllowEmptyNeedBy] = useState(false);
 
   const [tanggal, setTanggal] = useState(
     () => new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Jakarta" })
@@ -426,6 +427,16 @@ function MaterialRequestContent() {
       setError("Alasan penolakan wajib diisi.");
       return;
     }
+    if (
+      action === "APPROVED" &&
+      !safeStr(detailMr.tgl_dibutuhkan).trim() &&
+      !allowEmptyNeedBy
+    ) {
+      setError(
+        "Tanggal Dibutuhkan kosong. Centang pengecualian Need-by Date atau lengkapi dulu."
+      );
+      return;
+    }
     const confirmed = window.confirm(
       action === "APPROVED"
         ? `Setujui Material Request ${detailMr.mr_id}?`
@@ -444,6 +455,8 @@ function MaterialRequestContent() {
           action,
           actor: actor.trim(),
           note: reviewNote.trim(),
+          expectedStatus: detailMr.status_baku || detailMr.status,
+          allowEmptyNeedBy,
         }),
       });
       const json = await res.json().catch(() => ({}));
@@ -454,6 +467,7 @@ function MaterialRequestContent() {
       }
       setDetailMr(null);
       setReviewNote("");
+      setAllowEmptyNeedBy(false);
       await loadData();
     } catch (err) {
       setError(
@@ -798,6 +812,7 @@ function MaterialRequestContent() {
                             type="button"
                             onClick={() => {
                               setReviewNote("");
+                              setAllowEmptyNeedBy(false);
                               setDetailMr(m);
                             }}
                             className="inline-flex h-8 items-center gap-1 rounded-lg border border-slate-200 px-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
@@ -1134,6 +1149,21 @@ function MaterialRequestContent() {
                     className="mt-1 w-full rounded-xl border border-slate-200 p-3 text-sm"
                   />
                 </label>
+                {!safeStr(detailMr.tgl_dibutuhkan).trim() && (
+                  <label className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">
+                    <input
+                      type="checkbox"
+                      checked={allowEmptyNeedBy}
+                      onChange={(e) => setAllowEmptyNeedBy(e.target.checked)}
+                      className="mt-0.5 rounded border-amber-300"
+                    />
+                    <span>
+                      <strong>Need-by Date masih kosong.</strong> Centang untuk
+                      menyetujui dengan pengecualian (wajib isi alasan di kolom
+                      catatan di atas).
+                    </span>
+                  </label>
+                )}
                 <div className="flex flex-wrap justify-end gap-2">
                   <button
                     type="button"
@@ -1172,7 +1202,7 @@ function MaterialRequestContent() {
                   >
                     Lanjut ke Purchase Order
                     <ArrowUpRight className="h-4 w-4" />
-                  </Link>
+                  </button>
                 </div>
               )}
           </div>
