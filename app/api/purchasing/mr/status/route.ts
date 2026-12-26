@@ -23,9 +23,18 @@ export async function POST(req: NextRequest) {
     const note = safeStr(body?.note);
     const actor = safeStr(body?.actor) || "Purchasing/Approver";
 
-    if (!["APPROVED", "REJECTED", "PENDING"].includes(action)) {
+        if (!["APPROVED", "REJECTED", "PENDING"].includes(action)) {
       return NextResponse.json({ error: "Action status tidak valid." }, { status: 400 });
     }
+
+    if (action === "REJECTED" && !note) {
+      return NextResponse.json(
+        { error: "Alasan penolakan wajib diisi." },
+        { status: 400 }
+      );
+    }
+
+    const sheets = getSheets();
 
     const sheets = getSheets();
     const res = await sheets.spreadsheets.values.get({
