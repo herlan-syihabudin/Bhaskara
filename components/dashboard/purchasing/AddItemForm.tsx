@@ -23,7 +23,7 @@ const INPUT_CLASS =
 
 function formatRp(val: number | null) {
   if (val === null || !Number.isFinite(val)) return "—";
-  return `Rp${val.toLocaleString("id-ID")}`;
+  return `Rp${Math.round(val).toLocaleString("id-ID")}`;
 }
 
 const PPN_PERCENT = (EFFECTIVE_PPN_RATE * 100).toFixed(0);
@@ -112,6 +112,10 @@ export function AddItemForm({ onSuccess }: { onSuccess?: () => void }) {
     }
 
     const finalSatuanPembelian = satuanPembelian || satuanUtama;
+    const hargaDasarRounded =
+      calc.hargaDasar === null ? null : Math.round(calc.hargaDasar);
+    const includePpnRounded =
+      calc.totalIncludePpn === null ? null : Math.round(calc.totalIncludePpn);
 
     setLoading(true);
     setFeedback(null);
@@ -128,8 +132,8 @@ export function AddItemForm({ onSuccess }: { onSuccess?: () => void }) {
           brand,
           satuanUtama,
           satuanPembelian: finalSatuanPembelian,
-          estimasiHargaStandar: calc.hargaDasar,
-          estimasiHargaIncludePpn: calc.totalIncludePpn,
+          estimasiHargaStandar: hargaDasarRounded,
+          estimasiHargaIncludePpn: includePpnRounded,
           ppnEfektifPersen: EFFECTIVE_PPN_RATE * 100,
           perlakuanHarga: priceTaxMode,
           catatanHarga,
@@ -140,6 +144,13 @@ export function AddItemForm({ onSuccess }: { onSuccess?: () => void }) {
 
       const data = await res.json();
       if (!res.ok) {
+        if (res.status === 409 && data?.duplicate) {
+          setFeedback({
+            type: "error",
+            text: `${data.error || "Item duplikat terdeteksi."} (${data.duplicate.kodeItem})`,
+          });
+          return;
+        }
         setFeedback({
           type: "error",
           text: data.error || "Gagal menyimpan Item Master.",
