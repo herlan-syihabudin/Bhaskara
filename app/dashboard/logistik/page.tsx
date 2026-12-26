@@ -5,6 +5,7 @@ import {
   AlertTriangle,
   ArrowUpRight,
   CheckCircle2,
+  Clock,
   PackageCheck,
   ShoppingCart,
   Truck,
@@ -14,11 +15,23 @@ import KpiCard from "@/components/dashboard/KpiCard";
 
 export const dynamic = "force-dynamic";
 
+type ProjectLogisticsStatus =
+  | "WAITING_DELIVERY"
+  | "IN_TRANSIT"
+  | "PARTIALLY_RECEIVED"
+  | "RECEIVED"
+  | "CANCELLED";
+
 type LogistikSummaryItem = {
   project_id: string;
   project_name?: string;
   totalItem: number;
   status: string;
+  statusKode: ProjectLogisticsStatus;
+  waitingCount: number;
+  transitCount: number;
+  partialCount: number;
+  receivedCount: number;
   lastUpdate?: string;
 };
 
@@ -26,33 +39,88 @@ function safeStr(v: unknown): string {
   return typeof v === "string" ? v : v == null ? "" : String(v);
 }
 
-function normalizeStatus(status: unknown) {
-  return safeStr(status).trim().toUpperCase() || "PENDING";
+function classifyRowBucket(row: {
+  status_kode?: string;
+  status_terima?: string;
+  status?: string;
+  no_sj?: string;
+  status_po?: string;
+}): ProjectLogisticsStatus {
+  const kode = safeStr(row.status_kode).trim().toUpperCase();
+  if (
+    kode === "WAITING_DELIVERY" ||
+    kode === "IN_TRANSIT" ||
+    kode === "PARTIALLY_RECEIVED" ||
+    kode === "RECEIVED" ||
+    kode === "CANCELLED"
+  ) {
+    return kode;
+  }
+
+  const poUpper = safeStr(row.status_po).trim().toUpperCase();
+  if (poUpper === "CANCELLED" || poUpper === "BATAL") return "CANCELLED";
+
+  const st = safeStr(row.status_terima || row.status).trim().toUpperCase();
+  if (st.includes("PARTIAL")) return "PARTIALLY_RECEIVED";
+  if (
+    st.includes("RECEIVED") ||
+    st.includes("DELIVERED") ||
+    st.includes("DITERIMA") ||
+    st.includes("SELESAI")
+  ) {
+    return "RECEIVED";
+  }
+  if (safeStr(row.no_sj).trim() || st.includes("TRANSIT") || st.includes("DELIVERY")) {
+    return "IN_TRANSIT";
+  }
+  return "WAITING_DELIVERY";
 }
 
-function classifyProjectStatus(statuses: string[]): string {
-  const upper = statuses.map((s) => s.toUpperCase());
-  if (upper.length === 0) return "PENDING";
+function aggregateProjectStatus(buckets: ProjectLogisticsStatus[]): {
+  statusKode: ProjectLogisticsStatus;
+  waitingCount: number;
+  transitCount: number;
+  partialCount: number;
+  receivedCount: number;
+} {
+  let waitingCount = 0;
+  let transitCount = 0;
+  let partialCount = 0;
+  let receivedCount = 0;
+  let cancelledCount = 0;
 
-  const isDone = (s: string) =>
-    s.includes("RECEIVED") ||
-    s.includes("DELIVERED") ||
-    s.includes("DITERIMA") ||
-    s.includes("DONE") ||
-    s.includes("SELESAI");
+  for (const b of buckets) {
+    if (b === "WAITING_DELIVERY") waitingCount += 1;
+    else if (b === "IN_TRANSIT") transitCount += 1;
+    else if (b === "PARTIALLY_RECEIVED") partialCount += 1;
+    else if (b === "RECEIVED") receivedCount += 1;
+    else if (b === "CANCELLED") cancelledCount += 1;
+  }
 
-  const isTransit = (s: string) =>
-    s.includes("ON_DELIVERY") ||
-    s.includes("ON DELIVERY") ||
-    s.includes("PARTIAL") ||
-    s.includes("ORDERED") ||
-    s.includes("PO_ISSUED") ||
-    s.includes("PO TERBIT") ||
-    isDone(s);
+  const total = buckets.length;
+  let statusKode: ProjectLogisticsStatus = "WAITING_DELIVERY";
 
-  if (upper.every(isDone)) return "RECEIVED";
-  if (upper.some(isTransit)) return "ON DELIVERY";
-  return "PENDING";
+  if (total === 0) {
+    statusKode = "WAITING_DELIVERY";
+  } else if (cancelledCount === total) {
+    statusKode = "CANCELLED";
+  } else if (receivedCount + cancelledCount === total) {
+    statusKode = "RECEIVED";
+  } else if (partialCount > 0 || (receivedCount > 0 && (waitingCount > 0 || transitCount > 0))) {
+    statusKode = "PARTIALLY_RECEIVED";
+  } else if (transitCount > 0) {
+    statusKode = "IN_TRANSIT";
+  } else {
+    statusKode = "WAITING_DELIVERY";
+  }
+
+  return {
+    statusKode,
+    waitingCount,
+    transitCount,
+    partialCount,
+    receivedCount,
+  };
 }
 
 async function getLogistikSummary(): Promise<{
@@ -95,17 +163,18 @@ async function getLogistikSummary(): Promise<{
       }
     }
 
-    if (Array.isArray(json)) {
-      return { data: json, error: null };
-    }
+    const rawItems = Array.isArray(json)
+      ? json
+      : Array.isArray(json?.items)
+      ? json.items
+      : [];
 
-    const rawItems = Array.isArray(json?.items) ? json.items : [];
     const grouped = new Map<
       string,
       {
         project_id: string;
         project_name: string;
-        statuses: string[];
+        buckets: ProjectLogisticsStatus[];
         count: number;
         lastUpdate: string;
       }
@@ -117,16 +186,16 @@ async function getLogistikSummary(): Promise<{
       const key = pid.toLowerCase();
       const entry = grouped.get(key) ?? {
         project_id: pid,
-        project_name:
-          safeStr(r?.project_name).trim() || projectMap.get(key) || "",
-        statuses: [],
+        project_name: safeStr(r?.project_name).trim() || projectMap.get(key) || "",
+        buckets: [],
         count: 0,
         lastUpdate: "",
       };
+
       entry.count += 1;
-      const st = safeStr(r?.status_terima || r?.status).trim();
-      if (st) entry.statuses.push(st);
-      const dt = safeStr(r?.tgl_terima || r?.tgl_kirim).trim();
+      entry.buckets.push(classifyRowBucket(r));
+
+      const dt = safeStr(r?.tgl_terima || r?.tgl_kirim || r?.lastUpdate).trim();
       if (dt && (!entry.lastUpdate || dt > entry.lastUpdate)) {
         entry.lastUpdate = dt;
       }
@@ -134,13 +203,21 @@ async function getLogistikSummary(): Promise<{
     }
 
     const summary: LogistikSummaryItem[] = Array.from(grouped.values())
-      .map((v) => ({
-        project_id: v.project_id,
-        project_name: v.project_name,
-        totalItem: v.count,
-        status: classifyProjectStatus(v.statuses),
-        lastUpdate: v.lastUpdate,
-      }))
+      .map((v) => {
+        const agg = aggregateProjectStatus(v.buckets);
+        return {
+          project_id: v.project_id,
+          project_name: v.project_name,
+          totalItem: v.count,
+          status: agg.statusKode.replace("_", " "),
+          statusKode: agg.statusKode,
+          waitingCount: agg.waitingCount,
+          transitCount: agg.transitCount,
+          partialCount: agg.partialCount,
+          receivedCount: agg.receivedCount,
+          lastUpdate: v.lastUpdate,
+        };
+      })
       .sort((a, b) =>
         (a.project_name || a.project_id).localeCompare(
           b.project_name || b.project_id,
@@ -160,53 +237,68 @@ async function getLogistikSummary(): Promise<{
   }
 }
 
-function getStatusBadge(status: string) {
-  if (status === "RECEIVED" || status === "DONE" || status === "SELESAI") {
-    return "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200";
+function getStatusBadge(statusKode: ProjectLogisticsStatus) {
+  switch (statusKode) {
+    case "RECEIVED":
+      return "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200";
+    case "PARTIALLY_RECEIVED":
+      return "bg-amber-50 text-amber-800 ring-1 ring-amber-200";
+    case "IN_TRANSIT":
+      return "bg-indigo-50 text-indigo-700 ring-1 ring-indigo-200";
+    case "CANCELLED":
+      return "bg-rose-50 text-rose-700 ring-1 ring-rose-200";
+    default:
+      return "bg-slate-100 text-slate-700 ring-1 ring-slate-200";
   }
-  if (
-    status === "ON DELIVERY" ||
-    status === "ON_DELIVERY" ||
-    status === "PARTIAL"
-  ) {
-    return "bg-indigo-50 text-indigo-700 ring-1 ring-indigo-200";
+}
+
+function formatStatusLabel(statusKode: ProjectLogisticsStatus) {
+  switch (statusKode) {
+    case "WAITING_DELIVERY":
+      return "WAITING DELIVERY";
+    case "IN_TRANSIT":
+      return "IN TRANSIT";
+    case "PARTIALLY_RECEIVED":
+      return "PARTIALLY RECEIVED";
+    case "RECEIVED":
+      return "RECEIVED";
+    case "CANCELLED":
+      return "CANCELLED";
   }
-  return "bg-amber-50 text-amber-700 ring-1 ring-amber-200";
 }
 
 export default async function LogistikDashboardPage() {
   const { data, error } = await getLogistikSummary();
 
   const totalProyek = data.length;
-  const totalItem = data.reduce(
-    (sum, d) => sum + (Number(d.totalItem) || 0),
-    0
-  );
-  const onDelivery = data.filter((d) => {
-    const s = normalizeStatus(d.status);
-    return s === "ON DELIVERY" || s === "ON_DELIVERY";
-  }).length;
-  const received = data.filter((d) => {
-    const s = normalizeStatus(d.status);
-    return s === "RECEIVED" || s === "DONE" || s === "SELESAI";
-  }).length;
-  const pending = Math.max(0, totalProyek - onDelivery - received);
+  const totalItem = data.reduce((sum, d) => sum + (Number(d.totalItem) || 0), 0);
+
+  const waitingDelivery = data.filter((d) => d.statusKode === "WAITING_DELIVERY").length;
+  const inTransit = data.filter((d) => d.statusKode === "IN_TRANSIT").length;
+  const partialReceived = data.filter(
+    (d) => d.statusKode === "PARTIALLY_RECEIVED"
+  ).length;
+  const received = data.filter((d) => d.statusKode === "RECEIVED").length;
+
+  const activeDeliveryProjects = inTransit + partialReceived;
 
   const statusLabel = error
     ? "ERROR"
     : totalProyek === 0
     ? "BELUM ADA"
     : received === totalProyek
-    ? "SELESAI"
-    : onDelivery > 0
+    ? "RECEIVED"
+    : partialReceived > 0
+    ? "PARTIAL"
+    : inTransit > 0
     ? "IN TRANSIT"
-    : "PENDING";
+    : "WAITING SJ";
 
   const statusSublabel = error
     ? "Periksa koneksi API logistik"
     : totalProyek === 0
     ? "Belum ada pengiriman tercatat"
-    : `${received}/${totalProyek} proyek diterima · ${pending} pending`;
+    : `${received} full · ${partialReceived} partial · ${inTransit} transit · ${waitingDelivery} waiting`;
 
   return (
     <section className="space-y-6">
@@ -257,40 +349,48 @@ export default async function LogistikDashboardPage() {
           title="Total Proyek"
           value={error ? "—" : totalProyek}
           type={error ? "text" : "number"}
-          sublabel={`${new Intl.NumberFormat("id-ID").format(totalItem)} total item`}
+          sublabel={`${new Intl.NumberFormat("id-ID").format(totalItem)} total item · ${waitingDelivery} waiting SJ`}
           icon={<Truck className="h-4 w-4" />}
           accent="indigo"
         />
         <KpiCard
-          title="On Delivery"
-          value={error ? "—" : onDelivery}
+          title="Active Delivery"
+          value={error ? "—" : activeDeliveryProjects}
           type={error ? "text" : "number"}
-          sublabel="Sedang dalam pengiriman"
+          sublabel={`${inTransit} in transit · ${partialReceived} partial GR`}
           icon={<Activity className="h-4 w-4" />}
-          accent={onDelivery > 0 ? "indigo" : "slate"}
+          accent={activeDeliveryProjects > 0 ? "indigo" : "slate"}
         />
         <KpiCard
           title="Received"
           value={error ? "—" : received}
           type={error ? "text" : "number"}
-          sublabel="Selesai diterima di site"
+          sublabel="Seluruh item diterima di site"
           icon={<PackageCheck className="h-4 w-4" />}
           accent="emerald"
         />
         <KpiCard
-          title="Status Logistik"
+          title="Ringkasan Status"
           value={statusLabel}
           type="text"
           sublabel={statusSublabel}
-          icon={<CheckCircle2 className="h-4 w-4" />}
+          icon={
+            waitingDelivery > 0 && inTransit === 0 && partialReceived === 0 ? (
+              <Clock className="h-4 w-4" />
+            ) : (
+              <CheckCircle2 className="h-4 w-4" />
+            )
+          }
           accent={
             error
               ? "rose"
-              : statusLabel === "SELESAI"
+              : statusLabel === "RECEIVED"
               ? "emerald"
+              : statusLabel === "PARTIAL"
+              ? "amber"
               : statusLabel === "IN TRANSIT"
               ? "indigo"
-              : "amber"
+              : "slate"
           }
         />
       </div>
@@ -329,57 +429,54 @@ export default async function LogistikDashboardPage() {
                   </td>
                 </tr>
               ) : (
-                data.map((p) => {
-                  const status = normalizeStatus(p.status);
-                  return (
-                    <tr
-                      key={p.project_id}
-                      className="transition hover:bg-slate-50/80"
-                    >
-                      <td className="px-5 py-3.5">
-                        <div className="flex flex-col">
-                          <span className="font-semibold text-slate-900">
-                            {p.project_name || p.project_id}
-                          </span>
-                          {p.project_name && (
-                            <span className="text-xs text-slate-500">
-                              {p.project_id}
-                            </span>
-                          )}
-                        </div>
-                      </td>
-                      <td className="px-4 py-3.5 text-center tabular-nums text-slate-700">
-                        {new Intl.NumberFormat("id-ID").format(
-                          Number(p.totalItem) || 0
-                        )}{" "}
-                        item
-                      </td>
-                      <td className="px-4 py-3.5 text-center">
-                        <span
-                          className={`inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${getStatusBadge(
-                            status
-                          )}`}
-                        >
-                          {status}
+                data.map((p) => (
+                  <tr
+                    key={p.project_id}
+                    className="transition hover:bg-slate-50/80"
+                  >
+                    <td className="px-5 py-3.5">
+                      <div className="flex flex-col">
+                        <span className="font-semibold text-slate-900">
+                          {p.project_name || p.project_id}
                         </span>
-                      </td>
-                      <td className="px-4 py-3.5 text-right text-xs text-slate-500">
-                        {p.lastUpdate || "—"}
-                      </td>
-                      <td className="px-5 py-3.5 text-right">
-                        <Link
-                          href={`/dashboard/logistik/${encodeURIComponent(
-                            p.project_id
-                          )}`}
-                          className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900"
-                        >
-                          Detail
-                          <ArrowUpRight className="h-3.5 w-3.5" />
-                        </Link>
-                      </td>
-                    </tr>
-                  );
-                })
+                        {p.project_name && (
+                          <span className="text-xs text-slate-500">
+                            {p.project_id}
+                          </span>
+                        )}
+                      </div>
+                    </td>
+                    <td className="px-4 py-3.5 text-center tabular-nums text-slate-700">
+                      {new Intl.NumberFormat("id-ID").format(
+                        Number(p.totalItem) || 0
+                      )}{" "}
+                      item
+                    </td>
+                    <td className="px-4 py-3.5 text-center">
+                      <span
+                        className={`inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${getStatusBadge(
+                          p.statusKode
+                        )}`}
+                      >
+                        {formatStatusLabel(p.statusKode)}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3.5 text-right text-xs text-slate-500">
+                      {p.lastUpdate || "—"}
+                    </td>
+                    <td className="px-5 py-3.5 text-right">
+                      <Link
+                        href={`/dashboard/logistik/${encodeURIComponent(
+                          p.project_id
+                        )}`}
+                        className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900"
+                      >
+                        Detail
+                        <ArrowUpRight className="h-3.5 w-3.5" />
+                      </Link>
+                    </td>
+                  </tr>
+                ))
               )}
             </tbody>
           </table>
