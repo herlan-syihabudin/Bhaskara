@@ -34,6 +34,7 @@ type MrItem = {
   tanggal: string;
   project_id: string;
   project_name?: string;
+  kode_item?: string;
   nama_item: string;
   qty: string;
   satuan: string;
@@ -58,6 +59,27 @@ type MrItem = {
   source_type?: "OPERATIONAL" | "BACKFILL";
 };
 
+type MrDocumentGroup = {
+  mr_id: string;
+  tanggal: string;
+  project_id: string;
+  project_name: string;
+  prioritas: string;
+  requester: string;
+  tgl_dibutuhkan: string;
+  status_baku: string;
+  no_po_list: string[];
+  is_overdue: boolean;
+  aging_label: string;
+  max_row_number: number;
+  items: MrItem[];
+  total_qty_requested: number;
+  total_qty_ordered: number;
+  total_qty_received: number;
+};
+
+type MrTab = "ALL" | "REVIEW" | "READY_PO" | "IN_PROCESS" | "HISTORY";
+
 type MasterItemOption = {
   kode_item?: string;
   nama_item: string;
@@ -76,6 +98,27 @@ type MrSummary = {
   partial: number;
 };
 
+const TAB_GROUPS: Record<Exclude<MrTab, "ALL">, string[]> = {
+  REVIEW: ["PENDING", "PENDING_REVIEW", "SUBMITTED", "UNDER_REVIEW", ""],
+  READY_PO: ["APPROVED", "READY_FOR_PO"],
+  IN_PROCESS: [
+    "ORDERED",
+    "PO_ISSUED",
+    "PARTIAL",
+    "PARTIALLY_ORDERED",
+    "PARTIALLY_RECEIVED",
+  ],
+  HISTORY: [
+    "RECEIVED",
+    "DONE",
+    "SELESAI",
+    "CLOSED",
+    "REJECTED",
+    "CANCELLED",
+    "CANCELED",
+  ],
+};
+
 function safeStr(v: unknown): string {
   return typeof v === "string" ? v : v == null ? "" : String(v);
 }
@@ -88,7 +131,7 @@ function statusBadge(status: string) {
   if (s === "APPROVED") {
     return "bg-sky-50 text-sky-700 ring-1 ring-sky-200";
   }
-  if (["ORDERED", "PO_ISSUED"].includes(s)) {
+  if (["ORDERED", "PO_ISSUED", "PARTIALLY_ORDERED", "PARTIALLY_RECEIVED"].includes(s)) {
     return "bg-indigo-50 text-indigo-700 ring-1 ring-indigo-200";
   }
   if (["REJECTED", "CANCELLED", "CANCELED"].includes(s)) {
@@ -97,18 +140,21 @@ function statusBadge(status: string) {
   return "bg-amber-50 text-amber-700 ring-1 ring-amber-200";
 }
 
-function formatQty(value: string) {
+function formatQty(value: string | number) {
   const n = Number(value);
-  return Number.isFinite(n) ? n.toLocaleString("id-ID") : value || "0";
+  return Number.isFinite(n) ? n.toLocaleString("id-ID") : String(value || "0");
 }
 
-const PENDING_REVIEW_STATES = [
-  "PENDING",
-  "PENDING_REVIEW",
-  "SUBMITTED",
-  "UNDER_REVIEW",
-  "",
-];
+function parseDateMs(raw: string): number {
+  const s = safeStr(raw).trim();
+  if (!s) return 0;
+  const idMatch = s.match(/^(\d{1,2})[\/-](\d{1,2})[\/-](\d{4})$/);
+  if (idMatch) {
+    return Date.UTC(Number(idMatch[3]), Number(idMatch[2]) - 1, Number(idMatch[1]));
+  }
+  const ms = Date.parse(s);
+  return Number.isFinite(ms) ? ms : 0;
+}
 
 export default function MaterialRequestPage() {
   return (
@@ -139,15 +185,21 @@ function MaterialRequestContent() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
+  const [activeTab, setActiveTab] = useState<MrTab>("ALL");
   const [search, setSearch] = useState("");
   const [projectFilter, setProjectFilter] = useState("ALL");
-  const [statusFilter, setStatusFilter] = useState("ALL");
+  const [requesterFilter, setRequesterFilter] = useState("ALL");
+  const [dateFrom, setDateFrom] = useState("");
+  const [dateTo, setDateTo] = useState("");
   const [onlyOverdue, setOnlyOverdue] = useState(false);
   const [onlyPartial, setOnlyPartial] = useState(false);
 
+  const [pageSize, setPageSize] = useState<number>(20);
+  const [page, setPage] = useState<number>(1);
+
   const [modalOpen, setModalOpen] = useState(false);
   const [poQueueOpen, setPoQueueOpen] = useState(false);
-  const [detailMr, setDetailMr] = useState<MrItem | null>(null);
+  const [detailDoc, setDetailDoc] = useState<MrDocumentGroup | null>(null);
 
   const [actor, setActor] = useState("");
   const [reviewNote, setReviewNote] = useState("");
@@ -162,21 +214,18 @@ function MaterialRequestContent() {
     try {
       const [mrRes, itemsRes] = await Promise.all([
         fetch("/api/purchasing/mr", { cache: "no-store" }),
-        fetch("/api/purchasing/items?status=Active", {
-          cache: "no-store",
-        }).catch(() => null),
+        fetch("/api/purchasing/items?status=Active", { cache: "no-store" }).catch(
+          () => null
+        ),
       ]);
 
       const json = await mrRes.json().catch(() => null);
-
       if (!mrRes.ok) {
         throw new Error(safeStr(json?.error) || `HTTP ${mrRes.status}`);
       }
 
       const list: MrItem[] = Array.isArray(json?.items) ? json.items : [];
-      const projList: string[] = Array.isArray(json?.projects)
-        ? json.projects
-        : [];
+      const projList: string[] = Array.isArray(json?.projects) ? json.projects : [];
 
       setItems(list);
       setSummary((json?.summary as MrSummary | undefined) ?? null);
@@ -232,21 +281,124 @@ function MaterialRequestContent() {
     const qStatus = safeStr(searchParams.get("status")).trim().toUpperCase();
     const qMrId = safeStr(searchParams.get("mr_id")).trim();
     if (qStatus) {
-      setStatusFilter(qStatus === "PENDING" ? "PENDING_REVIEW" : qStatus);
+      if (["PENDING", "PENDING_REVIEW", "SUBMITTED"].includes(qStatus)) {
+        setActiveTab("REVIEW");
+      } else if (["APPROVED", "READY_FOR_PO"].includes(qStatus)) {
+        setActiveTab("READY_PO");
+      } else if (
+        ["ORDERED", "PO_ISSUED", "PARTIAL", "PARTIALLY_ORDERED", "PARTIALLY_RECEIVED"].includes(
+          qStatus
+        )
+      ) {
+        setActiveTab("IN_PROCESS");
+      } else if (
+        ["RECEIVED", "CLOSED", "REJECTED", "CANCELLED"].includes(qStatus)
+      ) {
+        setActiveTab("HISTORY");
+      }
     }
     if (qMrId) {
       setSearch(qMrId);
     }
   }, [searchParams]);
 
+  // 1 baris = 1 dokumen MR, sorting terbaru di atas
+  const mrDocuments = useMemo<MrDocumentGroup[]>(() => {
+    const map = new Map<string, MrDocumentGroup>();
+
+    for (const row of items) {
+      const id = safeStr(row.mr_id).trim() || `ROW-${row.rowNumber}`;
+      const st = safeStr(row.status_baku || row.status).toUpperCase();
+      const qtyReq = Number(row.qty_requested ?? row.qty ?? 0) || 0;
+      const qtyOrd = Number(row.qty_ordered ?? 0) || 0;
+      const qtyRec = Number(row.qty_received ?? 0) || 0;
+      const noPo = safeStr(row.no_po).trim();
+
+      const existing = map.get(id);
+      if (!existing) {
+        map.set(id, {
+          mr_id: id,
+          tanggal: safeStr(row.tanggal),
+          project_id: safeStr(row.project_id),
+          project_name: safeStr(row.project_name),
+          prioritas: safeStr(row.prioritas || "NORMAL").toUpperCase(),
+          requester: safeStr(row.requester),
+          tgl_dibutuhkan: safeStr(row.tgl_dibutuhkan),
+          status_baku: st,
+          no_po_list: noPo ? [noPo] : [],
+          is_overdue: Boolean(row.is_overdue),
+          aging_label: safeStr(row.aging_label),
+          max_row_number: row.rowNumber || 0,
+          items: [row],
+          total_qty_requested: qtyReq,
+          total_qty_ordered: qtyOrd,
+          total_qty_received: qtyRec,
+        });
+      } else {
+        existing.items.push(row);
+        existing.total_qty_requested += qtyReq;
+        existing.total_qty_ordered += qtyOrd;
+        existing.total_qty_received += qtyRec;
+        existing.max_row_number = Math.max(
+          existing.max_row_number,
+          row.rowNumber || 0
+        );
+        if (noPo && !existing.no_po_list.includes(noPo)) {
+          existing.no_po_list.push(noPo);
+        }
+        if (row.is_overdue) existing.is_overdue = true;
+        if (
+          TAB_GROUPS.HISTORY.includes(existing.status_baku) &&
+          !TAB_GROUPS.HISTORY.includes(st)
+        ) {
+          existing.status_baku = st;
+        }
+      }
+    }
+
+    return Array.from(map.values()).sort((a, b) => {
+      const ta = parseDateMs(a.tanggal);
+      const tb = parseDateMs(b.tanggal);
+      if (tb !== ta) return tb - ta;
+      if (b.max_row_number !== a.max_row_number) {
+        return b.max_row_number - a.max_row_number;
+      }
+      return b.mr_id.localeCompare(a.mr_id);
+    });
+  }, [items]);
+
   useEffect(() => {
     const qMrId = safeStr(searchParams.get("mr_id")).trim().toUpperCase();
-    if (!qMrId || items.length === 0) return;
-    const found = items.find(
-      (m) => safeStr(m.mr_id).toUpperCase() === qMrId
-    );
-    if (found) setDetailMr(found);
-  }, [searchParams, items]);
+    if (!qMrId || mrDocuments.length === 0) return;
+    const found = mrDocuments.find((d) => d.mr_id.toUpperCase() === qMrId);
+    if (found) setDetailDoc(found);
+  }, [searchParams, mrDocuments]);
+
+  const requesterOptions = useMemo(() => {
+    return Array.from(
+      new Set(mrDocuments.map((d) => d.requester.trim()).filter(Boolean))
+    ).sort((a, b) => a.localeCompare(b, "id"));
+  }, [mrDocuments]);
+
+  const tabCounts = useMemo(() => {
+    const counts = {
+      ALL: mrDocuments.length,
+      REVIEW: 0,
+      READY_PO: 0,
+      IN_PROCESS: 0,
+      HISTORY: 0,
+    };
+    for (const doc of mrDocuments) {
+      if (TAB_GROUPS.REVIEW.includes(doc.status_baku)) counts.REVIEW++;
+      else if (TAB_GROUPS.READY_PO.includes(doc.status_baku)) counts.READY_PO++;
+      else if (TAB_GROUPS.IN_PROCESS.includes(doc.status_baku)) counts.IN_PROCESS++;
+      else if (TAB_GROUPS.HISTORY.includes(doc.status_baku)) counts.HISTORY++;
+    }
+    return counts;
+  }, [mrDocuments]);
+
+  const activeCount =
+    tabCounts.REVIEW + tabCounts.READY_PO + tabCounts.IN_PROCESS;
 
   const poQueueItems = useMemo(() => {
     return items.filter((m) => {
@@ -259,78 +411,90 @@ function MaterialRequestContent() {
         "PARTIALLY_RECEIVED",
       ].includes(st);
       return (
-        isEligible &&
-        (!noPo || sisa > 0 || m.fulfillment_status === "PARTIAL")
+        isEligible && (!noPo || sisa > 0 || m.fulfillment_status === "PARTIAL")
       );
     });
   }, [items]);
 
-  const filtered = useMemo(() => {
+  const filteredDocs = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return items.filter((m) => {
-      if (projectFilter !== "ALL" && m.project_id !== projectFilter) {
+    return mrDocuments.filter((doc) => {
+      if (activeTab !== "ALL" && !TAB_GROUPS[activeTab].includes(doc.status_baku)) {
         return false;
       }
-      const stBaku = safeStr(m.status_baku || m.status).toUpperCase();
-      if (statusFilter !== "ALL") {
-        const isPendingMatch =
-          statusFilter === "PENDING_REVIEW" &&
-          PENDING_REVIEW_STATES.includes(stBaku);
-        if (
-          !isPendingMatch &&
-          stBaku !== statusFilter &&
-          safeStr(m.status).toUpperCase() !== statusFilter
-        ) {
-          return false;
-        }
+      if (projectFilter !== "ALL" && doc.project_id !== projectFilter) return false;
+      if (requesterFilter !== "ALL" && doc.requester !== requesterFilter) {
+        return false;
       }
-      if (onlyOverdue && !m.is_overdue) return false;
-      if (onlyPartial && m.fulfillment_status !== "PARTIAL") return false;
+      if (dateFrom && doc.tanggal < dateFrom) return false;
+      if (dateTo && doc.tanggal > dateTo) return false;
+      if (onlyOverdue && !doc.is_overdue) return false;
+      if (
+        onlyPartial &&
+        !doc.items.some((i) => i.fulfillment_status === "PARTIAL")
+      ) {
+        return false;
+      }
       if (!q) return true;
+      const itemText = doc.items
+        .map((i) => `${i.nama_item} ${i.catatan ?? ""}`)
+        .join(" ");
       return [
-        m.mr_id,
-        m.project_id,
-        m.project_name,
-        m.nama_item,
-        m.requester,
-        m.catatan,
-        m.no_po,
-        m.prioritas,
+        doc.mr_id,
+        doc.project_id,
+        doc.project_name,
+        doc.requester,
+        doc.no_po_list.join(" "),
+        itemText,
       ]
-        .map(safeStr)
         .join(" ")
         .toLowerCase()
         .includes(q);
     });
   }, [
-    items,
-    search,
+    mrDocuments,
+    activeTab,
     projectFilter,
-    statusFilter,
+    requesterFilter,
+    dateFrom,
+    dateTo,
     onlyOverdue,
     onlyPartial,
+    search,
   ]);
 
-  const stats = useMemo(() => {
-    const total = items.length;
-    const pending = items.filter((m) =>
-      PENDING_REVIEW_STATES.includes(safeStr(m.status).toUpperCase())
-    ).length;
-    const approved = items.filter(
-      (m) => safeStr(m.status).toUpperCase() === "APPROVED"
-    ).length;
-    const ordered = items.filter((m) =>
-      ["ORDERED", "PO_ISSUED"].includes(safeStr(m.status).toUpperCase())
-    ).length;
-    return { total, pending, approved, ordered };
-  }, [items]);
+  const filteredFlatItems = useMemo(
+    () => filteredDocs.flatMap((d) => d.items),
+    [filteredDocs]
+  );
+
+  const totalPages = Math.max(1, Math.ceil(filteredDocs.length / pageSize));
+  const safePage = Math.min(page, totalPages);
+  const pagedDocs = useMemo(() => {
+    const start = (safePage - 1) * pageSize;
+    return filteredDocs.slice(start, start + pageSize);
+  }, [filteredDocs, safePage, pageSize]);
+
+  useEffect(() => {
+    setPage(1);
+  }, [
+    activeTab,
+    projectFilter,
+    requesterFilter,
+    dateFrom,
+    dateTo,
+    onlyOverdue,
+    onlyPartial,
+    search,
+    pageSize,
+  ]);
 
   function handleExportCsv() {
     exportToCsv({
       filename: `MR_${projectFilter}_${new Date().toLocaleDateString("en-CA", {
         timeZone: "Asia/Jakarta",
       })}`,
-      rows: filtered,
+      rows: filteredFlatItems,
       columns: [
         { header: "No. MR", value: (m) => m.mr_id },
         { header: "Tanggal", value: (m) => m.tanggal },
@@ -340,14 +504,7 @@ function MaterialRequestContent() {
         { header: "Qty", value: (m) => m.qty },
         { header: "Satuan", value: (m) => m.satuan },
         { header: "Prioritas", value: (m) => m.prioritas },
-        { header: "Status", value: (m) => m.status },
-        { header: "Status Baku", value: (m) => m.status_baku || m.status },
-        { header: "Qty Diminta", value: (m) => m.qty_requested ?? m.qty },
-        { header: "Qty PO", value: (m) => m.qty_ordered ?? 0 },
-        { header: "Qty GR", value: (m) => m.qty_received ?? 0 },
-        { header: "Outstanding", value: (m) => m.qty_outstanding ?? "" },
-        { header: "Pemenuhan", value: (m) => m.fulfillment_status || "OPEN" },
-        { header: "Sumber", value: (m) => m.source_type || "OPERATIONAL" },
+        { header: "Status", value: (m) => m.status_baku || m.status },
         { header: "Requester", value: (m) => m.requester || "" },
         { header: "Tgl Dibutuhkan", value: (m) => m.tgl_dibutuhkan || "" },
         { header: "No. PO", value: (m) => m.no_po || "" },
@@ -358,7 +515,7 @@ function MaterialRequestContent() {
 
   function handlePrintPdf() {
     printMrFormalReport(
-      filtered.map((m) => ({
+      filteredFlatItems.map((m) => ({
         mr_id: m.mr_id,
         tanggal: m.tanggal,
         project_id: m.project_id,
@@ -367,17 +524,17 @@ function MaterialRequestContent() {
         qty: Number(m.qty) || 0,
         satuan: m.satuan,
         prioritas: m.prioritas,
-        status: m.status,
+        status: m.status_baku || m.status,
         requester: m.requester || "",
         tgl_dibutuhkan: m.tgl_dibutuhkan || "",
         catatan: m.catatan || "",
       })),
-      `Proyek: ${projectFilter} · Status: ${statusFilter}`
+      `Tab: ${activeTab} · Proyek: ${projectFilter}`
     );
   }
 
   async function handleMrDecision(action: "APPROVED" | "REJECTED") {
-    if (!detailMr) return;
+    if (!detailDoc) return;
     if (!actor.trim()) {
       setError("Nama approver wajib diisi.");
       return;
@@ -388,7 +545,7 @@ function MaterialRequestContent() {
     }
     if (
       action === "APPROVED" &&
-      !safeStr(detailMr.tgl_dibutuhkan).trim() &&
+      !safeStr(detailDoc.tgl_dibutuhkan).trim() &&
       !allowEmptyNeedBy
     ) {
       setError(
@@ -398,48 +555,42 @@ function MaterialRequestContent() {
     }
     const confirmed = window.confirm(
       action === "APPROVED"
-        ? `Setujui Material Request ${detailMr.mr_id}?`
-        : `Tolak Material Request ${detailMr.mr_id}?`
+        ? `Setujui Material Request ${detailDoc.mr_id} (${detailDoc.items.length} item)?`
+        : `Tolak Material Request ${detailDoc.mr_id} (${detailDoc.items.length} item)?`
     );
     if (!confirmed) return;
+
     setUpdatingStatus(true);
     setError(null);
     try {
-      const res = await fetch("/api/purchasing/mr/status", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          rowNumber: detailMr.rowNumber,
-          mr_id: detailMr.mr_id,
-          action,
-          actor: actor.trim(),
-          note: reviewNote.trim(),
-          expectedStatus: detailMr.status_baku || detailMr.status,
-          allowEmptyNeedBy,
-        }),
-      });
-      const json = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        throw new Error(
-          safeStr(json?.error) || "Gagal memperbarui status MR."
-        );
+      for (const row of detailDoc.items) {
+        const res = await fetch("/api/purchasing/mr/status", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            rowNumber: row.rowNumber,
+            mr_id: row.mr_id,
+            action,
+            actor: actor.trim(),
+            note: reviewNote.trim(),
+            expectedStatus: row.status_baku || row.status,
+            allowEmptyNeedBy,
+          }),
+        });
+        const json = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          throw new Error(safeStr(json?.error) || "Gagal memperbarui status MR.");
+        }
       }
-      setDetailMr(null);
+      setDetailDoc(null);
       setReviewNote("");
       setAllowEmptyNeedBy(false);
       await loadData();
     } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Gagal memproses approval."
-      );
+      setError(err instanceof Error ? err.message : "Gagal memproses approval.");
     } finally {
       setUpdatingStatus(false);
     }
-  }
-
-  function openNewMr() {
-    setFormError(null);
-    setModalOpen(true);
   }
 
   return (
@@ -458,9 +609,10 @@ function MaterialRequestContent() {
             Material Request (MR)
           </h1>
           <p className="text-sm text-slate-500">
-            Input dan monitoring permintaan material dari proyek.
+            {mrDocuments.length} dokumen MR · {items.length} baris item · MR Aktif: {activeCount} · Riwayat: {tabCounts.HISTORY}
           </p>
         </div>
+
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
@@ -475,7 +627,7 @@ function MaterialRequestContent() {
           <button
             type="button"
             onClick={handleExportCsv}
-            disabled={loading || filtered.length === 0}
+            disabled={loading || filteredFlatItems.length === 0}
             className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40"
           >
             <Download className="h-3.5 w-3.5" />
@@ -484,7 +636,7 @@ function MaterialRequestContent() {
           <button
             type="button"
             onClick={handlePrintPdf}
-            disabled={loading || filtered.length === 0}
+            disabled={loading || filteredFlatItems.length === 0}
             className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40"
           >
             <Printer className="h-3.5 w-3.5" />
@@ -496,14 +648,15 @@ function MaterialRequestContent() {
             disabled={loading}
             className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
           >
-            <RefreshCw
-              className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`}
-            />
+            <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
             Refresh
           </button>
           <button
             type="button"
-            onClick={openNewMr}
+            onClick={() => {
+              setFormError(null);
+              setModalOpen(true);
+            }}
             className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 text-xs font-semibold text-white hover:bg-slate-800"
           >
             <Plus className="h-4 w-4" />
@@ -521,14 +674,14 @@ function MaterialRequestContent() {
         </div>
       )}
 
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+      {/* KPI Dokumen MR */}
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
         {[
-          { label: "Total MR", value: summary?.total ?? stats.total, color: "text-slate-900" },
-          { label: "Pending Review", value: summary?.pending_review ?? stats.pending, color: "text-amber-700" },
-          { label: "Approved", value: summary?.approved ?? stats.approved, color: "text-sky-700" },
-          { label: "PO Issued", value: summary?.po_issued ?? stats.ordered, color: "text-indigo-700" },
-          { label: "Received", value: summary?.received ?? 0, color: "text-emerald-700" },
-          { label: "Overdue", value: summary?.overdue ?? 0, color: "text-rose-700" },
+          { label: "Total Dokumen MR", value: tabCounts.ALL, color: "text-slate-900" },
+          { label: "Perlu Review", value: tabCounts.REVIEW, color: "text-amber-700" },
+          { label: "Siap PO", value: tabCounts.READY_PO, color: "text-sky-700" },
+          { label: "Dalam Proses", value: tabCounts.IN_PROCESS, color: "text-indigo-700" },
+          { label: "Riwayat Selesai", value: tabCounts.HISTORY, color: "text-emerald-700" },
         ].map((stat) => (
           <div
             key={stat.label}
@@ -542,78 +695,50 @@ function MaterialRequestContent() {
         ))}
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <button
-          type="button"
-          onClick={() => {
-            setOnlyOverdue(false);
-            setOnlyPartial(false);
-            setStatusFilter("PENDING_REVIEW");
-          }}
-          className="rounded-xl border border-amber-200 bg-amber-50/60 p-3 text-left transition hover:shadow-sm"
-        >
-          <p className="text-[11px] font-semibold text-amber-800">Menunggu Review</p>
-          <p className="mt-1 text-lg font-bold tabular-nums text-amber-900">
-            {summary?.pending_review ?? stats.pending} MR
-          </p>
-        </button>
-        <button
-          type="button"
-          onClick={() => {
-            setOnlyOverdue(false);
-            setOnlyPartial(false);
-            setStatusFilter("APPROVED");
-            setPoQueueOpen(true);
-          }}
-          className="rounded-xl border border-sky-200 bg-sky-50/60 p-3 text-left transition hover:shadow-sm"
-        >
-          <p className="text-[11px] font-semibold text-sky-800">Siap Terbit PO</p>
-          <p className="mt-1 text-lg font-bold tabular-nums text-sky-900">
-            {summary?.approved ?? stats.approved} MR
-          </p>
-        </button>
-        <button
-          type="button"
-          onClick={() => {
-            setStatusFilter("ALL");
-            setOnlyPartial(false);
-            setOnlyOverdue((v) => !v);
-          }}
-          className={`rounded-xl border p-3 text-left transition hover:shadow-sm ${
-            onlyOverdue ? "border-rose-400 bg-rose-100" : "border-rose-200 bg-rose-50/60"
-          }`}
-        >
-          <p className="text-[11px] font-semibold text-rose-800">MR Overdue</p>
-          <p className="mt-1 text-lg font-bold tabular-nums text-rose-900">
-            {summary?.overdue ?? 0} MR
-          </p>
-        </button>
-        <button
-          type="button"
-          onClick={() => {
-            setStatusFilter("ALL");
-            setOnlyOverdue(false);
-            setOnlyPartial((v) => !v);
-          }}
-          className={`rounded-xl border p-3 text-left transition hover:shadow-sm ${
-            onlyPartial ? "border-indigo-400 bg-indigo-100" : "border-indigo-200 bg-indigo-50/60"
-          }`}
-        >
-          <p className="text-[11px] font-semibold text-indigo-800">Pemenuhan Parsial</p>
-          <p className="mt-1 text-lg font-bold tabular-nums text-indigo-900">
-            {summary?.partial ?? 0} MR
-          </p>
-        </button>
+      {/* Tab ERP */}
+      <div className="flex flex-wrap items-center gap-2">
+        {(
+          [
+            { key: "ALL", label: "Semua MR", count: tabCounts.ALL },
+            { key: "REVIEW", label: "Perlu Review", count: tabCounts.REVIEW },
+            { key: "READY_PO", label: "Siap PO", count: tabCounts.READY_PO },
+            { key: "IN_PROCESS", label: "Dalam Proses", count: tabCounts.IN_PROCESS },
+            { key: "HISTORY", label: "Riwayat", count: tabCounts.HISTORY },
+          ] as const
+        ).map((t) => (
+          <button
+            key={t.key}
+            type="button"
+            onClick={() => setActiveTab(t.key)}
+            className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition ${
+              activeTab === t.key
+                ? "bg-slate-900 text-white"
+                : "border border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+            }`}
+          >
+            {t.label}
+            <span
+              className={`rounded-full px-1.5 py-0.5 text-[10px] tabular-nums ${
+                activeTab === t.key
+                  ? "bg-white/20 text-white"
+                  : "bg-slate-100 text-slate-600"
+              }`}
+            >
+              {t.count}
+            </span>
+          </button>
+        ))}
       </div>
 
-      <div className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 sm:flex-row sm:items-center">
-        <div className="relative flex-1">
+      {/* Filter Bar */}
+      <div className="grid gap-3 rounded-2xl border border-slate-200 bg-white p-4 md:grid-cols-6">
+        <div className="relative md:col-span-2">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
           <input
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Cari MR ID, proyek, item, requester, atau No. PO..."
+            placeholder="Cari MR ID, proyek, item, requester, PO..."
             className="h-9 w-full rounded-xl border border-slate-200 pl-9 pr-3 text-sm outline-none focus:border-indigo-500"
           />
         </div>
@@ -630,34 +755,68 @@ function MaterialRequestContent() {
           ))}
         </select>
         <select
-          value={statusFilter}
-          onChange={(e) => setStatusFilter(e.target.value)}
+          value={requesterFilter}
+          onChange={(e) => setRequesterFilter(e.target.value)}
           className="h-9 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700"
         >
-          <option value="ALL">Semua Status</option>
-          <option value="PENDING_REVIEW">PENDING REVIEW</option>
-          <option value="APPROVED">APPROVED</option>
-          <option value="REJECTED">REJECTED</option>
-          <option value="ORDERED">ORDERED</option>
-          <option value="PO_ISSUED">PO_ISSUED</option>
-          <option value="PARTIALLY_ORDERED">PARTIALLY ORDERED</option>
-          <option value="PARTIALLY_RECEIVED">PARTIALLY RECEIVED</option>
-          <option value="RECEIVED">RECEIVED</option>
-          <option value="CLOSED">CLOSED</option>
-          <option value="CANCELLED">CANCELLED</option>
+          <option value="ALL">Semua Requester</option>
+          {requesterOptions.map((r) => (
+            <option key={r} value={r}>
+              {r}
+            </option>
+          ))}
         </select>
+        <input
+          type="date"
+          value={dateFrom}
+          onChange={(e) => setDateFrom(e.target.value)}
+          className="h-9 rounded-xl border border-slate-200 px-2.5 text-xs text-slate-700"
+          title="Dari tanggal"
+        />
+        <input
+          type="date"
+          value={dateTo}
+          onChange={(e) => setDateTo(e.target.value)}
+          className="h-9 rounded-xl border border-slate-200 px-2.5 text-xs text-slate-700"
+          title="Sampai tanggal"
+        />
       </div>
 
+      <div className="flex flex-wrap items-center gap-2 text-xs">
+        <button
+          type="button"
+          onClick={() => setOnlyOverdue((v) => !v)}
+          className={`rounded-lg border px-2.5 py-1 font-semibold ${
+            onlyOverdue
+              ? "border-rose-400 bg-rose-100 text-rose-800"
+              : "border-slate-200 bg-white text-slate-600"
+          }`}
+        >
+          Overdue ({summary?.overdue ?? 0})
+        </button>
+        <button
+          type="button"
+          onClick={() => setOnlyPartial((v) => !v)}
+          className={`rounded-lg border px-2.5 py-1 font-semibold ${
+            onlyPartial
+              ? "border-indigo-400 bg-indigo-100 text-indigo-800"
+              : "border-slate-200 bg-white text-slate-600"
+          }`}
+        >
+          Parsial ({summary?.partial ?? 0})
+        </button>
+      </div>
+
+      {/* Tabel Utama: 1 Baris = 1 Dokumen MR */}
       <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[1120px] border-collapse text-left text-sm">
+          <table className="w-full min-w-[1060px] border-collapse text-left text-sm">
             <thead>
               <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
                 <th className="px-4 py-3">MR ID</th>
                 <th className="px-4 py-3">Tanggal</th>
                 <th className="px-4 py-3">Proyek</th>
-                <th className="px-4 py-3">Nama Item</th>
-                <th className="px-4 py-3 text-right">Qty</th>
+                <th className="px-4 py-3">Ringkasan Item</th>
                 <th className="px-4 py-3 text-center">Prioritas</th>
                 <th className="px-4 py-3">Requester</th>
                 <th className="px-4 py-3 text-center">Status</th>
@@ -668,105 +827,83 @@ function MaterialRequestContent() {
             <tbody className="divide-y divide-slate-100">
               {loading ? (
                 <tr>
-                  <td colSpan={10} className="px-5 py-10 text-center text-slate-400">
-                    Memuat data Material Request...
+                  <td colSpan={9} className="px-5 py-10 text-center text-slate-400">
+                    Memuat dokumen Material Request...
                   </td>
                 </tr>
-              ) : filtered.length === 0 ? (
+              ) : pagedDocs.length === 0 ? (
                 <tr>
-                  <td colSpan={10} className="px-5 py-10 text-center text-slate-400">
-                    Tidak ada MR yang cocok.
+                  <td colSpan={9} className="px-5 py-10 text-center text-slate-400">
+                    Tidak ada dokumen MR yang cocok.
                   </td>
                 </tr>
               ) : (
-                filtered.map((m) => {
-                  const status = safeStr(m.status).toUpperCase();
-                  const statusBaku = safeStr(m.status_baku || m.status).toUpperCase();
-                  const canReview = PENDING_REVIEW_STATES.includes(status);
-                  const noPo = safeStr(m.no_po).trim();
+                pagedDocs.map((doc) => {
+                  const firstItem = doc.items[0];
+                  const itemCount = doc.items.length;
+                  const canReview = TAB_GROUPS.REVIEW.includes(doc.status_baku);
+                  const noPoText = doc.no_po_list.join(", ");
                   return (
-                    <tr
-                      key={`${m.rowNumber}-${m.mr_id}`}
-                      className="hover:bg-slate-50/70"
-                    >
+                    <tr key={doc.mr_id} className="hover:bg-slate-50/70">
                       <td className="whitespace-nowrap px-4 py-3 font-mono text-xs font-semibold text-slate-900">
-                        {m.mr_id || "—"}
+                        {doc.mr_id}
                       </td>
                       <td className="whitespace-nowrap px-4 py-3 text-xs text-slate-600">
-                        {m.tanggal || "—"}
+                        {doc.tanggal || "—"}
                       </td>
-                      <td className="whitespace-nowrap px-4 py-3 text-xs font-medium text-slate-800">
-                        <div>{m.project_id || "—"}</div>
-                        {m.project_name && (
+                      <td className="px-4 py-3 text-xs font-medium text-slate-800">
+                        <div>{doc.project_id || "—"}</div>
+                        {doc.project_name && (
                           <div className="text-[11px] font-normal text-slate-500">
-                            {m.project_name}
+                            {doc.project_name}
                           </div>
                         )}
                       </td>
-                      <td className="px-4 py-3 text-slate-900">
-                        <div className="flex items-center gap-1.5">
-                          <span className="font-medium">{m.nama_item || "—"}</span>
-                          {m.source_type === "BACKFILL" && (
-                            <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">
-                              BACKFILL
+                      <td className="px-4 py-3 text-xs text-slate-900">
+                        <div className="font-semibold">
+                          {firstItem?.nama_item || "—"}
+                          {itemCount > 1 && (
+                            <span className="ml-1.5 rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-700">
+                              +{itemCount - 1} item ({itemCount} total)
                             </span>
                           )}
                         </div>
-                        {m.catatan && (
-                          <div className="max-w-xs truncate text-[11px] text-slate-500">
-                            {m.catatan}
-                          </div>
-                        )}
-                      </td>
-                      <td className="whitespace-nowrap px-4 py-3 text-right text-xs tabular-nums text-slate-700">
-                        <div className="font-medium">
-                          {formatQty(m.qty)} {m.satuan}
+                        <div className="mt-0.5 text-[11px] text-slate-500">
+                          Req: {formatQty(doc.total_qty_requested)} · PO:{" "}
+                          {formatQty(doc.total_qty_ordered)} · GR:{" "}
+                          {formatQty(doc.total_qty_received)}
                         </div>
-                        {(m.qty_ordered ?? 0) > 0 || (m.qty_received ?? 0) > 0 ? (
-                          <div className="text-[10px] text-slate-500">
-                            PO: {m.qty_ordered ?? 0} · GR: {m.qty_received ?? 0} ·{" "}
-                            {m.fulfillment_status || "OPEN"}
-                          </div>
-                        ) : null}
                       </td>
                       <td className="whitespace-nowrap px-4 py-3 text-center text-xs font-semibold text-slate-600">
-                        {m.prioritas || "NORMAL"}
+                        {doc.prioritas}
                       </td>
                       <td className="whitespace-nowrap px-4 py-3 text-xs text-slate-600">
-                        <div>{m.requester || "—"}</div>
-                        {m.tgl_dibutuhkan && (
+                        <div>{doc.requester || "—"}</div>
+                        {doc.tgl_dibutuhkan && (
                           <div className="text-[11px] text-slate-400">
-                            Butuh: {m.tgl_dibutuhkan}
+                            Butuh: {doc.tgl_dibutuhkan}
                           </div>
                         )}
                       </td>
                       <td className="whitespace-nowrap px-4 py-3 text-center">
                         <span
                           className={`inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${statusBadge(
-                            m.status_baku || m.status
+                            doc.status_baku
                           )}`}
                         >
-                          {m.status_baku || m.status || "PENDING"}
+                          {doc.status_baku || "PENDING_REVIEW"}
                         </span>
-                        {m.is_overdue && (
+                        {doc.is_overdue && (
                           <div className="mt-1 text-[10px] font-semibold text-rose-600">
                             OVERDUE
-                            {m.aging_label ? ` · ${m.aging_label}` : ""}
                           </div>
                         )}
                       </td>
-                      <td className="whitespace-nowrap px-4 py-3 text-xs text-slate-700">
-                        {noPo ? (
-                          <Link
-                            href={`/dashboard/logistik/${encodeURIComponent(
-                              m.project_id
-                            )}`}
-                            className="font-mono font-medium text-indigo-600 underline"
-                          >
-                            {noPo}
-                          </Link>
-                        ) : (
-                          <span className="text-slate-400">Belum ada PO</span>
+                      <td className="px-4 py-3 font-mono text-xs text-slate-700">
+                        {noPoText || (
+                          <span className="font-sans text-slate-400">
+                            Belum ada PO
+                          </span>
                         )}
                       </td>
                       <td className="whitespace-nowrap px-4 py-3 text-center">
@@ -776,14 +913,14 @@ function MaterialRequestContent() {
                             onClick={() => {
                               setReviewNote("");
                               setAllowEmptyNeedBy(false);
-                              setDetailMr(m);
+                              setDetailDoc(doc);
                             }}
                             className="inline-flex h-8 items-center gap-1 rounded-lg border border-slate-200 px-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
                           >
                             <Eye className="h-3.5 w-3.5" />
-                            Review
+                            {canReview ? "Review" : "Detail"}
                           </button>
-                          {statusBaku === "APPROVED" && !noPo && (
+                          {doc.status_baku === "APPROVED" && (
                             <button
                               type="button"
                               onClick={() => setPoQueueOpen(true)}
@@ -792,11 +929,6 @@ function MaterialRequestContent() {
                               Antrean PO
                               <ArrowUpRight className="h-3.5 w-3.5" />
                             </button>
-                          )}
-                          {!canReview && statusBaku !== "APPROVED" && (
-                            <span className="text-[11px] font-medium text-slate-400">
-                              {noPo ? "Diproses" : "Selesai"}
-                            </span>
                           )}
                         </div>
                       </td>
@@ -807,9 +939,53 @@ function MaterialRequestContent() {
             </tbody>
           </table>
         </div>
+
+        {/* Pagination 20 / 50 / 100 */}
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 bg-slate-50/60 px-4 py-3 text-xs text-slate-600">
+          <div className="flex items-center gap-2">
+            <span>
+              Menampilkan{" "}
+              {pagedDocs.length === 0 ? 0 : (safePage - 1) * pageSize + 1}–
+              {(safePage - 1) * pageSize + pagedDocs.length} dari{" "}
+              {filteredDocs.length} dokumen MR
+            </span>
+            <select
+              value={pageSize}
+              onChange={(e) => setPageSize(Number(e.target.value))}
+              className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs font-semibold text-slate-700"
+            >
+              {[20, 50, 100].map((n) => (
+                <option key={n} value={n}>
+                  {n} / halaman
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              disabled={safePage <= 1}
+              onClick={() => setPage((p) => Math.max(1, p - 1))}
+              className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 font-semibold disabled:opacity-40"
+            >
+              Prev
+            </button>
+            <span className="px-2 font-semibold text-slate-800">
+              Halaman {safePage} dari {totalPages}
+            </span>
+            <button
+              type="button"
+              disabled={safePage >= totalPages}
+              onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+              className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 font-semibold disabled:opacity-40"
+            >
+              Next
+            </button>
+          </div>
+        </div>
       </div>
 
-      {/* Popup Informasi Antrean PO (Tanpa Harga & Tanpa Aksi Terbit PO) */}
+      {/* Popup Informasi Antrean PO (Tanpa Harga) */}
       {poQueueOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-[1px]">
           <div className="flex max-h-[85vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xl">
@@ -819,7 +995,7 @@ function MaterialRequestContent() {
                   Informasi Antrean PO
                 </h2>
                 <p className="text-xs text-slate-500">
-                  Daftar MR yang siap atau sedang diproses ke PO ({poQueueItems.length} baris · tanpa informasi harga).
+                  {poQueueItems.length} baris siap/sedang diproses ke PO (tanpa informasi harga).
                 </p>
               </div>
               <button
@@ -874,7 +1050,7 @@ function MaterialRequestContent() {
                             {formatQty(m.qty)} {m.satuan}
                           </td>
                           <td className="whitespace-nowrap px-3.5 py-2.5 text-right font-semibold tabular-nums text-indigo-700">
-                            {formatQty(String(m.qty_outstanding ?? m.qty))} {m.satuan}
+                            {formatQty(m.qty_outstanding ?? m.qty)} {m.satuan}
                           </td>
                           <td className="whitespace-nowrap px-3.5 py-2.5 font-mono text-slate-600">
                             {safeStr(m.no_po).trim() || "Belum terbit"}
@@ -946,131 +1122,169 @@ function MaterialRequestContent() {
         </div>
       )}
 
-      {/* Modal Review / Approval MR */}
-      {detailMr && (
+      {/* Modal Detail & Review Dokumen MR (Seluruh Item) */}
+      {detailDoc && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
-          <div className="w-full max-w-xl space-y-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-xl">
-            <div className="flex items-start justify-between gap-3 border-b border-slate-100 pb-3">
+          <div className="flex max-h-[88vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xl">
+            <div className="flex items-start justify-between gap-3 border-b border-slate-100 px-6 py-4">
               <div>
                 <h2 className="text-lg font-bold text-slate-900">
-                  Review MR · {detailMr.mr_id}
+                  Dokumen MR · {detailDoc.mr_id}
                 </h2>
                 <p className="text-xs text-slate-500">
-                  {detailMr.project_id}
-                  {detailMr.project_name ? ` — ${detailMr.project_name}` : ""} ·{" "}
-                  {detailMr.tanggal || "—"}
+                  {detailDoc.project_id}
+                  {detailDoc.project_name ? ` — ${detailDoc.project_name}` : ""} ·{" "}
+                  {detailDoc.tanggal || "—"} · {detailDoc.items.length} item
                 </p>
               </div>
               <button
                 type="button"
-                onClick={() => setDetailMr(null)}
+                onClick={() => setDetailDoc(null)}
                 className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
               >
                 <X className="h-5 w-5" />
               </button>
             </div>
 
-            <div className="grid grid-cols-2 gap-3 rounded-xl bg-slate-50 p-3.5 text-xs">
-              <div>
-                <span className="text-slate-500">Item:</span>{" "}
-                <span className="font-semibold text-slate-900">
-                  {detailMr.nama_item}
-                </span>
+            <div className="space-y-4 overflow-y-auto px-6 py-4 text-xs">
+              <div className="grid grid-cols-2 gap-3 rounded-xl bg-slate-50 p-3.5">
+                <div>
+                  <span className="text-slate-500">Requester:</span>{" "}
+                  <span className="font-medium text-slate-800">
+                    {detailDoc.requester || "—"}
+                  </span>
+                </div>
+                <div>
+                  <span className="text-slate-500">Tgl Dibutuhkan:</span>{" "}
+                  <span className="font-medium text-slate-800">
+                    {detailDoc.tgl_dibutuhkan || "Belum diisi"}
+                  </span>
+                </div>
+                <div>
+                  <span className="text-slate-500">Status:</span>{" "}
+                  <span className="font-semibold text-slate-900">
+                    {detailDoc.status_baku}
+                  </span>
+                </div>
+                <div>
+                  <span className="text-slate-500">No. PO:</span>{" "}
+                  <span className="font-mono text-slate-800">
+                    {detailDoc.no_po_list.join(", ") || "Belum ada PO"}
+                  </span>
+                </div>
               </div>
-              <div>
-                <span className="text-slate-500">Qty:</span>{" "}
-                <span className="font-mono font-semibold text-slate-900">
-                  {formatQty(detailMr.qty)} {detailMr.satuan}
-                </span>
+
+              <div className="overflow-x-auto rounded-xl border border-slate-200">
+                <table className="w-full border-collapse text-left">
+                  <thead>
+                    <tr className="border-b border-slate-200 bg-slate-50 text-[10px] font-semibold uppercase text-slate-500">
+                      <th className="px-3 py-2">Item</th>
+                      <th className="px-3 py-2 text-right">Qty</th>
+                      <th className="px-3 py-2 text-right">PO / GR</th>
+                      <th className="px-3 py-2">Catatan</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {detailDoc.items.map((it) => (
+                      <tr key={`${it.rowNumber}-${it.nama_item}`}>
+                        <td className="px-3 py-2 font-medium text-slate-900">
+                          {it.nama_item}
+                          {it.file_url && (
+                            <a
+                              href={it.file_url}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="ml-2 inline-flex items-center gap-0.5 text-indigo-600 hover:underline"
+                            >
+                              Lampiran <ExternalLink className="h-3 w-3" />
+                            </a>
+                          )}
+                        </td>
+                        <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums">
+                          {formatQty(it.qty)} {it.satuan}
+                        </td>
+                        <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums text-slate-600">
+                          {it.qty_ordered ?? 0} / {it.qty_received ?? 0}
+                        </td>
+                        <td className="px-3 py-2 text-slate-600">
+                          {it.catatan || "—"}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
               </div>
-              <div>
-                <span className="text-slate-500">Requester:</span>{" "}
-                <span className="font-medium text-slate-800">
-                  {detailMr.requester || "—"}
-                </span>
-              </div>
-              <div>
-                <span className="text-slate-500">Tgl Dibutuhkan:</span>{" "}
-                <span className="font-medium text-slate-800">
-                  {detailMr.tgl_dibutuhkan || "Belum diisi"}
-                </span>
-              </div>
-              <div className="col-span-2">
-                <span className="text-slate-500">Catatan:</span>{" "}
-                <span className="text-slate-800">
-                  {detailMr.catatan || "—"}
-                </span>
-              </div>
-              {detailMr.file_url && (
-                <div className="col-span-2">
-                  <a
-                    href={detailMr.file_url}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="inline-flex items-center gap-1 font-medium text-indigo-600 hover:underline"
-                  >
-                    Buka Lampiran <ExternalLink className="h-3.5 w-3.5" />
-                  </a>
+
+              {TAB_GROUPS.REVIEW.includes(detailDoc.status_baku) && (
+                <div className="space-y-3 border-t border-slate-100 pt-3">
+                  <div>
+                    <label className="mb-1 block font-semibold text-slate-700">
+                      Nama Approver *
+                    </label>
+                    <input
+                      value={actor}
+                      onChange={(e) => setActor(e.target.value)}
+                      placeholder="Masukkan nama approver"
+                      className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none focus:border-indigo-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block font-semibold text-slate-700">
+                      Catatan Review / Alasan Penolakan
+                    </label>
+                    <textarea
+                      rows={2}
+                      value={reviewNote}
+                      onChange={(e) => setReviewNote(e.target.value)}
+                      placeholder="Wajib diisi jika menolak MR"
+                      className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none focus:border-indigo-500"
+                    />
+                  </div>
+                  {!safeStr(detailDoc.tgl_dibutuhkan).trim() && (
+                    <label className="flex cursor-pointer items-center gap-2 text-amber-800">
+                      <input
+                        type="checkbox"
+                        checked={allowEmptyNeedBy}
+                        onChange={(e) => setAllowEmptyNeedBy(e.target.checked)}
+                        className="rounded border-amber-300"
+                      />
+                      Izinkan approval meski Tanggal Dibutuhkan kosong
+                    </label>
+                  )}
                 </div>
               )}
             </div>
 
-            <div className="space-y-3">
-              <div>
-                <label className="mb-1 block text-xs font-semibold text-slate-700">
-                  Nama Approver *
-                </label>
-                <input
-                  value={actor}
-                  onChange={(e) => setActor(e.target.value)}
-                  placeholder="Masukkan nama approver"
-                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none focus:border-indigo-500"
-                />
-              </div>
-              <div>
-                <label className="mb-1 block text-xs font-semibold text-slate-700">
-                  Catatan Review / Alasan Penolakan
-                </label>
-                <textarea
-                  rows={2}
-                  value={reviewNote}
-                  onChange={(e) => setReviewNote(e.target.value)}
-                  placeholder="Wajib diisi jika menolak MR"
-                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none focus:border-indigo-500"
-                />
-              </div>
-              {!safeStr(detailMr.tgl_dibutuhkan).trim() && (
-                <label className="flex cursor-pointer items-center gap-2 text-xs text-amber-800">
-                  <input
-                    type="checkbox"
-                    checked={allowEmptyNeedBy}
-                    onChange={(e) => setAllowEmptyNeedBy(e.target.checked)}
-                    className="rounded border-amber-300"
-                  />
-                  Izinkan approval meski Tanggal Dibutuhkan kosong
-                </label>
+            <div className="flex flex-wrap items-center justify-end gap-2 border-t border-slate-100 bg-slate-50/60 px-6 py-3">
+              <button
+                type="button"
+                onClick={() => setDetailDoc(null)}
+                className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+              >
+                Tutup
+              </button>
+              {TAB_GROUPS.REVIEW.includes(detailDoc.status_baku) && (
+                <>
+                  <button
+                    type="button"
+                    disabled={updatingStatus}
+                    onClick={() => void handleMrDecision("REJECTED")}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-4 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-100 disabled:opacity-50"
+                  >
+                    <XCircle className="h-4 w-4" />
+                    Tolak
+                  </button>
+                  <button
+                    type="button"
+                    disabled={updatingStatus}
+                    onClick={() => void handleMrDecision("APPROVED")}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
+                  >
+                    <CheckCircle2 className="h-4 w-4" />
+                    Setujui MR
+                  </button>
+                </>
               )}
-            </div>
-
-            <div className="flex flex-wrap items-center justify-end gap-2 border-t border-slate-100 pt-3">
-              <button
-                type="button"
-                disabled={updatingStatus}
-                onClick={() => void handleMrDecision("REJECTED")}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-4 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-100 disabled:opacity-50"
-              >
-                <XCircle className="h-4 w-4" />
-                Tolak
-              </button>
-              <button
-                type="button"
-                disabled={updatingStatus}
-                onClick={() => void handleMrDecision("APPROVED")}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
-              >
-                <CheckCircle2 className="h-4 w-4" />
-                Setujui MR
-              </button>
             </div>
           </div>
         </div>
