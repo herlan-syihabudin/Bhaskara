@@ -5,13 +5,18 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ArrowLeft,
   ArrowUpRight,
+  Download,
   ExternalLink,
   FileText,
   Plus,
+  Printer,
   RefreshCw,
   Search,
+  Upload,
   X,
 } from "lucide-react";
+
+import { exportToCsv } from "@/lib/export/csv";
 
 type MrOption = {
   rowNumber: number;
@@ -95,6 +100,7 @@ export default function PurchaseOrderPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState("");
+  const [importing, setImporting] = useState(false);
 
   const [modalOpen, setModalOpen] = useState(false);
   const [selectedMrRow, setSelectedMrRow] = useState<string>("");
@@ -263,6 +269,97 @@ export default function PurchaseOrderPage() {
     }
   }
 
+  function handleExportPoCsv() {
+    exportToCsv({
+      filename: `PO_REGISTER_${new Date().toLocaleDateString("en-CA", {
+        timeZone: "Asia/Jakarta",
+      })}`,
+      rows: filteredPo,
+      columns: [
+        { header: "No. PO", value: (p) => p.no_po },
+        { header: "PR ID", value: (p) => p.pr_id || "" },
+        { header: "MR ID", value: (p) => p.mr_id },
+        { header: "Proyek", value: (p) => p.project_id },
+        { header: "Vendor ID", value: (p) => p.vendor_id },
+        {
+          header: "Nama Vendor",
+          value: (p) => vendorMap.get(p.vendor_id)?.nama_vendor || "",
+        },
+        { header: "Kode Item", value: (p) => p.kode_item || "" },
+        { header: "Qty PO", value: (p) => p.qty_po },
+        { header: "Harga Satuan", value: (p) => p.harga_satuan },
+        { header: "Diskon", value: (p) => p.diskon },
+        { header: "DPP", value: (p) => p.dpp },
+        { header: "PPN", value: (p) => p.ppn_11 },
+        { header: "Ongkir", value: (p) => p.ongkir },
+        { header: "Total PO", value: (p) => p.total_po },
+        { header: "Est. Kirim", value: (p) => p.tgl_kirim_est || "" },
+        { header: "Status PO", value: (p) => p.status_po },
+        { header: "Link File", value: (p) => p.file_url || "" },
+      ],
+    });
+  }
+
+  function handlePrintPo() {
+    window.print();
+  }
+
+  async function handleImportPoFile(file: File | null) {
+    if (!file) return;
+    setImporting(true);
+    setError(null);
+
+    try {
+      const text = await file.text();
+      const lines = text
+        .split(/\r?\n/)
+        .map((l) => l.trim())
+        .filter(Boolean);
+
+      if (lines.length < 2) {
+        throw new Error("File CSV kosong atau tidak memiliki baris data.");
+      }
+
+      const headers = lines[0]
+        .split(",")
+        .map((h) => h.trim().toLowerCase().replace(/^"|"$/g, ""));
+
+      const rows = lines.slice(1).map((line) => {
+        const cols = line.split(",").map((c) => c.trim().replace(/^"|"$/g, ""));
+        const obj: Record<string, string> = {};
+        headers.forEach((h, i) => {
+          obj[h] = cols[i] ?? "";
+        });
+        return obj;
+      });
+
+      const res = await fetch("/api/purchasing/po/import", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ rows }),
+      });
+
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(safeStr(json?.error) || "Gagal import CSV PO.");
+      }
+
+      const errPreview =
+        Array.isArray(json?.errors) && json.errors.length > 0
+          ? `\nCatatan error:\n${json.errors.slice(0, 5).join("\n")}`
+          : "";
+
+      alert(
+        `Import selesai: ${json.imported ?? 0} masuk, ${json.skipped ?? 0} dilewati (duplikat).${errPreview}`
+      );
+      await loadData();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Gagal import CSV PO.");
+    } finally {
+      setImporting(false);
+    }
+  }
+
   return (
     <section className="space-y-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
@@ -284,15 +381,54 @@ export default function PurchaseOrderPage() {
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 print:hidden">
+          <label className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50">
+            <Upload className="h-3.5 w-3.5" />
+            {importing ? "Importing..." : "Import CSV"}
+            <input
+              type="file"
+              accept=".csv"
+              disabled={importing}
+              className="hidden"
+              onChange={(e) => {
+                void handleImportPoFile(e.target.files?.[0] ?? null);
+                e.currentTarget.value = "";
+              }}
+            />
+          </label>
+
+          <button
+            type="button"
+            onClick={handleExportPoCsv}
+            disabled={loading || filteredPo.length === 0}
+            className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40"
+          >
+            <Download className="h-3.5 w-3.5" />
+            Export CSV
+          </button>
+
+          <button
+            type="button"
+            onClick={handlePrintPo}
+            disabled={loading || filteredPo.length === 0}
+            className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40"
+          >
+            <Printer className="h-3.5 w-3.5" />
+            Print / PDF
+          </button>
+
           <button
             type="button"
             onClick={loadData}
-            className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+            disabled={loading}
+            className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
           >
-            <RefreshCw className="h-3.5 w-3.5" />
+            <RefreshCw
+              className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`}
+            />
             Refresh
           </button>
+
           <button
             type="button"
             onClick={() => openCreateModal()}
@@ -304,7 +440,6 @@ export default function PurchaseOrderPage() {
         </div>
       </div>
 
-      {/* KPI */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
           <p className="text-xs font-medium text-slate-500">MR Menunggu PO</p>
@@ -338,7 +473,6 @@ export default function PurchaseOrderPage() {
         </div>
       )}
 
-      {/* Antrean MR siap PO */}
       <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
         <div className="border-b border-slate-200 bg-slate-50 px-5 py-3">
           <h2 className="text-sm font-semibold text-slate-900">
@@ -379,7 +513,9 @@ export default function PurchaseOrderPage() {
                     <td className="whitespace-nowrap px-4 py-2.5 text-xs font-medium text-slate-700">
                       {m.project_id}
                     </td>
-                    <td className="px-4 py-2.5 text-slate-800">{m.nama_item || "—"}</td>
+                    <td className="px-4 py-2.5 text-slate-800">
+                      {m.nama_item || "—"}
+                    </td>
                     <td className="whitespace-nowrap px-4 py-2.5 text-right tabular-nums text-xs text-slate-700">
                       {m.qty} {m.satuan}
                     </td>
@@ -403,7 +539,6 @@ export default function PurchaseOrderPage() {
         </div>
       </div>
 
-      {/* Daftar PO Terbit */}
       <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
         <div className="flex flex-col gap-3 border-b border-slate-200 p-5 sm:flex-row sm:items-center sm:justify-between">
           <div>
@@ -414,7 +549,7 @@ export default function PurchaseOrderPage() {
               Sumber: tab <code>{tabPoName}</code>
             </p>
           </div>
-          <div className="relative w-full sm:w-72">
+          <div className="relative w-full sm:w-72 print:hidden">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
             <input
               type="text"
@@ -451,14 +586,19 @@ export default function PurchaseOrderPage() {
                 filteredPo.map((p) => {
                   const vendor = vendorMap.get(p.vendor_id);
                   return (
-                    <tr key={`${p.rowNumber}-${p.no_po}`} className="hover:bg-slate-50/70">
+                    <tr
+                      key={`${p.rowNumber}-${p.no_po}`}
+                      className="hover:bg-slate-50/70"
+                    >
                       <td className="whitespace-nowrap px-4 py-3 font-mono text-xs font-semibold text-slate-900">
                         {p.no_po}
                       </td>
                       <td className="whitespace-nowrap px-4 py-3 text-xs text-slate-700">
                         <div>{p.mr_id || "—"}</div>
                         {p.pr_id && (
-                          <div className="text-[11px] text-slate-400">PR: {p.pr_id}</div>
+                          <div className="text-[11px] text-slate-400">
+                            PR: {p.pr_id}
+                          </div>
                         )}
                       </td>
                       <td className="whitespace-nowrap px-4 py-3 text-xs font-medium text-slate-700">
@@ -517,7 +657,6 @@ export default function PurchaseOrderPage() {
         </div>
       </div>
 
-      {/* Modal Buat PO */}
       {modalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs">
           <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-slate-200 bg-white p-6 shadow-xl">
@@ -551,7 +690,8 @@ export default function PurchaseOrderPage() {
                   <option value="">-- Pilih MR --</option>
                   {openMrList.map((m) => (
                     <option key={m.rowNumber} value={String(m.rowNumber)}>
-                      {m.mr_id} · {m.project_id} · {m.nama_item} ({m.qty} {m.satuan})
+                      {m.mr_id} · {m.project_id} · {m.nama_item} ({m.qty}{" "}
+                      {m.satuan})
                     </option>
                   ))}
                 </select>
@@ -633,7 +773,9 @@ export default function PurchaseOrderPage() {
 
               <div className="grid gap-3 sm:grid-cols-4">
                 <label className="block">
-                  <span className="text-xs font-medium text-slate-600">Qty PO *</span>
+                  <span className="text-xs font-medium text-slate-600">
+                    Qty PO *
+                  </span>
                   <input
                     type="number"
                     step="any"
@@ -697,8 +839,12 @@ export default function PurchaseOrderPage() {
                   Hitung PPN 11% otomatis
                 </label>
                 <div className="flex flex-wrap gap-x-4 gap-y-1 font-mono text-slate-700">
-                  <span>DPP: <strong>{formatRupiah(calcPreview.dpp)}</strong></span>
-                  <span>PPN: <strong>{formatRupiah(calcPreview.ppn)}</strong></span>
+                  <span>
+                    DPP: <strong>{formatRupiah(calcPreview.dpp)}</strong>
+                  </span>
+                  <span>
+                    PPN: <strong>{formatRupiah(calcPreview.ppn)}</strong>
+                  </span>
                   <span className="text-indigo-700">
                     Total: <strong>{formatRupiah(calcPreview.total)}</strong>
                   </span>
