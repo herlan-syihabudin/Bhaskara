@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Plus, Save, Send, Sparkles, Trash2 } from "lucide-react";
+import { Copy, Plus, Save, Send, Sparkles, Trash2 } from "lucide-react";
 
 export type ProjectOption = {
   project_id: string;
@@ -49,9 +49,17 @@ export type MrDraftItem = {
   request_new_item: boolean;
 };
 
+function getTodayJakarta(): string {
+  return new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Jakarta" });
+}
+
+function makeRowId(): string {
+  return `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+}
+
 function emptyItem(defaultDate = "", defaultUnit = "bh"): MrDraftItem {
   return {
-    id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    id: makeRowId(),
     kode_item: "",
     nama_item: "",
     spesifikasi: "",
@@ -102,7 +110,7 @@ export function MrMultiItemForm({
   onSuccess,
   onCancel,
 }: Props) {
-  const today = new Date().toISOString().slice(0, 10);
+  const today = getTodayJakarta();
   const fallbackUnit = units[0]?.unit_code || "bh";
 
   const [projectId, setProjectId] = useState(initialDuplicate?.project_id || "");
@@ -123,7 +131,7 @@ export function MrMultiItemForm({
   const [items, setItems] = useState<MrDraftItem[]>(() => {
     if (initialDuplicate?.items?.length) {
       return initialDuplicate.items.map((it) => ({
-        id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        id: makeRowId(),
         kode_item: it.kode_item || "",
         nama_item: it.nama_item,
         spesifikasi: it.spesifikasi || "",
@@ -159,14 +167,33 @@ export function MrMultiItemForm({
     );
   }
 
+  function duplicateItem(id: string) {
+    setItems((prev) => {
+      const idx = prev.findIndex((it) => it.id === id);
+      if (idx === -1) return prev;
+      const source = prev[idx];
+      const copy: MrDraftItem = {
+        ...source,
+        id: makeRowId(),
+        catatan_item: source.catatan_item
+          ? `${source.catatan_item} (salinan)`
+          : "",
+      };
+      const next = [...prev];
+      next.splice(idx + 1, 0, copy);
+      return next;
+    });
+  }
+
   function selectCatalogItem(rowId: string, cat: CatalogItemOption) {
+    const defaultSatuan = cat.satuan_pembelian || cat.satuan_utama || fallbackUnit;
     updateItem(rowId, {
       kode_item: cat.kode_item,
       nama_item: cat.nama_item,
       spesifikasi: cat.spesifikasi || "",
       kategori: cat.kategori || "",
       jenis_item: cat.jenis_item || "MATERIAL",
-      satuan: cat.satuan_utama || cat.satuan_pembelian || fallbackUnit,
+      satuan: defaultSatuan,
       request_new_item: false,
     });
   }
@@ -191,6 +218,17 @@ export function MrMultiItemForm({
     return matched.length > 0 ? matched : units;
   }
 
+  function getConversionHint(kodeItem: string, satuan: string): string | null {
+    if (!kodeItem || !satuan) return null;
+    const match = conversions.find(
+      (c) =>
+        c.kode_item.toUpperCase() === kodeItem.toUpperCase() &&
+        c.from_unit.toLowerCase() === satuan.toLowerCase()
+    );
+    if (!match) return null;
+    return `1 ${match.from_unit} = ${match.factor} ${match.to_unit}`;
+  }
+
   async function handleSave(action: "DRAFT" | "SUBMIT") {
     setError(null);
     setInfo(null);
@@ -199,16 +237,21 @@ export function MrMultiItemForm({
       setError("Pilih nama proyek terlebih dahulu.");
       return;
     }
-    if (!requester.trim()) {
-      setError("Nama requester wajib diisi.");
+    if (action === "SUBMIT" && !requester.trim()) {
+      setError("Nama requester wajib diisi sebelum mengajukan MR.");
       return;
     }
     if (
+      action === "SUBMIT" &&
       items.some(
         (i) => !i.nama_item.trim() || Number(i.qty_mr) <= 0 || !i.satuan
       )
     ) {
       setError("Pastikan setiap item memiliki nama, qty > 0, dan satuan baku.");
+      return;
+    }
+    if (action === "DRAFT" && items.every((i) => !i.nama_item.trim())) {
+      setError("Isi minimal satu nama item untuk menyimpan draft.");
       return;
     }
 
@@ -234,7 +277,7 @@ export function MrMultiItemForm({
               spesifikasi: it.spesifikasi.trim(),
               kategori: it.kategori.trim(),
               jenis_item: it.jenis_item,
-              qty_mr: Number(it.qty_mr),
+              qty_mr: Number(it.qty_mr) || 0,
               satuan: it.satuan,
               tgl_dibutuhkan_item: it.tgl_dibutuhkan_item || tglDibutuhkan,
               catatan_item: it.catatan_item.trim(),
@@ -252,7 +295,7 @@ export function MrMultiItemForm({
         json.status || (action === "DRAFT" ? "DRAFT" : "PENDING_REVIEW");
       setInfo(
         action === "DRAFT"
-          ? `Draft ${json.mr_id} tersimpan (${json.items_count ?? items.length} baris).`
+          ? `Draft ${json.mr_id} tersimpan (${json.items_count ?? items.length} baris, belum dikirim ke approval).`
           : `MR ${json.mr_id} berhasil diajukan (${json.items_count ?? items.length} baris).`
       );
       onSuccess?.({ mr_id: json.mr_id, status: savedStatus });
@@ -263,6 +306,10 @@ export function MrMultiItemForm({
     }
   }
 
+  const hasNewItemRequest = items.some(
+    (it) => it.request_new_item || !it.kode_item.trim()
+  );
+
   return (
     <div className="space-y-6 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-4">
@@ -271,13 +318,20 @@ export function MrMultiItemForm({
             Ajukan Material Request (Multi-Item)
           </h2>
           <p className="text-xs text-slate-500">
-            Pilih proyek dari dropdown, hubungkan item ke Master Item, dan gunakan satuan baku.
+            Simpan Draft tidak mengirim ke approval. Setelah submit, perubahan harus melalui revisi dengan audit trail.
           </p>
         </div>
         <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-700">
           Total {items.length} item
         </span>
       </div>
+
+      {hasNewItemRequest && (
+        <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs text-amber-900">
+          Item baru / belum terhubung Master Item akan ditandai{" "}
+          <span className="font-semibold">PENDING_MASTER_ITEM</span> dan menunggu review Master Item.
+        </div>
+      )}
 
       {error && (
         <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-medium text-rose-800">
@@ -368,7 +422,7 @@ export function MrMultiItemForm({
 
         <div>
           <label className="mb-1 block text-xs font-semibold text-slate-700">
-            Tanggal Dibutuhkan
+            Tanggal Dibutuhkan (Default)
           </label>
           <input
             type="date"
@@ -388,7 +442,10 @@ export function MrMultiItemForm({
           <button
             type="button"
             onClick={() =>
-              setItems((prev) => [...prev, emptyItem(tglDibutuhkan, fallbackUnit)])
+              setItems((prev) => [
+                ...prev,
+                emptyItem(tglDibutuhkan, fallbackUnit),
+              ])
             }
             className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-100"
           >
@@ -404,10 +461,13 @@ export function MrMultiItemForm({
                 (c) =>
                   c.nama_item.toLowerCase().includes(itemQuery) ||
                   c.kode_item.toLowerCase().includes(itemQuery) ||
-                  c.spesifikasi.toLowerCase().includes(itemQuery)
+                  c.spesifikasi.toLowerCase().includes(itemQuery) ||
+                  c.kategori.toLowerCase().includes(itemQuery) ||
+                  (c.brand || "").toLowerCase().includes(itemQuery)
               )
             : catalog;
           const unitChoices = allowedUnitsForItem(it.kode_item);
+          const convHint = getConversionHint(it.kode_item, it.satuan);
 
           return (
             <div
@@ -447,6 +507,15 @@ export function MrMultiItemForm({
                     Ajukan Item Baru
                   </label>
 
+                  <button
+                    type="button"
+                    onClick={() => duplicateItem(it.id)}
+                    className="inline-flex items-center gap-1 text-xs font-medium text-slate-700 hover:underline"
+                  >
+                    <Copy className="h-3.5 w-3.5" />
+                    Duplikat
+                  </button>
+
                   {items.length > 1 && (
                     <button
                       type="button"
@@ -477,8 +546,8 @@ export function MrMultiItemForm({
                             [it.id]: e.target.value,
                           }))
                         }
-                        placeholder="Filter item..."
-                        className="w-28 rounded-md border border-slate-200 bg-white px-2 py-0.5 text-[10px] text-slate-700 focus:border-slate-900 focus:outline-none"
+                        placeholder="Cari kode/nama/spec/kat..."
+                        className="w-36 rounded-md border border-slate-200 bg-white px-2 py-0.5 text-[10px] text-slate-700 focus:border-slate-900 focus:outline-none"
                       />
                     )}
                   </div>
@@ -514,6 +583,7 @@ export function MrMultiItemForm({
                       {filteredCatalog.map((cat) => (
                         <option key={cat.kode_item} value={cat.kode_item}>
                           {cat.nama_item} ({cat.kode_item})
+                          {cat.kategori ? ` · ${cat.kategori}` : ""}
                         </option>
                       ))}
                     </select>
@@ -552,7 +622,7 @@ export function MrMultiItemForm({
 
                 <div className="md:col-span-2">
                   <label className="mb-1 block text-[11px] font-semibold text-slate-700">
-                    Satuan Baku *
+                    Satuan Izin *
                   </label>
                   <select
                     value={it.satuan}
@@ -568,6 +638,9 @@ export function MrMultiItemForm({
                       </option>
                     ))}
                   </select>
+                  {convHint && (
+                    <p className="mt-1 text-[10px] text-slate-500">{convHint}</p>
+                  )}
                 </div>
 
                 <div className="md:col-span-4">
