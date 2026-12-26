@@ -41,6 +41,17 @@ function generateNextLogId(existingIds: string[]): string {
   return `LOG-${String(maxNum + 1).padStart(3, "0")}`;
 }
 
+function isFinalOrReceivingStatus(statusTerima: string): boolean {
+  const s = statusTerima.trim().toUpperCase();
+  return (
+    s.startsWith("PARTIAL") ||
+    s.startsWith("RECEIVED") ||
+    s.startsWith("DONE") ||
+    s.startsWith("SELESAI") ||
+    s.includes("DITERIMA")
+  );
+}
+
 export async function POST(req: NextRequest) {
   try {
     if (!SHEET_ID) {
@@ -95,7 +106,13 @@ export async function POST(req: NextRequest) {
     }
 
     let targetRow = rowNumber;
-    if (!targetRow || targetRow < 2) {
+    const rowMatchesPo =
+      Number.isInteger(targetRow) &&
+      targetRow >= 2 &&
+      (!no_po ||
+        safeStr(rows[targetRow - 1]?.[0]).toUpperCase() === no_po.toUpperCase());
+
+    if (!rowMatchesPo) {
       const idx = rows.findIndex(
         (r, i) =>
           i > 0 && safeStr(r?.[0]).toUpperCase() === no_po.toUpperCase()
@@ -162,13 +179,20 @@ export async function POST(req: NextRequest) {
       }),
     ]);
 
-    // Auto-sync ke LOGISTIK saat PO resmi diterbitkan (ISSUED)
+    // Auto-sync ke LOGISTIK & kunci MR=ORDERED saat PO resmi diterbitkan (ISSUED)
     if (nextStatus === "ISSUED") {
       try {
-        const logRes = await sheets.spreadsheets.values.get({
-          spreadsheetId: SHEET_ID,
-          range: "LOGISTIK!A1:K1000",
-        });
+        const [logRes, mrRes] = await Promise.all([
+          sheets.spreadsheets.values.get({
+            spreadsheetId: SHEET_ID,
+            range: "LOGISTIK!A1:K2000",
+          }),
+          sheets.spreadsheets.values.get({
+            spreadsheetId: SHEET_ID,
+            range: "MATERIAL_REQUESTS!A1:H1000",
+          }),
+        ]);
+
         const logRows = logRes.data.values ?? [];
         const existingLogIdx = logRows.findIndex(
           (r, i) =>
@@ -209,9 +233,56 @@ export async function POST(req: NextRequest) {
               ],
             },
           });
+        } else {
+          const logRowNum = existingLogIdx + 1;
+          const existingLog = logRows[existingLogIdx] ?? [];
+          const existingStatusTerima = safeStr(existingLog[9]);
+          const statusTerima = isFinalOrReceivingStatus(existingStatusTerima)
+            ? existingStatusTerima
+            : defaultStatusTerima;
+
+          await sheets.spreadsheets.values.update({
+            spreadsheetId: SHEET_ID,
+            range: `LOGISTIK!C${logRowNum}:K${logRowNum}`,
+            valueInputOption: "USER_ENTERED",
+            requestBody: {
+              values: [
+                [
+                  project_id,
+                  poNumber,
+                  safeStr(existingLog[4]),
+                  vendor_id,
+                  tgl_kirim_est,
+                  safeStr(existingLog[7]),
+                  safeStr(existingLog[8]),
+                  statusTerima,
+                  file_url || safeStr(existingLog[10]),
+                ],
+              ],
+            },
+          });
+        }
+
+        // Update status MR menjadi ORDERED jika sebelumnya APPROVED
+        if (mr_id) {
+          const mrRows = mrRes.data.values ?? [];
+          const mrIdx = mrRows.findIndex(
+            (r, i) => i > 0 && safeStr(r?.[0]).toUpperCase() === mr_id.toUpperCase()
+          );
+          if (mrIdx > 0) {
+            const mrStatusNow = safeStr(mrRows[mrIdx]?.[7]).toUpperCase();
+            if (mrStatusNow === "APPROVED" || mrStatusNow === "PENDING") {
+              await sheets.spreadsheets.values.update({
+                spreadsheetId: SHEET_ID,
+                range: `MATERIAL_REQUESTS!H${mrIdx + 1}`,
+                valueInputOption: "USER_ENTERED",
+                requestBody: { values: [["ORDERED"]] },
+              });
+            }
+          }
         }
       } catch (syncErr) {
-        console.warn("LOGISTIK SYNC WARN:", syncErr);
+        console.warn("LOGISTIK/MR SYNC WARN:", syncErr);
       }
     }
 
