@@ -41,6 +41,7 @@ type MrItem = {
   status: string;
   requester?: string;
   tgl_dibutuhkan?: string;
+  need_by_date?: string;
   file_url?: string;
   catatan?: string;
   no_po: string;
@@ -58,6 +59,13 @@ type MrItem = {
   source_type?: "OPERATIONAL" | "BACKFILL";
 };
 
+type UnitQtySummary = {
+  unit: string;
+  requested: number;
+  ordered: number;
+  received: number;
+};
+
 type MrDocumentGroup = {
   mr_id: string;
   tanggal: string;
@@ -72,9 +80,8 @@ type MrDocumentGroup = {
   aging_label: string;
   max_row_number: number;
   items: MrItem[];
-  total_qty_requested: number;
-  total_qty_ordered: number;
-  total_qty_received: number;
+  by_unit: UnitQtySummary[];
+  has_partial_item: boolean;
 };
 
 type MrTabGroupKey = "REVIEW" | "READY_PO" | "IN_PROCESS" | "HISTORY";
@@ -142,6 +149,65 @@ function statusBadge(status: string) {
     return "bg-rose-50 text-rose-700 ring-1 ring-rose-200";
   }
   return "bg-amber-50 text-amber-700 ring-1 ring-amber-200";
+}
+
+function getFulfillmentInfo(doc: MrDocumentGroup): {
+  label: string;
+  className: string;
+  hasPo: boolean;
+  hasGr: boolean;
+  isComplete: boolean;
+  isPartial: boolean;
+} {
+  const hasPo =
+    doc.no_po_list.length > 0 ||
+    doc.by_unit.some((u) => u.ordered > 0);
+  const hasGr = doc.by_unit.some((u) => u.received > 0);
+
+  const allComplete =
+    doc.by_unit.length > 0 &&
+    doc.by_unit.every(
+      (u) => u.requested > 0 && u.received >= u.requested
+    );
+
+  if (doc.status_baku === "RECEIVED" || allComplete) {
+    return {
+      label: "Diterima Lengkap",
+      className: "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200",
+      hasPo,
+      hasGr,
+      isComplete: true,
+      isPartial: false,
+    };
+  }
+  if (doc.has_partial_item || (hasGr && !allComplete)) {
+    return {
+      label: "Parsial · Menunggu GR",
+      className: "bg-amber-50 text-amber-800 ring-1 ring-amber-200",
+      hasPo,
+      hasGr,
+      isComplete: false,
+      isPartial: true,
+    };
+  }
+  if (hasPo) {
+    return {
+      label: "Dipesan · Menunggu GR",
+      className: "bg-indigo-50 text-indigo-700 ring-1 ring-indigo-200",
+      hasPo,
+      hasGr,
+      isComplete: false,
+      isPartial: false,
+    };
+  }
+  return {
+    label: "Belum Dipesan",
+    className: "bg-slate-100 text-slate-600 ring-1 ring-slate-200",
+    hasPo: false,
+    hasGr: false,
+    isComplete: false,
+    isPartial: false,
+  };
 }
 
 function formatQty(value: string | number) {
@@ -312,42 +378,56 @@ function MaterialRequestContent() {
     }
   }, [searchParams]);
 
+  // 1 baris = 1 dokumen MR, agregasi kuantitas per satuan (tidak mencampur beda satuan)
   const mrDocuments = useMemo<MrDocumentGroup[]>(() => {
-    const map = new Map<string, MrDocumentGroup>();
+    const map = new Map<
+      string,
+      MrDocumentGroup & { unitMap: Map<string, UnitQtySummary> }
+    >();
 
     for (const row of items) {
       const id = safeStr(row.mr_id).trim() || `ROW-${row.rowNumber}`;
       const st = safeStr(row.status_baku || row.status).toUpperCase();
+      const unitKey = (safeStr(row.satuan).trim() || "UNIT").toUpperCase();
       const qtyReq = Number(row.qty_requested ?? row.qty ?? 0) || 0;
       const qtyOrd = Number(row.qty_ordered ?? 0) || 0;
       const qtyRec = Number(row.qty_received ?? 0) || 0;
       const noPo = safeStr(row.no_po).trim();
+      const itemPartial =
+        row.fulfillment_status === "PARTIAL" ||
+        (qtyRec > 0 && qtyRec < qtyReq) ||
+        (qtyOrd > 0 && qtyOrd < qtyReq);
 
-      const existing = map.get(id);
+      let existing = map.get(id);
       if (!existing) {
-        map.set(id, {
+        const unitMap = new Map<string, UnitQtySummary>();
+        unitMap.set(unitKey, {
+          unit: unitKey,
+          requested: qtyReq,
+          ordered: qtyOrd,
+          received: qtyRec,
+        });
+        existing = {
           mr_id: id,
           tanggal: safeStr(row.tanggal),
           project_id: safeStr(row.project_id),
           project_name: safeStr(row.project_name),
           prioritas: safeStr(row.prioritas || "NORMAL").toUpperCase(),
           requester: safeStr(row.requester),
-          tgl_dibutuhkan: safeStr(row.tgl_dibutuhkan),
+          tgl_dibutuhkan: safeStr(row.tgl_dibutuhkan || row.need_by_date),
           status_baku: st,
           no_po_list: noPo ? [noPo] : [],
           is_overdue: Boolean(row.is_overdue),
           aging_label: safeStr(row.aging_label),
           max_row_number: row.rowNumber || 0,
           items: [row],
-          total_qty_requested: qtyReq,
-          total_qty_ordered: qtyOrd,
-          total_qty_received: qtyRec,
-        });
+          by_unit: [],
+          has_partial_item: itemPartial,
+          unitMap,
+        };
+        map.set(id, existing);
       } else {
         existing.items.push(row);
-        existing.total_qty_requested += qtyReq;
-        existing.total_qty_ordered += qtyOrd;
-        existing.total_qty_received += qtyRec;
         existing.max_row_number = Math.max(
           existing.max_row_number,
           row.rowNumber || 0
@@ -356,24 +436,40 @@ function MaterialRequestContent() {
           existing.no_po_list.push(noPo);
         }
         if (row.is_overdue) existing.is_overdue = true;
+        if (itemPartial) existing.has_partial_item = true;
         if (
           TAB_GROUPS.HISTORY.includes(existing.status_baku) &&
           !TAB_GROUPS.HISTORY.includes(st)
         ) {
           existing.status_baku = st;
         }
+        const u = existing.unitMap.get(unitKey) ?? {
+          unit: unitKey,
+          requested: 0,
+          ordered: 0,
+          received: 0,
+        };
+        u.requested += qtyReq;
+        u.ordered += qtyOrd;
+        u.received += qtyRec;
+        existing.unitMap.set(unitKey, u);
       }
     }
 
-    return Array.from(map.values()).sort((a, b) => {
-      const ta = parseDateMs(a.tanggal);
-      const tb = parseDateMs(b.tanggal);
-      if (tb !== ta) return tb - ta;
-      if (b.max_row_number !== a.max_row_number) {
-        return b.max_row_number - a.max_row_number;
-      }
-      return b.mr_id.localeCompare(a.mr_id);
-    });
+    return Array.from(map.values())
+      .map(({ unitMap, ...doc }) => ({
+        ...doc,
+        by_unit: Array.from(unitMap.values()),
+      }))
+      .sort((a, b) => {
+        const ta = parseDateMs(a.tanggal);
+        const tb = parseDateMs(b.tanggal);
+        if (tb !== ta) return tb - ta;
+        if (b.max_row_number !== a.max_row_number) {
+          return b.max_row_number - a.max_row_number;
+        }
+        return b.mr_id.localeCompare(a.mr_id);
+      });
   }, [items]);
 
   useEffect(() => {
@@ -406,9 +502,7 @@ function MaterialRequestContent() {
       else if (TAB_GROUPS.HISTORY.includes(doc.status_baku)) counts.HISTORY++;
 
       if (doc.is_overdue) counts.OVERDUE++;
-      if (doc.items.some((i) => i.fulfillment_status === "PARTIAL")) {
-        counts.PARTIAL++;
-      }
+      if (doc.has_partial_item) counts.PARTIAL++;
     }
     return counts;
   }, [mrDocuments]);
@@ -436,12 +530,7 @@ function MaterialRequestContent() {
     const q = search.trim().toLowerCase();
     return mrDocuments.filter((doc) => {
       if (activeView === "OVERDUE" && !doc.is_overdue) return false;
-      if (
-        activeView === "PARTIAL" &&
-        !doc.items.some((i) => i.fulfillment_status === "PARTIAL")
-      ) {
-        return false;
-      }
+      if (activeView === "PARTIAL" && !doc.has_partial_item) return false;
       if (
         activeView !== "ALL" &&
         activeView !== "OVERDUE" &&
@@ -520,10 +609,10 @@ function MaterialRequestContent() {
         { header: "Nama Item", value: (m) => m.nama_item },
         { header: "Qty", value: (m) => m.qty },
         { header: "Satuan", value: (m) => m.satuan },
+        { header: "Tgl Dibutuhkan", value: (m) => m.tgl_dibutuhkan || m.need_by_date || "" },
         { header: "Prioritas", value: (m) => m.prioritas },
         { header: "Status", value: (m) => m.status_baku || m.status },
         { header: "Requester", value: (m) => m.requester || "" },
-        { header: "Tgl Dibutuhkan", value: (m) => m.tgl_dibutuhkan || "" },
         { header: "No. PO", value: (m) => m.no_po || "" },
         { header: "Catatan", value: (m) => m.catatan || "" },
       ],
@@ -543,7 +632,7 @@ function MaterialRequestContent() {
         prioritas: m.prioritas,
         status: m.status_baku || m.status,
         requester: m.requester || "",
-        tgl_dibutuhkan: m.tgl_dibutuhkan || "",
+        tgl_dibutuhkan: m.tgl_dibutuhkan || m.need_by_date || "",
         catatan: m.catatan || "",
       })),
       `View: ${activeView} · Proyek: ${projectFilter}`
@@ -616,9 +705,19 @@ function MaterialRequestContent() {
     { key: "READY_PO", label: "Siap PO", count: tabCounts.READY_PO },
     { key: "IN_PROCESS", label: "Dalam Proses", count: tabCounts.IN_PROCESS },
     { key: "HISTORY", label: "Riwayat", count: tabCounts.HISTORY },
-    { key: "OVERDUE", label: "Overdue", count: summary?.overdue ?? tabCounts.OVERDUE },
-    { key: "PARTIAL", label: "Parsial", count: summary?.partial ?? tabCounts.PARTIAL },
+    {
+      key: "OVERDUE",
+      label: "Overdue",
+      count: summary?.overdue ?? tabCounts.OVERDUE,
+    },
+    {
+      key: "PARTIAL",
+      label: "Parsial",
+      count: summary?.partial ?? tabCounts.PARTIAL,
+    },
   ];
+
+  const detailFulfillment = detailDoc ? getFulfillmentInfo(detailDoc) : null;
 
   return (
     <section className="space-y-6">
@@ -723,7 +822,7 @@ function MaterialRequestContent() {
         ))}
       </div>
 
-      {/* Tab & Quick View Sejajar (Exclusive: klik 1 menutup yang lain) */}
+      {/* Tab & Quick View Sejajar (Exclusive) */}
       <div className="flex flex-wrap items-center gap-2">
         {viewButtons.map((t) => {
           const active = activeView === t.key;
@@ -818,16 +917,16 @@ function MaterialRequestContent() {
       {/* Tabel Utama: 1 Baris = 1 Dokumen MR */}
       <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[1060px] border-collapse text-left text-sm">
+          <table className="w-full min-w-[1120px] border-collapse text-left text-sm">
             <thead>
               <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
                 <th className="px-4 py-3">MR ID</th>
                 <th className="px-4 py-3">Tanggal</th>
                 <th className="px-4 py-3">Proyek</th>
-                <th className="px-4 py-3">Ringkasan Item</th>
+                <th className="px-4 py-3">Ringkasan Item &amp; Satuan</th>
                 <th className="px-4 py-3 text-center">Prioritas</th>
                 <th className="px-4 py-3">Requester</th>
-                <th className="px-4 py-3 text-center">Status</th>
+                <th className="px-4 py-3 text-center">Approval &amp; Pemenuhan</th>
                 <th className="px-4 py-3">No. PO</th>
                 <th className="px-4 py-3 text-center">Aksi</th>
               </tr>
@@ -851,6 +950,8 @@ function MaterialRequestContent() {
                   const itemCount = doc.items.length;
                   const canReview = TAB_GROUPS.REVIEW.includes(doc.status_baku);
                   const noPoText = doc.no_po_list.join(", ");
+                  const fulfillment = getFulfillmentInfo(doc);
+
                   return (
                     <tr key={doc.mr_id} className="hover:bg-slate-50/70">
                       <td className="whitespace-nowrap px-4 py-3 font-mono text-xs font-semibold text-slate-900">
@@ -876,10 +977,16 @@ function MaterialRequestContent() {
                             </span>
                           )}
                         </div>
-                        <div className="mt-0.5 text-[11px] text-slate-500">
-                          Req: {formatQty(doc.total_qty_requested)} · PO:{" "}
-                          {formatQty(doc.total_qty_ordered)} · GR:{" "}
-                          {formatQty(doc.total_qty_received)}
+                        <div className="mt-1 flex flex-wrap gap-1.5">
+                          {doc.by_unit.map((u) => (
+                            <span
+                              key={u.unit}
+                              className="rounded-md bg-slate-100 px-2 py-0.5 text-[10px] text-slate-700 tabular-nums"
+                            >
+                              {formatQty(u.requested)} {u.unit} · PO{" "}
+                              {formatQty(u.ordered)} · GR {formatQty(u.received)}
+                            </span>
+                          ))}
                         </div>
                       </td>
                       <td className="whitespace-nowrap px-4 py-3 text-center text-xs font-semibold text-slate-600">
@@ -894,18 +1001,25 @@ function MaterialRequestContent() {
                         )}
                       </td>
                       <td className="whitespace-nowrap px-4 py-3 text-center">
-                        <span
-                          className={`inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${statusBadge(
-                            doc.status_baku
-                          )}`}
-                        >
-                          {doc.status_baku || "PENDING_REVIEW"}
-                        </span>
-                        {doc.is_overdue && (
-                          <div className="mt-1 text-[10px] font-semibold text-rose-600">
-                            OVERDUE
-                          </div>
-                        )}
+                        <div className="flex flex-col items-center gap-1">
+                          <span
+                            className={`inline-flex rounded-full px-2.5 py-0.5 text-[10px] font-semibold ${statusBadge(
+                              doc.status_baku
+                            )}`}
+                          >
+                            {doc.status_baku || "PENDING_REVIEW"}
+                          </span>
+                          <span
+                            className={`inline-flex rounded-full px-2 py-0.5 text-[10px] font-medium ${fulfillment.className}`}
+                          >
+                            {fulfillment.label}
+                          </span>
+                          {doc.is_overdue && (
+                            <span className="text-[10px] font-semibold text-rose-600">
+                              OVERDUE
+                            </span>
+                          )}
+                        </div>
                       </td>
                       <td className="px-4 py-3 font-mono text-xs text-slate-700">
                         {noPoText || (
@@ -1122,16 +1236,30 @@ function MaterialRequestContent() {
         </div>
       )}
 
-      {/* Modal Detail & Review Dokumen MR (Seluruh Item) */}
-      {detailDoc && (
+      {/* Modal Detail, Fulfillment Tracking & Review Dokumen MR */}
+      {detailDoc && detailFulfillment && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
-          <div className="flex max-h-[88vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xl">
+          <div className="flex max-h-[90vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xl">
             <div className="flex items-start justify-between gap-3 border-b border-slate-100 px-6 py-4">
               <div>
-                <h2 className="text-lg font-bold text-slate-900">
-                  Dokumen MR · {detailDoc.mr_id}
-                </h2>
-                <p className="text-xs text-slate-500">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2 className="text-lg font-bold text-slate-900">
+                    {detailDoc.mr_id}
+                  </h2>
+                  <span
+                    className={`rounded-full px-2.5 py-0.5 text-[10px] font-semibold ${statusBadge(
+                      detailDoc.status_baku
+                    )}`}
+                  >
+                    {detailDoc.status_baku}
+                  </span>
+                  <span
+                    className={`rounded-full px-2.5 py-0.5 text-[10px] font-medium ${detailFulfillment.className}`}
+                  >
+                    {detailFulfillment.label}
+                  </span>
+                </div>
+                <p className="mt-1 text-xs text-slate-500">
                   {detailDoc.project_id}
                   {detailDoc.project_name ? ` — ${detailDoc.project_name}` : ""} ·{" "}
                   {detailDoc.tanggal || "—"} · {detailDoc.items.length} item
@@ -1146,24 +1274,47 @@ function MaterialRequestContent() {
               </button>
             </div>
 
-            <div className="space-y-4 overflow-y-auto px-6 py-4 text-xs">
+            <div className="space-y-5 overflow-y-auto px-6 py-4 text-xs">
+              {/* Ringkasan Kuantitas per Satuan */}
+              <div className="grid gap-2.5 sm:grid-cols-3">
+                {detailDoc.by_unit.map((u) => (
+                  <div
+                    key={u.unit}
+                    className="rounded-xl border border-slate-200 bg-slate-50 p-3"
+                  >
+                    <div className="text-[10px] font-semibold uppercase text-slate-500">
+                      Satuan {u.unit}
+                    </div>
+                    <div className="mt-1.5 grid grid-cols-3 gap-1 text-center">
+                      <div>
+                        <div className="text-sm font-bold text-slate-900 tabular-nums">
+                          {formatQty(u.requested)}
+                        </div>
+                        <div className="text-[10px] text-slate-500">Diminta</div>
+                      </div>
+                      <div>
+                        <div className="text-sm font-bold text-indigo-700 tabular-nums">
+                          {formatQty(u.ordered)}
+                        </div>
+                        <div className="text-[10px] text-slate-500">Dipesan</div>
+                      </div>
+                      <div>
+                        <div className="text-sm font-bold text-emerald-700 tabular-nums">
+                          {formatQty(u.received)}
+                        </div>
+                        <div className="text-[10px] text-slate-500">Diterima</div>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              {/* Metadata Dokumen */}
               <div className="grid grid-cols-2 gap-3 rounded-xl bg-slate-50 p-3.5">
                 <div>
                   <span className="text-slate-500">Requester:</span>{" "}
                   <span className="font-medium text-slate-800">
                     {detailDoc.requester || "—"}
-                  </span>
-                </div>
-                <div>
-                  <span className="text-slate-500">Tgl Dibutuhkan:</span>{" "}
-                  <span className="font-medium text-slate-800">
-                    {detailDoc.tgl_dibutuhkan || "Belum diisi"}
-                  </span>
-                </div>
-                <div>
-                  <span className="text-slate-500">Status:</span>{" "}
-                  <span className="font-semibold text-slate-900">
-                    {detailDoc.status_baku}
                   </span>
                 </div>
                 <div>
@@ -1174,45 +1325,173 @@ function MaterialRequestContent() {
                 </div>
               </div>
 
+              {/* Tabel Item + Tanggal Kebutuhan per Item + Progres */}
               <div className="overflow-x-auto rounded-xl border border-slate-200">
-                <table className="w-full border-collapse text-left">
+                <table className="w-full min-w-[640px] border-collapse text-left">
                   <thead>
                     <tr className="border-b border-slate-200 bg-slate-50 text-[10px] font-semibold uppercase text-slate-500">
                       <th className="px-3 py-2">Item</th>
-                      <th className="px-3 py-2 text-right">Qty</th>
+                      <th className="px-3 py-2 text-right">Diminta</th>
                       <th className="px-3 py-2 text-right">PO / GR</th>
+                      <th className="px-3 py-2 text-center">Butuh</th>
                       <th className="px-3 py-2">Catatan</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
-                    {detailDoc.items.map((it) => (
-                      <tr key={`${it.rowNumber}-${it.nama_item}`}>
-                        <td className="px-3 py-2 font-medium text-slate-900">
-                          {it.nama_item}
-                          {it.file_url && (
-                            <a
-                              href={it.file_url}
-                              target="_blank"
-                              rel="noreferrer"
-                              className="ml-2 inline-flex items-center gap-0.5 text-indigo-600 hover:underline"
-                            >
-                              Lampiran <ExternalLink className="h-3 w-3" />
-                            </a>
-                          )}
-                        </td>
-                        <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums">
-                          {formatQty(it.qty)} {it.satuan}
-                        </td>
-                        <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums text-slate-600">
-                          {it.qty_ordered ?? 0} / {it.qty_received ?? 0}
-                        </td>
-                        <td className="px-3 py-2 text-slate-600">
-                          {it.catatan || "—"}
-                        </td>
-                      </tr>
-                    ))}
+                    {detailDoc.items.map((it) => {
+                      const needBy =
+                        it.tgl_dibutuhkan || it.need_by_date || "—";
+                      const req = Number(it.qty_requested ?? it.qty ?? 0) || 0;
+                      const rec = Number(it.qty_received ?? 0) || 0;
+                      const pct =
+                        req > 0
+                          ? Math.min(100, Math.round((rec / req) * 100))
+                          : 0;
+                      return (
+                        <tr key={`${it.rowNumber}-${it.nama_item}`}>
+                          <td className="px-3 py-2 font-medium text-slate-900">
+                            <div>{it.nama_item}</div>
+                            <div className="mt-1 flex items-center gap-2">
+                              <div className="h-1.5 w-20 overflow-hidden rounded-full bg-slate-100">
+                                <div
+                                  className="h-full bg-emerald-500"
+                                  style={{ width: `${pct}%` }}
+                                />
+                              </div>
+                              <span className="text-[10px] text-slate-500 tabular-nums">
+                                GR {pct}%
+                              </span>
+                            </div>
+                            {it.file_url && (
+                              <a
+                                href={it.file_url}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="mt-0.5 inline-flex items-center gap-0.5 text-[10px] text-indigo-600 hover:underline"
+                              >
+                                Lampiran <ExternalLink className="h-3 w-3" />
+                              </a>
+                            )}
+                          </td>
+                          <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums">
+                            {formatQty(it.qty)} {it.satuan}
+                          </td>
+                          <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums text-slate-600">
+                            {it.qty_ordered ?? 0} / {it.qty_received ?? 0}
+                          </td>
+                          <td className="whitespace-nowrap px-3 py-2 text-center text-slate-700">
+                            {needBy}
+                          </td>
+                          <td className="px-3 py-2 text-slate-600">
+                            {it.catatan || "—"}
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
+              </div>
+
+              {/* Riwayat Pemenuhan (Timeline 1-4) */}
+              <div className="rounded-xl border border-slate-200 p-4">
+                <h3 className="mb-3 text-xs font-bold uppercase tracking-wider text-slate-700">
+                  Riwayat Pemenuhan
+                </h3>
+                <ol className="space-y-2.5">
+                  <li className="flex items-start gap-2.5">
+                    <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-slate-900 text-[10px] font-bold text-white">
+                      1
+                    </span>
+                    <div>
+                      <div className="font-semibold text-slate-900">
+                        MR diajukan
+                      </div>
+                      <div className="text-slate-500">
+                        {detailDoc.items.length} baris item diminta oleh{" "}
+                        {detailDoc.requester || "requester"}
+                      </div>
+                    </div>
+                  </li>
+                  <li className="flex items-start gap-2.5">
+                    <span
+                      className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] font-bold ${
+                        [
+                          "APPROVED",
+                          "ORDERED",
+                          "PO_ISSUED",
+                          "PARTIALLY_ORDERED",
+                          "PARTIALLY_RECEIVED",
+                          "RECEIVED",
+                          "CLOSED",
+                        ].includes(detailDoc.status_baku)
+                          ? "bg-sky-600 text-white"
+                          : "bg-slate-200 text-slate-600"
+                      }`}
+                    >
+                      2
+                    </span>
+                    <div>
+                      <div className="font-semibold text-slate-900">
+                        {detailDoc.status_baku === "REJECTED"
+                          ? "MR ditolak"
+                          : "MR disetujui"}
+                      </div>
+                      <div className="text-slate-500">
+                        {detailDoc.status_baku === "REJECTED"
+                          ? "Permintaan dihentikan pada tahap review"
+                          : TAB_GROUPS.REVIEW.includes(detailDoc.status_baku)
+                            ? "Menunggu proses approval"
+                            : "Siap/sedang diproses Purchasing"}
+                      </div>
+                    </div>
+                  </li>
+                  <li className="flex items-start gap-2.5">
+                    <span
+                      className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] font-bold ${
+                        detailFulfillment.hasPo
+                          ? "bg-indigo-600 text-white"
+                          : "bg-slate-200 text-slate-600"
+                      }`}
+                    >
+                      3
+                    </span>
+                    <div>
+                      <div className="font-semibold text-slate-900">
+                        PO diterbitkan
+                      </div>
+                      <div className="text-slate-500">
+                        {detailFulfillment.hasPo
+                          ? `Ref: ${detailDoc.no_po_list.join(", ") || "PO tercatat"}`
+                          : "Belum ada PO terbit"}
+                      </div>
+                    </div>
+                  </li>
+                  <li className="flex items-start gap-2.5">
+                    <span
+                      className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] font-bold ${
+                        detailFulfillment.isComplete
+                          ? "bg-emerald-600 text-white"
+                          : detailFulfillment.hasGr
+                            ? "bg-amber-500 text-white"
+                            : "bg-slate-200 text-slate-600"
+                      }`}
+                    >
+                      4
+                    </span>
+                    <div>
+                      <div className="font-semibold text-slate-900">
+                        {detailFulfillment.label}
+                      </div>
+                      <div className="text-slate-500">
+                        {detailFulfillment.isComplete
+                          ? "Seluruh kuantitas telah diterima di GR"
+                          : detailFulfillment.hasGr
+                            ? "Sebagian barang sudah masuk GR, sisa masih ditunggu"
+                            : "GR belum tercatat"}
+                      </div>
+                    </div>
+                  </li>
+                </ol>
               </div>
 
               {TAB_GROUPS.REVIEW.includes(detailDoc.status_baku) && (
