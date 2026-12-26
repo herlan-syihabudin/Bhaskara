@@ -71,6 +71,7 @@ type PoSummary = {
   po_issued?: number;
   po_in_process: number;
   total_po_value: number;
+  total_po_issued_value?: number;
   po_pending_approval: number;
   po_not_fully_received: number;
   active_vendors: number;
@@ -111,7 +112,7 @@ function formatRupiah(v: number): string {
 
 function poStatusBadge(status: string) {
   const s = safeStr(status).toUpperCase();
-  if (s === "APPROVED" || s === "DONE" || s === "RECEIVED") {
+  if (s === "APPROVED" || s === "ISSUED" || s === "DONE" || s === "RECEIVED" || s === "CLOSED") {
     return "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200";
   }
   if (s === "CANCELLED" || s === "REJECTED") {
@@ -123,13 +124,17 @@ function poStatusBadge(status: string) {
   return "bg-indigo-50 text-indigo-700 ring-1 ring-indigo-200";
 }
 
-const ISSUED_PLUS_STATES = [
-  "ISSUED",
-  "ACKNOWLEDGED",
-  "PARTIALLY_RECEIVED",
-  "RECEIVED",
-  "CLOSED",
-];
+function isGrValidForStatus(statusPo: string): boolean {
+  const s = safeStr(statusPo).toUpperCase();
+  return [
+    "ISSUED",
+    "ACKNOWLEDGED",
+    "PARTIALLY_RECEIVED",
+    "RECEIVED",
+    "CLOSED",
+    "DONE",
+  ].includes(s);
+}
 
 export default function PurchaseOrderPage() {
   const [mrItems, setMrItems] = useState<MrOption[]>([]);
@@ -140,6 +145,7 @@ export default function PurchaseOrderPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState("ALL");
   const [importing, setImporting] = useState(false);
   const [updatingPo, setUpdatingPo] = useState<string | null>(null);
 
@@ -149,18 +155,14 @@ export default function PurchaseOrderPage() {
   const [noPo, setNoPo] = useState("");
   const [prId, setPrId] = useState("");
   const [kodeItem, setKodeItem] = useState("");
-  const [qtyPo, setQtyPo] = useState("1");
-  const [hargaSatuan, setHargaSatuan] = useState("");
-  const [diskon, setDiskon] = useState("0");
   const [ongkir, setOngkir] = useState("0");
   const [kenaPpn, setKenaPpn] = useState(true);
   const [tglKirimEst, setTglKirimEst] = useState("");
-  const [statusPo, setStatusPo] = useState("DRAFT");
   const [fileUrl, setFileUrl] = useState("");
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
 
-  // Multi-item PO
+  // Multi-item PO & komersial
   const [poLines, setPoLines] = useState<PoLineDraft[]>([]);
   const [overOrderAuthorized, setOverOrderAuthorized] = useState(false);
   const [overOrderReason, setOverOrderReason] = useState("");
@@ -215,17 +217,25 @@ export default function PurchaseOrderPage() {
       mrItems.filter(
         (m) =>
           !m.linked_no_po &&
-          safeStr(m.status_mr).trim().toUpperCase() !== "APPROVED" &&
-          safeStr(m.status_mr).trim().toUpperCase() !== "REJECTED" &&
-          safeStr(m.status_mr).trim().toUpperCase() !== "CANCELLED"
+          !["APPROVED", "REJECTED", "CANCELLED"].includes(
+            safeStr(m.status_mr).trim().toUpperCase()
+          )
       ),
     [mrItems]
   );
 
   const filteredPo = useMemo(() => {
     const q = search.trim().toLowerCase();
-    if (!q) return poList;
     return poList.filter((p) => {
+      const st = safeStr(p.status_po).trim().toUpperCase();
+      if (statusFilter !== "ALL") {
+        if (statusFilter === "PENDING_APPROVAL") {
+          if (!["PENDING_APPROVAL", "SUBMITTED"].includes(st)) return false;
+        } else if (st !== statusFilter) {
+          return false;
+        }
+      }
+      if (!q) return true;
       const vName = vendorMap.get(p.vendor_id)?.nama_vendor ?? "";
       return [
         p.no_po,
@@ -241,10 +251,18 @@ export default function PurchaseOrderPage() {
         .toLowerCase()
         .includes(q);
     });
-  }, [poList, search, vendorMap]);
+  }, [poList, search, statusFilter, vendorMap]);
 
   const totalNilaiPo = useMemo(
-    () => poList.reduce((acc, p) => acc + (Number(p.total_po) || 0), 0),
+    () =>
+      poList
+        .filter(
+          (p) =>
+            !["REJECTED", "CANCELLED"].includes(
+              safeStr(p.status_po).trim().toUpperCase()
+            )
+        )
+        .reduce((acc, p) => acc + (Number(p.total_po) || 0), 0),
     [poList]
   );
 
@@ -326,13 +344,9 @@ export default function PurchaseOrderPage() {
     setNoPo("");
     setPrId("");
     setKodeItem("");
-    setQtyPo(targetMr?.qty ? String(toNum(targetMr.qty) || 1) : "1");
-    setHargaSatuan("");
-    setDiskon("0");
     setOngkir("0");
     setKenaPpn(true);
     setTglKirimEst("");
-    setStatusPo("DRAFT");
     setFileUrl("");
     setPaymentTerms("NET 30");
     setQuotationNo("");
@@ -347,16 +361,13 @@ export default function PurchaseOrderPage() {
   function handleSelectMr(rowVal: string) {
     setSelectedMrRow(rowVal);
     const mr = openMrList.find((m) => String(m.rowNumber) === rowVal);
-    if (mr?.qty) {
-      setQtyPo(String(toNum(mr.qty) || 1));
-      setPoLines([createLineFromMr(mr)]);
-    }
+    setPoLines([createLineFromMr(mr)]);
   }
 
   async function submitPo(targetStatus: "DRAFT" | "PENDING_APPROVAL") {
     const mr = mrItems.find((m) => String(m.rowNumber) === selectedMrRow);
     if (!mr) {
-      setFormError("Pilih Material Request (MR) terlebih dahulu.");
+      setFormError("Pilih Material Request (MR) utama terlebih dahulu.");
       return;
     }
     if (!vendorId) {
@@ -371,7 +382,7 @@ export default function PurchaseOrderPage() {
       (l) => !l.nama_item.trim() || toNum(l.qty_po) <= 0
     );
     if (invalidLine) {
-      setFormError("Setiap item harus punya nama dan Qty PO > 0.");
+      setFormError("Setiap item harus punya nama barang dan Qty PO > 0.");
       return;
     }
     if (
@@ -395,6 +406,7 @@ export default function PurchaseOrderPage() {
         spesifikasi: l.spesifikasi,
         satuan: l.satuan,
         qty_mr: l.qty_mr,
+        qty_sisa: l.qty_sisa,
         qty_po: toNum(l.qty_po),
         harga_satuan: toNum(l.harga_satuan),
         diskon_rp: toNum(l.diskon_rp),
@@ -405,6 +417,7 @@ export default function PurchaseOrderPage() {
         is_over_order: l.isOver,
       }));
 
+      const firstItem = items[0];
       const res = await fetch("/api/purchasing/po", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -414,12 +427,12 @@ export default function PurchaseOrderPage() {
           pr_id: prId.trim(),
           project_id: mr.project_id,
           vendor_id: vendorId,
-          kode_item: kodeItem.trim(),
+          kode_item: kodeItem.trim() || firstItem?.kode_item || "",
           no_po: noPo.trim(),
-          qty_po: toNum(qtyPo),
-          harga_satuan: toNum(hargaSatuan),
-          diskon: toNum(diskon),
-          ongkir: toNum(ongkir),
+          qty_po: firstItem?.qty_po ?? 1,
+          harga_satuan: firstItem?.harga_satuan ?? 0,
+          diskon: firstItem?.diskon_rp ?? 0,
+          ongkir: multiCalc.ongkir,
           kena_ppn: kenaPpn,
           tgl_kirim_est: tglKirimEst.trim(),
           status_po: targetStatus,
@@ -429,8 +442,8 @@ export default function PurchaseOrderPage() {
           quotation_no: quotationNo.trim(),
           delivery_address: deliveryAddress.trim(),
           prepared_by: preparedBy.trim(),
-          over_order_authorized: overOrderAuthorized,
-          over_order_reason: overOrderReason.trim(),
+          overOrderAuthorized,
+          overOrderReason: overOrderReason.trim(),
         }),
       });
       const json = await res.json().catch(() => ({}));
@@ -479,7 +492,7 @@ export default function PurchaseOrderPage() {
       });
       const json = await res.json().catch(() => ({}));
       if (!res.ok) {
-        throw new Error(safeStr(json?.error) || `Gagal mengubah status PO.`);
+        throw new Error(safeStr(json?.error) || "Gagal mengubah status PO.");
       }
       await loadData();
     } catch (err) {
@@ -583,6 +596,7 @@ export default function PurchaseOrderPage() {
 
   return (
     <section className="space-y-6">
+      {/* Header */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <Link
@@ -661,6 +675,7 @@ export default function PurchaseOrderPage() {
         </div>
       </div>
 
+      {/* 6 KPI + Vendor Aktif */}
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-6">
         <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
           <p className="text-[11px] font-medium text-slate-500">MR Siap PO</p>
@@ -690,7 +705,9 @@ export default function PurchaseOrderPage() {
           </p>
         </div>
         <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-          <p className="text-[11px] font-medium text-slate-500">Total Nilai PO</p>
+          <p className="text-[11px] font-medium text-slate-500">
+            Total Nilai PO Aktif
+          </p>
           <p className="mt-1 text-lg font-bold tabular-nums text-slate-900">
             {formatRupiah(summary?.total_po_value ?? totalNilaiPo)}
           </p>
@@ -714,7 +731,7 @@ export default function PurchaseOrderPage() {
         </div>
       )}
 
-      {/* Antrean MR siap PO */}
+      {/* Antrean MR Approved */}
       <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
         <div className="border-b border-slate-200 bg-slate-50 px-5 py-3">
           <h2 className="text-sm font-semibold text-slate-900">
@@ -742,7 +759,7 @@ export default function PurchaseOrderPage() {
                 </tr>
               ) : openMrList.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="px-4 py-8 text-center text-slate-400">
+                  <td colSpan={6} className="px-4 py-6 text-center text-slate-400">
                     Semua MR approved sudah terikat ke PO.
                   </td>
                 </tr>
@@ -761,7 +778,7 @@ export default function PurchaseOrderPage() {
                     <td className="whitespace-nowrap px-4 py-2.5 text-right tabular-nums text-xs text-slate-700">
                       {m.qty} {m.satuan}
                     </td>
-                    <td className="whitespace-nowrap px-4 py-2.5 text-center text-xs font-semibold text-amber-700">
+                    <td className="whitespace-nowrap px-4 py-2.5 text-center text-xs font-semibold text-emerald-700">
                       {m.status_mr}
                     </td>
                     <td className="whitespace-nowrap px-4 py-2.5 text-right">
@@ -781,53 +798,48 @@ export default function PurchaseOrderPage() {
         </div>
       </div>
 
-      {/* MR Menunggu Approval */}
+      {/* MR Menunggu Approval (Read-Only Gate) */}
       {pendingMrList.length > 0 && (
-        <div className="overflow-hidden rounded-2xl border border-amber-200 bg-amber-50/40 shadow-sm">
-          <div className="border-b border-amber-200 bg-amber-50 px-5 py-3">
+        <div className="overflow-hidden rounded-2xl border border-amber-200/80 bg-amber-50/30 shadow-sm">
+          <div className="border-b border-amber-200/70 bg-amber-50 px-5 py-3">
             <h2 className="text-sm font-semibold text-amber-900">
               MR Menunggu Approval ({pendingMrList.length}) — belum bisa diterbitkan PO
             </h2>
           </div>
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[720px] border-collapse text-left text-xs">
+            <table className="w-full min-w-[760px] border-collapse text-left text-sm">
               <thead>
-                <tr className="border-b border-amber-200 text-[11px] font-semibold uppercase tracking-wider text-amber-800">
-                  <th className="px-4 py-2.5">MR ID</th>
-                  <th className="px-4 py-2.5">Proyek</th>
-                  <th className="px-4 py-2.5">Item</th>
-                  <th className="px-4 py-2.5 text-right">Qty</th>
-                  <th className="px-4 py-2.5 text-center">Status MR</th>
-                  <th className="px-4 py-2.5 text-right">Aksi</th>
+                <tr className="border-b border-amber-200/60 text-[11px] font-semibold uppercase tracking-wider text-amber-800">
+                  <th className="px-4 py-2">MR ID</th>
+                  <th className="px-4 py-2">Proyek</th>
+                  <th className="px-4 py-2">Item</th>
+                  <th className="px-4 py-2 text-right">Qty</th>
+                  <th className="px-4 py-2 text-center">Status MR</th>
+                  <th className="px-4 py-2 text-right">Aksi</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-amber-100">
-                {pendingMrList.slice(0, 15).map((m) => (
+              <tbody className="divide-y divide-amber-100 bg-white">
+                {pendingMrList.slice(0, 10).map((m) => (
                   <tr key={m.rowNumber}>
-                    <td className="whitespace-nowrap px-4 py-2.5 font-mono font-semibold text-slate-900">
+                    <td className="whitespace-nowrap px-4 py-2 font-mono text-xs font-semibold text-slate-900">
                       {m.mr_id}
                     </td>
-                    <td className="whitespace-nowrap px-4 py-2.5 text-slate-700">
+                    <td className="whitespace-nowrap px-4 py-2 text-xs text-slate-700">
                       {m.project_id}
                     </td>
-                    <td className="px-4 py-2.5 text-slate-700">
-                      {m.nama_item || "—"}
-                    </td>
-                    <td className="whitespace-nowrap px-4 py-2.5 text-right tabular-nums text-slate-700">
+                    <td className="px-4 py-2 text-slate-800">{m.nama_item || "—"}</td>
+                    <td className="whitespace-nowrap px-4 py-2 text-right tabular-nums text-xs text-slate-700">
                       {m.qty} {m.satuan}
                     </td>
-                    <td className="whitespace-nowrap px-4 py-2.5 text-center font-semibold text-amber-700">
+                    <td className="whitespace-nowrap px-4 py-2 text-center text-xs font-semibold text-amber-700">
                       {m.status_mr}
                     </td>
-                    <td className="whitespace-nowrap px-4 py-2.5 text-right">
+                    <td className="whitespace-nowrap px-4 py-2 text-right">
                       <Link
-                        href={`/dashboard/purchasing/mr?mr_id=${encodeURIComponent(
-                          m.mr_id
-                        )}`}
-                        className="inline-flex items-center gap-1 rounded-lg border border-amber-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-amber-800 hover:bg-amber-100"
+                        href="/dashboard/purchasing/mr"
+                        className="rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-900 hover:bg-amber-100"
                       >
                         Review MR
-                        <ArrowUpRight className="h-3 w-3" />
                       </Link>
                     </td>
                   </tr>
@@ -838,31 +850,47 @@ export default function PurchaseOrderPage() {
         </div>
       )}
 
-      {/* Daftar PO Terbit */}
+      {/* Daftar Purchase Order (1 Tabel Utama + Filter Status) */}
       <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
         <div className="flex flex-col gap-3 border-b border-slate-200 p-5 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h2 className="text-base font-semibold text-slate-900">
-              Daftar PO Terbit
+              Daftar Purchase Order
             </h2>
             <p className="text-xs text-slate-500">
               Sumber: tab <code>{tabPoName}</code>
             </p>
           </div>
-          <div className="relative w-full sm:w-72 print:hidden">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-            <input
-              type="text"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Cari No. PO, MR, proyek, vendor..."
-              className="h-9 w-full rounded-xl border border-slate-200 pl-9 pr-3 text-sm outline-none focus:border-indigo-500"
-            />
+          <div className="flex flex-wrap items-center gap-2 print:hidden">
+            <select
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+              className="h-9 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700"
+            >
+              <option value="ALL">Semua Status</option>
+              <option value="DRAFT">DRAFT</option>
+              <option value="PENDING_APPROVAL">PENDING_APPROVAL / SUBMITTED</option>
+              <option value="APPROVED">APPROVED</option>
+              <option value="ISSUED">ISSUED</option>
+              <option value="PARTIALLY_RECEIVED">PARTIALLY_RECEIVED</option>
+              <option value="RECEIVED">RECEIVED</option>
+              <option value="REJECTED">REJECTED</option>
+            </select>
+            <div className="relative w-full sm:w-64">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+              <input
+                type="text"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Cari No. PO, MR, proyek, vendor..."
+                className="h-9 w-full rounded-xl border border-slate-200 pl-9 pr-3 text-sm outline-none focus:border-indigo-500"
+              />
+            </div>
           </div>
         </div>
 
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[960px] border-collapse text-left text-sm">
+          <table className="w-full min-w-[980px] border-collapse text-left text-sm">
             <thead>
               <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
                 <th className="px-4 py-3">No. PO</th>
@@ -879,16 +907,15 @@ export default function PurchaseOrderPage() {
               {filteredPo.length === 0 ? (
                 <tr>
                   <td colSpan={8} className="px-4 py-8 text-center text-slate-400">
-                    Belum ada PO tercatat di {tabPoName}.
+                    Belum ada PO yang cocok di {tabPoName}.
                   </td>
                 </tr>
               ) : (
                 filteredPo.map((p) => {
                   const vendor = vendorMap.get(p.vendor_id);
-                  const st = safeStr(p.status_po).trim().toUpperCase() || "SUBMITTED";
-                  const hasGrBeforeIssue =
-                    Boolean(p.status_terima) &&
-                    !ISSUED_PLUS_STATES.includes(st);
+                  const st = safeStr(p.status_po).trim().toUpperCase();
+                  const showGr = Boolean(p.status_terima) && isGrValidForStatus(st);
+                  const busy = updatingPo === p.no_po;
 
                   return (
                     <tr
@@ -924,88 +951,68 @@ export default function PurchaseOrderPage() {
                             st
                           )}`}
                         >
-                          {st}
+                          {st || "DRAFT"}
                         </span>
-                        {p.status_terima && (
-                          <div
-                            className={`mt-1 max-w-[190px] truncate text-[10px] ${
-                              hasGrBeforeIssue
-                                ? "font-semibold text-amber-700"
-                                : "text-slate-500"
-                            }`}
-                            title={p.status_terima}
-                          >
-                            {hasGrBeforeIssue
-                              ? `⚠ ${p.status_terima}`
-                              : p.status_terima}
+                        {showGr ? (
+                          <div className="mt-1 text-[10px] font-medium text-emerald-700">
+                            {p.status_terima}
                           </div>
-                        )}
+                        ) : p.status_terima ? (
+                          <div className="mt-1 text-[10px] font-medium text-amber-700">
+                            ⚠ Cek GR (PO belum ISSUED)
+                          </div>
+                        ) : null}
                       </td>
                       <td className="whitespace-nowrap px-4 py-3 text-right">
-                        <div className="inline-flex items-center justify-end gap-1.5">
+                        <div className="inline-flex items-center gap-1.5">
                           {st === "DRAFT" && (
                             <button
                               type="button"
-                              disabled={updatingPo === p.no_po}
+                              disabled={busy}
                               onClick={() =>
-                                handlePoStatusAction(p, "PENDING_APPROVAL")
+                                void handlePoStatusAction(p, "PENDING_APPROVAL")
                               }
-                              className="rounded-lg border border-indigo-200 bg-indigo-50 px-2 py-1.5 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-100 disabled:opacity-50"
+                              className="rounded-lg bg-indigo-600 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
                             >
-                              Ajukan
+                              Submit
                             </button>
                           )}
-
-                          {["SUBMITTED", "PENDING_APPROVAL"].includes(st) && (
+                          {(st === "PENDING_APPROVAL" || st === "SUBMITTED") && (
                             <>
                               <button
                                 type="button"
-                                disabled={updatingPo === p.no_po}
+                                disabled={busy}
                                 onClick={() =>
-                                  handlePoStatusAction(p, "APPROVED")
+                                  void handlePoStatusAction(p, "APPROVED")
                                 }
-                                className="rounded-lg border border-emerald-200 bg-emerald-50 px-2 py-1.5 text-[11px] font-semibold text-emerald-700 hover:bg-emerald-100 disabled:opacity-50"
+                                className="rounded-lg bg-emerald-600 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
                               >
                                 Approve
                               </button>
                               <button
                                 type="button"
-                                disabled={updatingPo === p.no_po}
+                                disabled={busy}
                                 onClick={() =>
-                                  handlePoStatusAction(p, "REJECTED")
+                                  void handlePoStatusAction(p, "REJECTED")
                                 }
-                                className="rounded-lg border border-rose-200 bg-rose-50 px-2 py-1.5 text-[11px] font-semibold text-rose-700 hover:bg-rose-100 disabled:opacity-50"
+                                className="rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-100 disabled:opacity-50"
                               >
                                 Reject
                               </button>
                             </>
                           )}
-
                           {st === "APPROVED" && (
                             <button
                               type="button"
-                              disabled={updatingPo === p.no_po}
+                              disabled={busy}
                               onClick={() =>
-                                handlePoStatusAction(p, "ISSUED")
+                                void handlePoStatusAction(p, "ISSUED")
                               }
-                              className="rounded-lg bg-slate-900 px-2 py-1.5 text-[11px] font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
+                              className="rounded-lg bg-slate-900 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
                             >
                               Issue PO
                             </button>
                           )}
-
-                          {ISSUED_PLUS_STATES.includes(st) && p.project_id && (
-                            <Link
-                              href={`/dashboard/logistik/${encodeURIComponent(
-                                p.project_id
-                              )}`}
-                              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-                            >
-                              Logistik
-                              <ArrowUpRight className="h-3.5 w-3.5" />
-                            </Link>
-                          )}
-
                           {p.file_url && /^https?:\/\//i.test(p.file_url) && (
                             <a
                               href={p.file_url}
@@ -1017,6 +1024,17 @@ export default function PurchaseOrderPage() {
                               <ExternalLink className="h-3 w-3" />
                             </a>
                           )}
+                          {p.project_id ? (
+                            <Link
+                              href={`/dashboard/logistik/${encodeURIComponent(
+                                p.project_id
+                              )}`}
+                              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                            >
+                              Logistik
+                              <ArrowUpRight className="h-3.5 w-3.5" />
+                            </Link>
+                          ) : null}
                         </div>
                       </td>
                     </tr>
@@ -1028,6 +1046,7 @@ export default function PurchaseOrderPage() {
         </div>
       </div>
 
+      {/* Modal Terbitkan PO */}
       {modalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs">
           <div className="max-h-[90vh] w-full max-w-3xl overflow-y-auto rounded-2xl border border-slate-200 bg-white p-6 shadow-xl">
@@ -1042,13 +1061,7 @@ export default function PurchaseOrderPage() {
               </button>
             </div>
 
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                void submitPo("PENDING_APPROVAL");
-              }}
-              className="mt-4 space-y-4 text-sm"
-            >
+            <div className="mt-4 space-y-4 text-sm">
               {formError && (
                 <div className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
                   {formError}
@@ -1062,9 +1075,9 @@ export default function PurchaseOrderPage() {
                 <select
                   value={selectedMrRow}
                   onChange={(e) => handleSelectMr(e.target.value)}
-                  className="mt-1 h-10 w-full min-w-0 rounded-xl border border-slate-200 bg-white px-3"
+                  className="mt-1 h-10 w-full rounded-xl border border-slate-200 bg-white px-3"
                 >
-                  <option value="">-- Pilih MR --</option>
+                  <option value="">-- Pilih MR Approved --</option>
                   {openMrList.map((m) => (
                     <option key={m.rowNumber} value={String(m.rowNumber)}>
                       {m.mr_id} · {m.project_id} · {m.nama_item} ({m.qty}{" "}
@@ -1082,7 +1095,7 @@ export default function PurchaseOrderPage() {
                   <select
                     value={vendorId}
                     onChange={(e) => setVendorId(e.target.value)}
-                    className="mt-1 h-10 w-full min-w-0 rounded-xl border border-slate-200 bg-white px-3"
+                    className="mt-1 h-10 w-full rounded-xl border border-slate-200 bg-white px-3"
                   >
                     <option value="">-- Pilih Vendor --</option>
                     {vendors.map((v) => (
@@ -1102,7 +1115,7 @@ export default function PurchaseOrderPage() {
                     value={noPo}
                     onChange={(e) => setNoPo(e.target.value)}
                     placeholder="Auto-generate jika kosong"
-                    className="mt-1 h-10 w-full min-w-0 rounded-xl border border-slate-200 px-3"
+                    className="mt-1 h-10 w-full rounded-xl border border-slate-200 px-3"
                   />
                 </label>
               </div>
@@ -1117,7 +1130,7 @@ export default function PurchaseOrderPage() {
                     value={prId}
                     onChange={(e) => setPrId(e.target.value)}
                     placeholder="PR-..."
-                    className="mt-1 h-10 w-full min-w-0 rounded-xl border border-slate-200 px-3"
+                    className="mt-1 h-10 w-full rounded-xl border border-slate-200 px-3"
                   />
                 </label>
                 <label className="block">
@@ -1129,14 +1142,14 @@ export default function PurchaseOrderPage() {
                     value={kodeItem}
                     onChange={(e) => setKodeItem(e.target.value)}
                     placeholder="MAT-..."
-                    className="mt-1 h-10 w-full min-w-0 rounded-xl border border-slate-200 px-3"
+                    className="mt-1 h-10 w-full rounded-xl border border-slate-200 px-3"
                   />
                 </label>
               </div>
 
-              {/* Multi-item detail */}
+              {/* Detail Item Multi-Baris */}
               <div className="space-y-3 rounded-2xl border border-slate-200 bg-slate-50/70 p-4">
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between gap-2">
                   <div>
                     <h3 className="text-xs font-bold uppercase tracking-wider text-slate-700">
                       Detail Item PO ({poLines.length} baris)
@@ -1202,7 +1215,7 @@ export default function PurchaseOrderPage() {
                           )
                         }
                         placeholder="Kode item"
-                        className="h-9 w-full min-w-0 rounded-lg border border-slate-200 px-2.5 text-xs"
+                        className="h-9 min-w-0 rounded-lg border border-slate-200 px-2.5 text-xs"
                       />
                       <input
                         type="text"
@@ -1217,7 +1230,7 @@ export default function PurchaseOrderPage() {
                           )
                         }
                         placeholder="Nama barang *"
-                        className="h-9 w-full min-w-0 rounded-lg border border-slate-200 px-2.5 text-xs sm:col-span-2"
+                        className="h-9 min-w-0 rounded-lg border border-slate-200 px-2.5 text-xs sm:col-span-2"
                       />
                       <input
                         type="text"
@@ -1232,7 +1245,7 @@ export default function PurchaseOrderPage() {
                           )
                         }
                         placeholder="Satuan"
-                        className="h-9 w-full min-w-0 rounded-lg border border-slate-200 px-2.5 text-xs"
+                        className="h-9 min-w-0 rounded-lg border border-slate-200 px-2.5 text-xs"
                       />
                     </div>
 
@@ -1252,7 +1265,7 @@ export default function PurchaseOrderPage() {
                           )
                         }
                         placeholder="Qty PO"
-                        className="h-9 w-full min-w-0 rounded-lg border border-slate-200 px-2.5 text-xs"
+                        className="h-9 min-w-0 rounded-lg border border-slate-200 px-2.5 text-xs"
                       />
                       <input
                         type="number"
@@ -1269,7 +1282,7 @@ export default function PurchaseOrderPage() {
                           )
                         }
                         placeholder="Harga satuan"
-                        className="h-9 w-full min-w-0 rounded-lg border border-slate-200 px-2.5 text-xs"
+                        className="h-9 min-w-0 rounded-lg border border-slate-200 px-2.5 text-xs"
                       />
                       <input
                         type="number"
@@ -1286,7 +1299,7 @@ export default function PurchaseOrderPage() {
                           )
                         }
                         placeholder="Diskon (Rp)"
-                        className="h-9 w-full min-w-0 rounded-lg border border-slate-200 px-2.5 text-xs"
+                        className="h-9 min-w-0 rounded-lg border border-slate-200 px-2.5 text-xs"
                       />
                       <select
                         value={line.tax_mode}
@@ -1296,19 +1309,20 @@ export default function PurchaseOrderPage() {
                               x.id === line.id
                                 ? {
                                     ...x,
-                                    tax_mode: e.target.value as PoLineDraft["tax_mode"],
+                                    tax_mode: e.target
+                                      .value as PoLineDraft["tax_mode"],
                                   }
                                 : x
                             )
                           )
                         }
-                        className="h-9 w-full min-w-0 rounded-lg border border-slate-200 bg-white px-2 text-xs"
+                        className="h-9 min-w-0 rounded-lg border border-slate-200 bg-white px-2 text-xs"
                       >
                         <option value="EXCLUDE_PPN">PPN Eksklusif</option>
                         <option value="INCLUDE_PPN">PPN Inklusif</option>
                         <option value="NON_PKP">Non-PPN</option>
                       </select>
-                      <div className="flex items-center justify-end rounded-lg bg-slate-50 px-2.5 font-mono text-xs font-semibold text-slate-800">
+                      <div className="flex min-w-0 items-center justify-end rounded-lg bg-slate-50 px-2.5 font-mono text-xs font-semibold text-slate-800">
                         {formatRupiah(line.subtotalLine)}
                       </div>
                     </div>
@@ -1327,9 +1341,7 @@ export default function PurchaseOrderPage() {
                       <input
                         type="checkbox"
                         checked={overOrderAuthorized}
-                        onChange={(e) =>
-                          setOverOrderAuthorized(e.target.checked)
-                        }
+                        onChange={(e) => setOverOrderAuthorized(e.target.checked)}
                       />
                       Otorisasi khusus: izinkan Qty PO melebihi sisa MR
                     </label>
@@ -1337,14 +1349,13 @@ export default function PurchaseOrderPage() {
                       type="text"
                       value={overOrderReason}
                       onChange={(e) => setOverOrderReason(e.target.value)}
-                      placeholder="Wajib isi alasan over-order (mis. minimum order vendor)..."
-                      className="h-9 w-full min-w-0 rounded-lg border border-rose-200 bg-white px-3 text-xs text-slate-900"
+                      placeholder="Wajib isi alasan over-order..."
+                      className="h-9 w-full rounded-lg border border-rose-200 bg-white px-3 text-xs text-slate-900"
                     />
                   </div>
                 )}
               </div>
 
-              {/* Ongkir & totals */}
               <div className="grid gap-3 sm:grid-cols-2">
                 <label className="block">
                   <span className="text-xs font-medium text-slate-600">
@@ -1356,33 +1367,55 @@ export default function PurchaseOrderPage() {
                     step="any"
                     value={ongkir}
                     onChange={(e) => setOngkir(e.target.value)}
-                    className="mt-1 h-10 w-full min-w-0 rounded-xl border border-slate-200 px-3"
+                    className="mt-1 h-10 w-full rounded-xl border border-slate-200 px-3"
                   />
                 </label>
-                <div className="rounded-xl bg-slate-50 p-3 text-xs ring-1 ring-slate-200/70">
-                  <div className="flex justify-between">
-                    <span className="text-slate-600">DPP</span>
-                    <span className="font-mono font-semibold text-slate-900">
-                      {formatRupiah(multiCalc.dppTotal)}
-                    </span>
+                <div className="flex items-end">
+                  <label className="inline-flex h-10 cursor-pointer items-center gap-2 text-xs font-medium text-slate-700">
+                    <input
+                      type="checkbox"
+                      checked={kenaPpn}
+                      onChange={(e) => {
+                        const checked = e.target.checked;
+                        setKenaPpn(checked);
+                        setPoLines((prev) =>
+                          prev.map((l) => ({
+                            ...l,
+                            tax_mode: checked ? "EXCLUDE_PPN" : "NON_PKP",
+                          }))
+                        );
+                      }}
+                      className="h-4 w-4 rounded border-slate-300 text-indigo-600"
+                    />
+                    Default PPN (sesuai konfigurasi pajak)
+                  </label>
+                </div>
+              </div>
+
+              {/* Ringkasan Kalkulasi dari multiCalc */}
+              <div className="grid gap-2 rounded-xl bg-slate-50 p-3 font-mono text-xs ring-1 ring-slate-200/70 sm:grid-cols-4">
+                <div>
+                  <span className="text-slate-500">DPP</span>
+                  <div className="font-bold text-slate-900">
+                    {formatRupiah(multiCalc.dppTotal)}
                   </div>
-                  <div className="flex justify-between">
-                    <span className="text-slate-600">PPN</span>
-                    <span className="font-mono font-semibold text-slate-900">
-                      {formatRupiah(multiCalc.ppnTotal)}
-                    </span>
+                </div>
+                <div>
+                  <span className="text-slate-500">PPN</span>
+                  <div className="font-bold text-slate-900">
+                    {formatRupiah(multiCalc.ppnTotal)}
                   </div>
-                  <div className="flex justify-between">
-                    <span className="text-slate-600">Ongkir</span>
-                    <span className="font-mono font-semibold text-slate-900">
-                      {formatRupiah(multiCalc.ongkir)}
-                    </span>
+                </div>
+                <div>
+                  <span className="text-slate-500">Ongkir</span>
+                  <div className="font-bold text-slate-900">
+                    {formatRupiah(multiCalc.ongkir)}
                   </div>
-                  <div className="mt-1 flex justify-between border-t border-slate-200 pt-1.5 text-sm font-bold">
-                    <span className="text-indigo-700">Grand Total</span>
-                    <span className="font-mono text-indigo-700">
-                      {formatRupiah(multiCalc.grandTotal)}
-                    </span>
+                </div>
+                <div>
+                  <span className="text-indigo-700">Grand Total</span>
+                  <div className="font-bold text-indigo-700">
+                    {formatRupiah(multiCalc.grandTotal)}
                   </div>
                 </div>
               </div>
@@ -1396,7 +1429,8 @@ export default function PurchaseOrderPage() {
                     type="text"
                     value={paymentTerms}
                     onChange={(e) => setPaymentTerms(e.target.value)}
-                    className="mt-1 h-10 w-full min-w-0 rounded-xl border border-slate-200 px-3"
+                    placeholder="NET 30"
+                    className="mt-1 h-10 w-full rounded-xl border border-slate-200 px-3"
                   />
                 </label>
                 <label className="block">
@@ -1407,7 +1441,8 @@ export default function PurchaseOrderPage() {
                     type="text"
                     value={quotationNo}
                     onChange={(e) => setQuotationNo(e.target.value)}
-                    className="mt-1 h-10 w-full min-w-0 rounded-xl border border-slate-200 px-3"
+                    placeholder="QUO-..."
+                    className="mt-1 h-10 w-full rounded-xl border border-slate-200 px-3"
                   />
                 </label>
                 <label className="block">
@@ -1418,7 +1453,8 @@ export default function PurchaseOrderPage() {
                     type="text"
                     value={preparedBy}
                     onChange={(e) => setPreparedBy(e.target.value)}
-                    className="mt-1 h-10 w-full min-w-0 rounded-xl border border-slate-200 px-3"
+                    placeholder="Nama PIC Purchasing"
+                    className="mt-1 h-10 w-full rounded-xl border border-slate-200 px-3"
                   />
                 </label>
               </div>
@@ -1427,11 +1463,12 @@ export default function PurchaseOrderPage() {
                 <span className="text-xs font-medium text-slate-600">
                   Delivery Address
                 </span>
-                <textarea
-                  rows={2}
+                <input
+                  type="text"
                   value={deliveryAddress}
                   onChange={(e) => setDeliveryAddress(e.target.value)}
-                  className="mt-1 w-full rounded-xl border border-slate-200 p-3 text-sm"
+                  placeholder="Alamat lokasi proyek / gudang"
+                  className="mt-1 h-10 w-full rounded-xl border border-slate-200 px-3"
                 />
               </label>
 
@@ -1444,7 +1481,7 @@ export default function PurchaseOrderPage() {
                     type="date"
                     value={tglKirimEst}
                     onChange={(e) => setTglKirimEst(e.target.value)}
-                    className="mt-1 h-10 w-full min-w-0 rounded-xl border border-slate-200 px-3"
+                    className="mt-1 h-10 w-full rounded-xl border border-slate-200 px-3"
                   />
                 </label>
                 <label className="block">
@@ -1456,12 +1493,12 @@ export default function PurchaseOrderPage() {
                     value={fileUrl}
                     onChange={(e) => setFileUrl(e.target.value)}
                     placeholder="https://drive.google.com/..."
-                    className="mt-1 h-10 w-full min-w-0 rounded-xl border border-slate-200 px-3"
+                    className="mt-1 h-10 w-full rounded-xl border border-slate-200 px-3"
                   />
                 </label>
               </div>
 
-              <div className="flex flex-wrap items-center justify-end gap-2 border-t border-slate-200 pt-4">
+              <div className="flex flex-wrap justify-end gap-2 border-t border-slate-200 pt-4">
                 <button
                   type="button"
                   onClick={() => setModalOpen(false)}
@@ -1473,19 +1510,20 @@ export default function PurchaseOrderPage() {
                   type="button"
                   disabled={saving}
                   onClick={() => void submitPo("DRAFT")}
-                  className="h-9 rounded-xl border border-slate-300 bg-white px-4 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                  className="h-9 rounded-xl border border-slate-300 bg-white px-4 text-xs font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-50"
                 >
                   {saving ? "Menyimpan..." : "Simpan Draft"}
                 </button>
                 <button
-                  type="submit"
+                  type="button"
                   disabled={saving}
+                  onClick={() => void submitPo("PENDING_APPROVAL")}
                   className="h-9 rounded-xl bg-slate-900 px-4 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
                 >
-                  {saving ? "Mengajukan..." : "Submit Approval"}
+                  {saving ? "Mengirim..." : "Submit Approval"}
                 </button>
               </div>
-            </form>
+            </div>
           </div>
         </div>
       )}
