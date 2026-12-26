@@ -111,10 +111,10 @@ export async function GET() {
 
     const sheets = getSheets();
     const [mrRows, vendorRows, logRows, poRows] = await Promise.all([
-      safeGetValues(sheets, SHEET_ID, "MATERIAL_REQUESTS!A1:L500"),
+      safeGetValues(sheets, SHEET_ID, "MATERIAL_REQUESTS!A1:L1000"),
       safeGetValues(sheets, SHEET_ID, "MASTER_VENDOR!A1:Q500"),
-      safeGetValues(sheets, SHEET_ID, "LOGISTIK!A1:K500"),
-      safeGetValues(sheets, SHEET_ID, `${PO_TAB}!A1:R1000`),
+      safeGetValues(sheets, SHEET_ID, "LOGISTIK!A1:K2000"),
+      safeGetValues(sheets, SHEET_ID, `${PO_TAB}!A1:R2000`),
     ]);
 
     const vendors = vendorRows
@@ -348,6 +348,14 @@ export async function POST(req: NextRequest) {
             },
           ];
 
+    const hasInvalidQty = rawItems.some((item) => toNum(item.qty_po, 0) <= 0);
+    if (hasInvalidQty) {
+      return NextResponse.json(
+        { error: "Qty PO pada setiap item harus lebih dari 0." },
+        { status: 400 }
+      );
+    }
+
     const overOrderAuthorized = Boolean(body?.overOrderAuthorized);
     const overOrderReason = safeStr(body?.overOrderReason).trim();
 
@@ -396,8 +404,8 @@ export async function POST(req: NextRequest) {
 
     const [vendorRows, logRows, poRows] = await Promise.all([
       safeGetValues(sheets, SHEET_ID, "MASTER_VENDOR!A1:Q500"),
-      safeGetValues(sheets, SHEET_ID, "LOGISTIK!A1:K1000"),
-      safeGetValues(sheets, SHEET_ID, `${PO_TAB}!A1:R1000`),
+      safeGetValues(sheets, SHEET_ID, "LOGISTIK!A1:K2000"),
+      safeGetValues(sheets, SHEET_ID, `${PO_TAB}!A1:R2000`),
     ]);
 
     const vendorRow = vendorRows
@@ -455,6 +463,20 @@ export async function POST(req: NextRequest) {
         },
         { status: 409 }
       );
+    }
+
+    if (matchedPoRow !== null) {
+      const existingPoStatus = safeStr(poRows[matchedPoRow - 1]?.[14])
+        .trim()
+        .toUpperCase();
+      if (["RECEIVED", "CLOSED", "CANCELLED"].includes(existingPoStatus)) {
+        return NextResponse.json(
+          {
+            error: `PO ${no_po} sudah berstatus ${existingPoStatus} dan tidak dapat direvisi.`,
+          },
+          { status: 409 }
+        );
+      }
     }
 
     const pr_id = safeStr(body?.pr_id).trim();
@@ -541,34 +563,34 @@ export async function POST(req: NextRequest) {
         insertDataOption: "INSERT_ROWS",
         requestBody: { values: [poRowValues] },
       });
-    }
 
-    const itemRows = rawItems.map((item, i) => [
-      no_po,
-      i + 1,
-      safeStr(item.mr_id).trim() || mr_id,
-      safeStr(item.kode_item).trim(),
-      safeStr(item.nama_item).trim(),
-      safeStr(item.spesifikasi).trim(),
-      safeStr(item.satuan).trim(),
-      toNum(item.qty_mr, 0),
-      toNum(item.qty_po, 0),
-      toNum(item.harga_satuan, 0),
-      toNum(item.diskon_rp, 0),
-      item.tax_mode ?? "EXCLUDE_PPN",
-      created_at,
-    ]);
+      const itemRows = rawItems.map((item, i) => [
+        no_po,
+        i + 1,
+        safeStr(item.mr_id).trim() || mr_id,
+        safeStr(item.kode_item).trim(),
+        safeStr(item.nama_item).trim(),
+        safeStr(item.spesifikasi).trim(),
+        safeStr(item.satuan).trim(),
+        toNum(item.qty_mr, 0),
+        toNum(item.qty_po, 0),
+        toNum(item.harga_satuan, 0),
+        toNum(item.diskon_rp, 0),
+        item.tax_mode ?? "EXCLUDE_PPN",
+        created_at,
+      ]);
 
-    try {
-      await sheets.spreadsheets.values.append({
-        spreadsheetId: SHEET_ID,
-        range: `${PO_ITEMS_TAB}!A:M`,
-        valueInputOption: "USER_ENTERED",
-        insertDataOption: "INSERT_ROWS",
-        requestBody: { values: itemRows },
-      });
-    } catch {
-      // Lewati jika tab PO_ITEMS belum tersedia
+      try {
+        await sheets.spreadsheets.values.append({
+          spreadsheetId: SHEET_ID,
+          range: `${PO_ITEMS_TAB}!A:M`,
+          valueInputOption: "USER_ENTERED",
+          insertDataOption: "INSERT_ROWS",
+          requestBody: { values: itemRows },
+        });
+      } catch {
+        // Lewati jika tab PO_ITEMS belum tersedia
+      }
     }
 
     // Jangan sinkronkan ke LOGISTIK atau kunci MR=ORDERED saat masih DRAFT
