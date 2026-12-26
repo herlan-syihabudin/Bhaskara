@@ -11,7 +11,6 @@ import {
 } from "@/components/dashboard/purchasing/MrMultiItemForm";
 import {
   ArrowLeft,
-  ArrowUpRight,
   CheckCircle2,
   ClipboardList,
   Download,
@@ -79,6 +78,7 @@ type MrDocumentGroup = {
 };
 
 type MrTab = "ALL" | "REVIEW" | "READY_PO" | "IN_PROCESS" | "HISTORY";
+type QuickFlag = "NONE" | "OVERDUE" | "PARTIAL";
 
 type MasterItemOption = {
   kode_item?: string;
@@ -131,7 +131,11 @@ function statusBadge(status: string) {
   if (s === "APPROVED") {
     return "bg-sky-50 text-sky-700 ring-1 ring-sky-200";
   }
-  if (["ORDERED", "PO_ISSUED", "PARTIALLY_ORDERED", "PARTIALLY_RECEIVED"].includes(s)) {
+  if (
+    ["ORDERED", "PO_ISSUED", "PARTIALLY_ORDERED", "PARTIALLY_RECEIVED"].includes(
+      s
+    )
+  ) {
     return "bg-indigo-50 text-indigo-700 ring-1 ring-indigo-200";
   }
   if (["REJECTED", "CANCELLED", "CANCELED"].includes(s)) {
@@ -150,7 +154,11 @@ function parseDateMs(raw: string): number {
   if (!s) return 0;
   const idMatch = s.match(/^(\d{1,2})[\/-](\d{1,2})[\/-](\d{4})$/);
   if (idMatch) {
-    return Date.UTC(Number(idMatch[3]), Number(idMatch[2]) - 1, Number(idMatch[1]));
+    return Date.UTC(
+      Number(idMatch[3]),
+      Number(idMatch[2]) - 1,
+      Number(idMatch[1])
+    );
   }
   const ms = Date.parse(s);
   return Number.isFinite(ms) ? ms : 0;
@@ -186,13 +194,12 @@ function MaterialRequestContent() {
   const [error, setError] = useState<string | null>(null);
 
   const [activeTab, setActiveTab] = useState<MrTab>("ALL");
+  const [quickFlag, setQuickFlag] = useState<QuickFlag>("NONE");
   const [search, setSearch] = useState("");
   const [projectFilter, setProjectFilter] = useState("ALL");
   const [requesterFilter, setRequesterFilter] = useState("ALL");
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
-  const [onlyOverdue, setOnlyOverdue] = useState(false);
-  const [onlyPartial, setOnlyPartial] = useState(false);
 
   const [pageSize, setPageSize] = useState<number>(20);
   const [page, setPage] = useState<number>(1);
@@ -286,9 +293,13 @@ function MaterialRequestContent() {
       } else if (["APPROVED", "READY_FOR_PO"].includes(qStatus)) {
         setActiveTab("READY_PO");
       } else if (
-        ["ORDERED", "PO_ISSUED", "PARTIAL", "PARTIALLY_ORDERED", "PARTIALLY_RECEIVED"].includes(
-          qStatus
-        )
+        [
+          "ORDERED",
+          "PO_ISSUED",
+          "PARTIAL",
+          "PARTIALLY_ORDERED",
+          "PARTIALLY_RECEIVED",
+        ].includes(qStatus)
       ) {
         setActiveTab("IN_PROCESS");
       } else if (
@@ -302,7 +313,6 @@ function MaterialRequestContent() {
     }
   }, [searchParams]);
 
-  // 1 baris = 1 dokumen MR, sorting terbaru di atas
   const mrDocuments = useMemo<MrDocumentGroup[]>(() => {
     const map = new Map<string, MrDocumentGroup>();
 
@@ -428,9 +438,9 @@ function MaterialRequestContent() {
       }
       if (dateFrom && doc.tanggal < dateFrom) return false;
       if (dateTo && doc.tanggal > dateTo) return false;
-      if (onlyOverdue && !doc.is_overdue) return false;
+      if (quickFlag === "OVERDUE" && !doc.is_overdue) return false;
       if (
-        onlyPartial &&
+        quickFlag === "PARTIAL" &&
         !doc.items.some((i) => i.fulfillment_status === "PARTIAL")
       ) {
         return false;
@@ -458,8 +468,7 @@ function MaterialRequestContent() {
     requesterFilter,
     dateFrom,
     dateTo,
-    onlyOverdue,
-    onlyPartial,
+    quickFlag,
     search,
   ]);
 
@@ -483,8 +492,7 @@ function MaterialRequestContent() {
     requesterFilter,
     dateFrom,
     dateTo,
-    onlyOverdue,
-    onlyPartial,
+    quickFlag,
     search,
     pageSize,
   ]);
@@ -609,7 +617,8 @@ function MaterialRequestContent() {
             Material Request (MR)
           </h1>
           <p className="text-sm text-slate-500">
-            {mrDocuments.length} dokumen MR · {items.length} baris item · MR Aktif: {activeCount} · Riwayat: {tabCounts.HISTORY}
+            {mrDocuments.length} dokumen MR · {items.length} baris item · MR Aktif:{" "}
+            {activeCount} · Riwayat: {tabCounts.HISTORY}
           </p>
         </div>
 
@@ -695,7 +704,7 @@ function MaterialRequestContent() {
         ))}
       </div>
 
-      {/* Tab ERP */}
+      {/* Tab ERP + Quick Flags Sejajar */}
       <div className="flex flex-wrap items-center gap-2">
         {(
           [
@@ -728,6 +737,56 @@ function MaterialRequestContent() {
             </span>
           </button>
         ))}
+
+        <span className="mx-1 hidden h-5 w-px bg-slate-200 sm:inline-block" />
+
+        <button
+          type="button"
+          aria-pressed={quickFlag === "OVERDUE"}
+          onClick={() =>
+            setQuickFlag((prev) => (prev === "OVERDUE" ? "NONE" : "OVERDUE"))
+          }
+          className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition ${
+            quickFlag === "OVERDUE"
+              ? "border-rose-600 bg-rose-600 text-white"
+              : "border-rose-200 bg-rose-50/70 text-rose-700 hover:bg-rose-100"
+          }`}
+        >
+          Overdue
+          <span
+            className={`rounded-full px-1.5 py-0.5 text-[10px] tabular-nums ${
+              quickFlag === "OVERDUE"
+                ? "bg-white/20 text-white"
+                : "bg-rose-100 text-rose-800"
+            }`}
+          >
+            {summary?.overdue ?? 0}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          aria-pressed={quickFlag === "PARTIAL"}
+          onClick={() =>
+            setQuickFlag((prev) => (prev === "PARTIAL" ? "NONE" : "PARTIAL"))
+          }
+          className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition ${
+            quickFlag === "PARTIAL"
+              ? "border-indigo-600 bg-indigo-600 text-white"
+              : "border-indigo-200 bg-indigo-50/70 text-indigo-700 hover:bg-indigo-100"
+          }`}
+        >
+          Parsial
+          <span
+            className={`rounded-full px-1.5 py-0.5 text-[10px] tabular-nums ${
+              quickFlag === "PARTIAL"
+                ? "bg-white/20 text-white"
+                : "bg-indigo-100 text-indigo-800"
+            }`}
+          >
+            {summary?.partial ?? 0}
+          </span>
+        </button>
       </div>
 
       {/* Filter Bar */}
@@ -780,31 +839,6 @@ function MaterialRequestContent() {
           className="h-9 rounded-xl border border-slate-200 px-2.5 text-xs text-slate-700"
           title="Sampai tanggal"
         />
-      </div>
-
-      <div className="flex flex-wrap items-center gap-2 text-xs">
-        <button
-          type="button"
-          onClick={() => setOnlyOverdue((v) => !v)}
-          className={`rounded-lg border px-2.5 py-1 font-semibold ${
-            onlyOverdue
-              ? "border-rose-400 bg-rose-100 text-rose-800"
-              : "border-slate-200 bg-white text-slate-600"
-          }`}
-        >
-          Overdue ({summary?.overdue ?? 0})
-        </button>
-        <button
-          type="button"
-          onClick={() => setOnlyPartial((v) => !v)}
-          className={`rounded-lg border px-2.5 py-1 font-semibold ${
-            onlyPartial
-              ? "border-indigo-400 bg-indigo-100 text-indigo-800"
-              : "border-slate-200 bg-white text-slate-600"
-          }`}
-        >
-          Parsial ({summary?.partial ?? 0})
-        </button>
       </div>
 
       {/* Tabel Utama: 1 Baris = 1 Dokumen MR */}
@@ -907,30 +941,18 @@ function MaterialRequestContent() {
                         )}
                       </td>
                       <td className="whitespace-nowrap px-4 py-3 text-center">
-                        <div className="flex items-center justify-center gap-2">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setReviewNote("");
-                              setAllowEmptyNeedBy(false);
-                              setDetailDoc(doc);
-                            }}
-                            className="inline-flex h-8 items-center gap-1 rounded-lg border border-slate-200 px-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-                          >
-                            <Eye className="h-3.5 w-3.5" />
-                            {canReview ? "Review" : "Detail"}
-                          </button>
-                          {doc.status_baku === "APPROVED" && (
-                            <button
-                              type="button"
-                              onClick={() => setPoQueueOpen(true)}
-                              className="inline-flex h-8 items-center gap-1 rounded-lg bg-indigo-50 px-2.5 text-xs font-semibold text-indigo-700 ring-1 ring-indigo-200 hover:bg-indigo-100"
-                            >
-                              Antrean PO
-                              <ArrowUpRight className="h-3.5 w-3.5" />
-                            </button>
-                          )}
-                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setReviewNote("");
+                            setAllowEmptyNeedBy(false);
+                            setDetailDoc(doc);
+                          }}
+                          className="inline-flex h-8 items-center gap-1 rounded-lg border border-slate-200 px-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                        >
+                          <Eye className="h-3.5 w-3.5" />
+                          {canReview ? "Review" : "Detail"}
+                        </button>
                       </td>
                     </tr>
                   );
@@ -995,7 +1017,8 @@ function MaterialRequestContent() {
                   Informasi Antrean PO
                 </h2>
                 <p className="text-xs text-slate-500">
-                  {poQueueItems.length} baris siap/sedang diproses ke PO (tanpa informasi harga).
+                  {poQueueItems.length} baris siap/sedang diproses ke PO (tanpa
+                  informasi harga).
                 </p>
               </div>
               <button
@@ -1021,7 +1044,9 @@ function MaterialRequestContent() {
                         <th className="px-3.5 py-2.5">Proyek</th>
                         <th className="px-3.5 py-2.5">Item</th>
                         <th className="px-3.5 py-2.5 text-right">Qty MR</th>
-                        <th className="px-3.5 py-2.5 text-right">Sisa Belum PO/GR</th>
+                        <th className="px-3.5 py-2.5 text-right">
+                          Sisa Belum PO/GR
+                        </th>
                         <th className="px-3.5 py-2.5">No. PO</th>
                         <th className="px-3.5 py-2.5 text-center">Status</th>
                       </tr>
@@ -1074,7 +1099,8 @@ function MaterialRequestContent() {
 
             <div className="flex items-center justify-between border-t border-slate-100 bg-slate-50/60 px-6 py-3 text-xs">
               <span className="text-slate-500">
-                Mode informasi saja — penerbitan PO &amp; harga dikelola di modul PO.
+                Mode informasi saja — penerbitan PO &amp; harga dikelola di modul
+                PO.
               </span>
               <button
                 type="button"
