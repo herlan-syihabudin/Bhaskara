@@ -18,6 +18,12 @@ function normStatus(raw: string): string {
   return s;
 }
 
+function formatStampWib(date = new Date()): string {
+  return date
+    .toLocaleString("sv-SE", { timeZone: "Asia/Jakarta" })
+    .slice(0, 16);
+}
+
 export async function POST(req: NextRequest) {
   try {
     if (!SHEET_ID) {
@@ -60,7 +66,7 @@ export async function POST(req: NextRequest) {
     const sheets = getSheets();
     const res = await sheets.spreadsheets.values.get({
       spreadsheetId: SHEET_ID,
-      range: `${TAB_MR}!A1:P1000`,
+      range: `${TAB_MR}!A1:P3000`,
     });
     const rows = res.data.values ?? [];
     if (rows.length <= 1) {
@@ -99,7 +105,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // Jika bukan dari PENDING_REVIEW, tolak approval/reject ulang agar tidak dobel
+    // Jika bukan dari PENDING_REVIEW / SUBMITTED / UNDER_REVIEW, tolak approval/reject ulang
     if (
       (action === "APPROVED" || action === "REJECTED") &&
       !["PENDING_REVIEW", "SUBMITTED", "UNDER_REVIEW"].includes(currentStatus)
@@ -128,31 +134,28 @@ export async function POST(req: NextRequest) {
     }
 
     const oldCatatan = safeStr(existing[11]);
-    const stamp = new Date().toISOString().slice(0, 16).replace("T", " ");
+    const stamp = formatStampWib();
     const exceptionTag =
       action === "APPROVED" && !needByDate && allowEmptyNeedBy
         ? " [PENGECUALIAN NEED-BY KOSONG]"
         : "";
-    const auditEntry = `[${currentStatus}->${action} by ${actor} @ ${stamp}${exceptionTag}${
+    const auditEntry = `[${currentStatus}->${action} by ${actor} @ ${stamp} WIB${exceptionTag}${
       note ? `: ${note}` : ""
     }]`;
     const nextCatatan = oldCatatan ? `${oldCatatan} | ${auditEntry}` : auditEntry;
 
-    // Kolom H = status (index 7), Kolom L = catatan (index 11)
-    await Promise.all([
-      sheets.spreadsheets.values.update({
-        spreadsheetId: SHEET_ID,
-        range: `${TAB_MR}!H${targetRow}`,
+    // Kolom H = status (7), Kolom L = catatan (11), Kolom M = approver_id (12)
+    await sheets.spreadsheets.values.batchUpdate({
+      spreadsheetId: SHEET_ID,
+      requestBody: {
         valueInputOption: "USER_ENTERED",
-        requestBody: { values: [[action]] },
-      }),
-      sheets.spreadsheets.values.update({
-        spreadsheetId: SHEET_ID,
-        range: `${TAB_MR}!L${targetRow}`,
-        valueInputOption: "USER_ENTERED",
-        requestBody: { values: [[nextCatatan]] },
-      }),
-    ]);
+        data: [
+          { range: `${TAB_MR}!H${targetRow}`, values: [[action]] },
+          { range: `${TAB_MR}!L${targetRow}`, values: [[nextCatatan]] },
+          { range: `${TAB_MR}!M${targetRow}`, values: [[actor]] },
+        ],
+      },
+    });
 
     return NextResponse.json({
       ok: true,
