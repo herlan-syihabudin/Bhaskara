@@ -49,7 +49,7 @@ export type MrDraftItem = {
   request_new_item: boolean;
 };
 
-function emptyItem(defaultDate = ""): MrDraftItem {
+function emptyItem(defaultDate = "", defaultUnit = "bh"): MrDraftItem {
   return {
     id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
     kode_item: "",
@@ -58,7 +58,7 @@ function emptyItem(defaultDate = ""): MrDraftItem {
     kategori: "",
     jenis_item: "MATERIAL",
     qty_mr: "1",
-    satuan: "bh",
+    satuan: defaultUnit,
     tgl_dibutuhkan_item: defaultDate,
     catatan_item: "",
     request_new_item: false,
@@ -103,9 +103,10 @@ export function MrMultiItemForm({
   onCancel,
 }: Props) {
   const today = new Date().toISOString().slice(0, 10);
+  const fallbackUnit = units[0]?.unit_code || "bh";
 
   const [projectId, setProjectId] = useState(initialDuplicate?.project_id || "");
-  const [projectQuery, setProjectQuery] = useState("");
+  const [projectFilter, setProjectFilter] = useState("");
   const [tanggal, setTanggal] = useState(today);
   const [prioritas, setPrioritas] = useState(
     initialDuplicate?.prioritas || "NORMAL"
@@ -117,6 +118,8 @@ export function MrMultiItemForm({
   const [fileUrl, setFileUrl] = useState("");
   const [catatan, setCatatan] = useState(initialDuplicate?.catatan || "");
 
+  const [itemFilters, setItemFilters] = useState<Record<string, string>>({});
+
   const [items, setItems] = useState<MrDraftItem[]>(() => {
     if (initialDuplicate?.items?.length) {
       return initialDuplicate.items.map((it) => ({
@@ -127,34 +130,28 @@ export function MrMultiItemForm({
         kategori: it.kategori || "",
         jenis_item: it.jenis_item || "MATERIAL",
         qty_mr: String(it.qty_mr || 1),
-        satuan: it.satuan || units[0]?.unit_code || "bh",
+        satuan: it.satuan || fallbackUnit,
         tgl_dibutuhkan_item: it.tgl_dibutuhkan_item || "",
         catatan_item: it.catatan_item || "",
         request_new_item: !it.kode_item,
       }));
     }
-    return [emptyItem()];
+    return [emptyItem("", fallbackUnit)];
   });
 
-  const [activePickerId, setActivePickerId] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState<"DRAFT" | "SUBMIT" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
 
   const filteredProjects = useMemo(() => {
-    const q = projectQuery.trim().toLowerCase();
+    const q = projectFilter.trim().toLowerCase();
     if (!q) return projects;
     return projects.filter(
       (p) =>
         p.nama_proyek.toLowerCase().includes(q) ||
         p.project_id.toLowerCase().includes(q)
     );
-  }, [projects, projectQuery]);
-
-  const selectedProject = useMemo(
-    () => projects.find((p) => p.project_id === projectId),
-    [projects, projectId]
-  );
+  }, [projects, projectFilter]);
 
   function updateItem(id: string, patch: Partial<MrDraftItem>) {
     setItems((prev) =>
@@ -169,10 +166,9 @@ export function MrMultiItemForm({
       spesifikasi: cat.spesifikasi || "",
       kategori: cat.kategori || "",
       jenis_item: cat.jenis_item || "MATERIAL",
-      satuan: cat.satuan_utama || cat.satuan_pembelian || units[0]?.unit_code || "bh",
+      satuan: cat.satuan_utama || cat.satuan_pembelian || fallbackUnit,
       request_new_item: false,
     });
-    setActivePickerId(null);
   }
 
   function allowedUnitsForItem(kodeItem: string): UnitOption[] {
@@ -252,7 +248,8 @@ export function MrMultiItemForm({
         throw new Error(json?.error || "Gagal menyimpan MR.");
       }
 
-      const savedStatus = json.status || (action === "DRAFT" ? "DRAFT" : "PENDING_REVIEW");
+      const savedStatus =
+        json.status || (action === "DRAFT" ? "DRAFT" : "PENDING_REVIEW");
       setInfo(
         action === "DRAFT"
           ? `Draft ${json.mr_id} tersimpan (${json.items_count ?? items.length} baris).`
@@ -274,7 +271,7 @@ export function MrMultiItemForm({
             Ajukan Material Request (Multi-Item)
           </h2>
           <p className="text-xs text-slate-500">
-            Pilih proyek berdasarkan nama, hubungkan item ke Master Item, dan gunakan satuan baku.
+            Pilih proyek dari dropdown, hubungkan item ke Master Item, dan gunakan satuan baku.
           </p>
         </div>
         <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-700">
@@ -295,50 +292,30 @@ export function MrMultiItemForm({
 
       {/* Header MR */}
       <div className="grid gap-4 md:grid-cols-3">
-        <div className="md:col-span-2">
-          <label className="mb-1 block text-xs font-semibold text-slate-700">
-            Nama Proyek *
-          </label>
-          <input
-            value={
-              selectedProject
-                ? `${selectedProject.nama_proyek} (${selectedProject.project_id})`
-                : projectQuery
-            }
-            onChange={(e) => {
-              setProjectId("");
-              setProjectQuery(e.target.value);
-            }}
-            placeholder="Cari nama proyek atau kode (mis. DCI, Menarini, HVLS)..."
-            className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
-          />
-          {!projectId && (
-            <div className="mt-1.5 max-h-40 overflow-y-auto rounded-xl border border-slate-200 bg-slate-50/60 p-1">
-              {filteredProjects.slice(0, 10).map((p) => (
-                <button
-                  key={p.project_id}
-                  type="button"
-                  onClick={() => {
-                    setProjectId(p.project_id);
-                    setProjectQuery("");
-                  }}
-                  className="flex w-full items-center justify-between rounded-lg px-3 py-1.5 text-left text-xs hover:bg-white"
-                >
-                  <span className="font-semibold text-slate-900">
-                    {p.nama_proyek}
-                  </span>
-                  <span className="font-mono text-[11px] text-slate-500">
-                    {p.project_id}
-                  </span>
-                </button>
-              ))}
-              {filteredProjects.length === 0 && (
-                <p className="px-3 py-2 text-xs text-slate-400">
-                  Proyek tidak ditemukan.
-                </p>
-              )}
-            </div>
-          )}
+        <div className="md:col-span-2 space-y-1.5">
+          <div className="flex items-center justify-between gap-2">
+            <label className="text-xs font-semibold text-slate-700">
+              Nama Proyek *
+            </label>
+            <input
+              value={projectFilter}
+              onChange={(e) => setProjectFilter(e.target.value)}
+              placeholder="Filter proyek..."
+              className="w-44 rounded-lg border border-slate-200 px-2.5 py-1 text-[11px] text-slate-700 focus:border-slate-900 focus:outline-none"
+            />
+          </div>
+          <select
+            value={projectId}
+            onChange={(e) => setProjectId(e.target.value)}
+            className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
+          >
+            <option value="">-- Pilih Proyek --</option>
+            {filteredProjects.map((p) => (
+              <option key={p.project_id} value={p.project_id}>
+                {p.nama_proyek} ({p.project_id})
+              </option>
+            ))}
+          </select>
         </div>
 
         <div>
@@ -411,7 +388,7 @@ export function MrMultiItemForm({
           <button
             type="button"
             onClick={() =>
-              setItems((prev) => [...prev, emptyItem(tglDibutuhkan)])
+              setItems((prev) => [...prev, emptyItem(tglDibutuhkan, fallbackUnit)])
             }
             className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-100"
           >
@@ -421,18 +398,15 @@ export function MrMultiItemForm({
         </div>
 
         {items.map((it, idx) => {
-          const q = it.nama_item.trim().toLowerCase();
-          const suggestions =
-            !it.kode_item && !it.request_new_item && q
-              ? catalog
-                  .filter(
-                    (c) =>
-                      c.nama_item.toLowerCase().includes(q) ||
-                      c.kode_item.toLowerCase().includes(q) ||
-                      c.spesifikasi.toLowerCase().includes(q)
-                  )
-                  .slice(0, 6)
-              : [];
+          const itemQuery = (itemFilters[it.id] || "").trim().toLowerCase();
+          const filteredCatalog = itemQuery
+            ? catalog.filter(
+                (c) =>
+                  c.nama_item.toLowerCase().includes(itemQuery) ||
+                  c.kode_item.toLowerCase().includes(itemQuery) ||
+                  c.spesifikasi.toLowerCase().includes(itemQuery)
+              )
+            : catalog;
           const unitChoices = allowedUnitsForItem(it.kode_item);
 
           return (
@@ -489,46 +463,60 @@ export function MrMultiItemForm({
               </div>
 
               <div className="grid gap-3 md:grid-cols-12">
-                <div className="relative md:col-span-5">
-                  <label className="mb-1 block text-[11px] font-semibold text-slate-700">
-                    Nama Item / Cari Master Item *
-                  </label>
-                  <input
-                    value={it.nama_item}
-                    onFocus={() => setActivePickerId(it.id)}
-                    onChange={(e) =>
-                      updateItem(it.id, {
-                        nama_item: e.target.value,
-                        kode_item: "",
-                      })
-                    }
-                    placeholder="Ketik nama atau kode item..."
-                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900 focus:border-slate-900 focus:outline-none"
-                  />
-                  {activePickerId === it.id && suggestions.length > 0 && (
-                    <div className="absolute z-20 mt-1 w-full rounded-xl border border-slate-200 bg-white p-1 shadow-lg">
-                      {suggestions.map((cat) => (
-                        <button
-                          key={cat.kode_item}
-                          type="button"
-                          onClick={() => selectCatalogItem(it.id, cat)}
-                          className="flex w-full flex-col rounded-lg px-3 py-2 text-left hover:bg-slate-50"
-                        >
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="text-xs font-semibold text-slate-900">
-                              {cat.nama_item}
-                            </span>
-                            <span className="font-mono text-[10px] text-indigo-700">
-                              {cat.kode_item}
-                            </span>
-                          </div>
-                          <span className="text-[10px] text-slate-500">
-                            {cat.spesifikasi || "—"} · Satuan:{" "}
-                            {cat.satuan_utama || "—"}
-                          </span>
-                        </button>
+                <div className="md:col-span-5 space-y-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <label className="text-[11px] font-semibold text-slate-700">
+                      {it.request_new_item ? "Nama Item Baru *" : "Master Item *"}
+                    </label>
+                    {!it.request_new_item && (
+                      <input
+                        value={itemFilters[it.id] || ""}
+                        onChange={(e) =>
+                          setItemFilters((prev) => ({
+                            ...prev,
+                            [it.id]: e.target.value,
+                          }))
+                        }
+                        placeholder="Filter item..."
+                        className="w-28 rounded-md border border-slate-200 bg-white px-2 py-0.5 text-[10px] text-slate-700 focus:border-slate-900 focus:outline-none"
+                      />
+                    )}
+                  </div>
+
+                  {it.request_new_item ? (
+                    <input
+                      value={it.nama_item}
+                      onChange={(e) =>
+                        updateItem(it.id, {
+                          nama_item: e.target.value,
+                          kode_item: "",
+                        })
+                      }
+                      placeholder="Ketik nama item baru..."
+                      className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900 focus:border-slate-900 focus:outline-none"
+                    />
+                  ) : (
+                    <select
+                      value={it.kode_item}
+                      onChange={(e) => {
+                        const picked = catalog.find(
+                          (c) => c.kode_item === e.target.value
+                        );
+                        if (picked) {
+                          selectCatalogItem(it.id, picked);
+                        } else {
+                          updateItem(it.id, { kode_item: "", nama_item: "" });
+                        }
+                      }}
+                      className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900 focus:border-slate-900 focus:outline-none"
+                    >
+                      <option value="">-- Pilih dari Master Item --</option>
+                      {filteredCatalog.map((cat) => (
+                        <option key={cat.kode_item} value={cat.kode_item}>
+                          {cat.nama_item} ({cat.kode_item})
+                        </option>
                       ))}
-                    </div>
+                    </select>
                   )}
                 </div>
 
