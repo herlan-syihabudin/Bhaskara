@@ -215,6 +215,9 @@ export async function GET() {
         (acc, p) => acc + (p.total_po || 0),
         0
       ),
+      po_draft: poRegister.filter(
+  (p) => p.status_po.toUpperCase() === "DRAFT"
+).length,
       po_pending_approval: poRegister.filter((p) =>
         ["PENDING_APPROVAL", "SUBMITTED"].includes(p.status_po.toUpperCase())
       ).length,
