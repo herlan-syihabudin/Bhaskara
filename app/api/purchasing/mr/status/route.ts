@@ -13,7 +13,10 @@ function safeStr(v: unknown): string {
 export async function POST(req: NextRequest) {
   try {
     if (!SHEET_ID) {
-      return NextResponse.json({ error: "GS_SHEET_ID belum diatur." }, { status: 500 });
+      return NextResponse.json(
+        { error: "GS_SHEET_ID belum diatur." },
+        { status: 500 }
+      );
     }
 
     const body = await req.json();
@@ -23,8 +26,11 @@ export async function POST(req: NextRequest) {
     const note = safeStr(body?.note);
     const actor = safeStr(body?.actor) || "Purchasing/Approver";
 
-        if (!["APPROVED", "REJECTED", "PENDING"].includes(action)) {
-      return NextResponse.json({ error: "Action status tidak valid." }, { status: 400 });
+    if (!["APPROVED", "REJECTED", "PENDING"].includes(action)) {
+      return NextResponse.json(
+        { error: "Action status tidak valid." },
+        { status: 400 }
+      );
     }
 
     if (action === "REJECTED" && !note) {
@@ -35,22 +41,28 @@ export async function POST(req: NextRequest) {
     }
 
     const sheets = getSheets();
-
-    const sheets = getSheets();
     const res = await sheets.spreadsheets.values.get({
       spreadsheetId: SHEET_ID,
       range: `${TAB_MR}!A1:P1000`,
     });
     const rows = res.data.values ?? [];
     if (rows.length <= 1) {
-      return NextResponse.json({ error: "Data MATERIAL_REQUESTS kosong." }, { status: 404 });
+      return NextResponse.json(
+        { error: "Data MATERIAL_REQUESTS kosong." },
+        { status: 404 }
+      );
     }
 
     let targetRow = rowNumber;
     if (!targetRow || targetRow < 2) {
-      const foundIdx = rows.findIndex((r, idx) => idx > 0 && safeStr(r?.[0]) === mrId);
+      const foundIdx = rows.findIndex(
+        (r, idx) => idx > 0 && safeStr(r?.[0]) === mrId
+      );
       if (foundIdx === -1) {
-        return NextResponse.json({ error: `MR ${mrId} tidak ditemukan.` }, { status: 404 });
+        return NextResponse.json(
+          { error: `MR ${mrId} tidak ditemukan.` },
+          { status: 404 }
+        );
       }
       targetRow = foundIdx + 1;
     }
@@ -58,7 +70,9 @@ export async function POST(req: NextRequest) {
     const existing = rows[targetRow - 1] ?? [];
     const oldCatatan = safeStr(existing[11]);
     const stamp = new Date().toISOString().slice(0, 16).replace("T", " ");
-    const auditEntry = `[${action} by ${actor} @ ${stamp}${note ? `: ${note}` : ""}]`;
+    const auditEntry = `[${action} by ${actor} @ ${stamp}${
+      note ? `: ${note}` : ""
+    }]`;
     const nextCatatan = oldCatatan ? `${oldCatatan} | ${auditEntry}` : auditEntry;
 
     // Kolom H = status (index 7), Kolom L = catatan (index 11)
