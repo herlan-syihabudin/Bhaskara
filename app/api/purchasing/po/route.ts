@@ -12,6 +12,22 @@ import {
 } from "@/lib/purchasing/poPricing";
 
 const PO_TAB = (process.env.GS_TAB_PO || "PO_REGISTER").trim();
+const PO_ITEMS_TAB = (process.env.GS_TAB_PO_ITEMS || "PO_ITEMS").trim();
+
+type PoItemPayload = {
+  mr_id?: string;
+  mrRowNumber?: number;
+  kode_item?: string;
+  nama_item?: string;
+  spesifikasi?: string;
+  satuan?: string;
+  qty_mr?: number;
+  qty_sisa?: number;
+  qty_po?: number;
+  harga_satuan?: number;
+  diskon_rp?: number;
+  tax_mode?: TaxMode;
+};
 
 function safeStr(v: unknown): string {
   return typeof v === "string" ? v : v == null ? "" : String(v);
@@ -216,8 +232,8 @@ export async function GET() {
         0
       ),
       po_draft: poRegister.filter(
-  (p) => p.status_po.toUpperCase() === "DRAFT"
-).length,
+        (p) => p.status_po.toUpperCase() === "DRAFT"
+      ).length,
       po_pending_approval: poRegister.filter((p) =>
         ["PENDING_APPROVAL", "SUBMITTED"].includes(p.status_po.toUpperCase())
       ).length,
@@ -266,6 +282,52 @@ export async function POST(req: NextRequest) {
     if (!mr_id || !project_id || !vendor_id) {
       return NextResponse.json(
         { error: "mr_id, project_id, dan vendor_id wajib diisi." },
+        { status: 400 }
+      );
+    }
+
+    const rawItems: PoItemPayload[] =
+      Array.isArray(body?.items) && body.items.length > 0
+        ? body.items
+        : [
+            {
+              mr_id,
+              mrRowNumber,
+              kode_item: safeStr(body?.kode_item).trim(),
+              nama_item: safeStr(body?.nama_item).trim() || mr_id,
+              qty_po: toNum(body?.qty_po ?? body?.qty, 0),
+              harga_satuan: toNum(body?.harga_satuan, 0),
+              diskon_rp: Math.max(0, roundRp(toNum(body?.diskon, 0))),
+              tax_mode:
+                safeStr(body?.tax_mode).trim().toUpperCase() ===
+                  "INCLUDE_PPN" ||
+                safeStr(body?.tax_mode).trim().toUpperCase() === "NON_PKP"
+                  ? (safeStr(body?.tax_mode).trim().toUpperCase() as TaxMode)
+                  : body?.kena_ppn === false
+                  ? "NON_PKP"
+                  : "EXCLUDE_PPN",
+            },
+          ];
+
+    const overOrderAuthorized = Boolean(body?.overOrderAuthorized);
+    const overOrderReason = safeStr(body?.overOrderReason).trim();
+
+    const hasOverOrder = rawItems.some((item) => {
+      const qty = toNum(item.qty_po, 0);
+      const sisa = item.qty_sisa;
+      return (
+        typeof sisa === "number" &&
+        Number.isFinite(sisa) &&
+        qty > sisa + 1e-9
+      );
+    });
+
+    if (hasOverOrder && (!overOrderAuthorized || !overOrderReason)) {
+      return NextResponse.json(
+        {
+          error:
+            "Qty PO melebihi sisa MR. Sertakan otorisasi khusus dan alasan over-order.",
+        },
         { status: 400 }
       );
     }
@@ -339,45 +401,37 @@ export async function POST(req: NextRequest) {
       buildDefaultPoNumber(project_id, existingPoNos);
 
     const pr_id = safeStr(body?.pr_id).trim();
-    const kode_item = safeStr(body?.kode_item).trim();
-    const nama_item =
-      safeStr(body?.nama_item).trim() || kode_item || mr_id;
-    const qty_po = toNum(body?.qty_po ?? body?.qty, 0);
-    const harga_satuan = toNum(body?.harga_satuan, 0);
-    const diskon_rp_input = Math.max(0, roundRp(toNum(body?.diskon, 0)));
+    const kode_item =
+      safeStr(body?.kode_item).trim() ||
+      safeStr(rawItems[0]?.kode_item).trim();
     const ongkir_input = Math.max(0, roundRp(toNum(body?.ongkir, 0)));
 
-    const kena_ppn =
-      body?.kena_ppn === undefined ? true : Boolean(body?.kena_ppn);
-    const taxModeInput = safeStr(body?.tax_mode)
-      .trim()
-      .toUpperCase() as TaxMode;
-    const tax_mode: TaxMode =
-      taxModeInput === "INCLUDE_PPN" || taxModeInput === "NON_PKP"
-        ? taxModeInput
-        : kena_ppn
-        ? "EXCLUDE_PPN"
-        : "NON_PKP";
+    const lineInputs = rawItems.map((item) => {
+      const qty = Math.max(0, toNum(item.qty_po, 0));
+      const price = Math.max(0, toNum(item.harga_satuan, 0));
+      const discRp = Math.max(0, roundRp(toNum(item.diskon_rp, 0)));
+      const gross = Math.max(0, roundRp(qty * price));
+      const diskon_persen =
+        gross > 0 ? Math.min(100, (discRp / gross) * 100) : 0;
 
-    const gross = Math.max(0, roundRp(qty_po * harga_satuan));
-    const diskon_persen =
-      gross > 0 ? Math.min(100, (diskon_rp_input / gross) * 100) : 0;
+      return {
+        mr_id: safeStr(item.mr_id).trim() || mr_id,
+        item_code: safeStr(item.kode_item).trim(),
+        nama_item: safeStr(item.nama_item).trim() || mr_id,
+        qty,
+        harga_satuan: price,
+        diskon_persen,
+        tax_mode: item.tax_mode ?? "EXCLUDE_PPN",
+        ppn_rate: EFFECTIVE_PPN_RATE,
+      };
+    });
 
-    const totalsCalc = calculatePoTotals(
-      [
-        {
-          mr_id,
-          item_code: kode_item,
-          nama_item,
-          qty: qty_po,
-          harga_satuan,
-          diskon_persen,
-          tax_mode,
-          ppn_rate: EFFECTIVE_PPN_RATE,
-        },
-      ],
-      ongkir_input
-    );
+    const totalsCalc = calculatePoTotals(lineInputs, ongkir_input);
+    const qty_po_total = lineInputs.reduce((acc, l) => acc + l.qty, 0);
+    const avg_harga_satuan =
+      qty_po_total > 0
+        ? roundRp(totalsCalc.subtotal_kotor / qty_po_total)
+        : 0;
 
     const ppn_final =
       body?.ppn_11 === "" || body?.ppn_11 == null
@@ -391,7 +445,7 @@ export async function POST(req: NextRequest) {
     const tgl_kirim_est = safeStr(
       body?.tgl_kirim_est ?? body?.tgl_kirim
     ).trim();
-    const status_po = safeStr(body?.status_po).trim() || "SUBMITTED";
+    const status_po = safeStr(body?.status_po).trim() || "DRAFT";
     const file_url = safeStr(body?.file_url).trim();
     const created_at = new Date().toISOString();
 
@@ -402,8 +456,8 @@ export async function POST(req: NextRequest) {
       project_id,
       vendor_id,
       kode_item,
-      qty_po,
-      harga_satuan,
+      qty_po_total,
+      avg_harga_satuan,
       totalsCalc.total_diskon,
       totalsCalc.dpp,
       ppn_final,
@@ -436,6 +490,34 @@ export async function POST(req: NextRequest) {
         valueInputOption: "USER_ENTERED",
         requestBody: { values: [poRowValues] },
       });
+    }
+
+    // Simpan detail item ke tab PO_ITEMS (opsional, tidak menggagalkan jika tab belum dibuat)
+    const itemRows = rawItems.map((item, i) => [
+      no_po,
+      i + 1,
+      safeStr(item.mr_id).trim() || mr_id,
+      safeStr(item.kode_item).trim(),
+      safeStr(item.nama_item).trim(),
+      safeStr(item.spesifikasi).trim(),
+      safeStr(item.satuan).trim(),
+      toNum(item.qty_mr, 0),
+      toNum(item.qty_po, 0),
+      toNum(item.harga_satuan, 0),
+      toNum(item.diskon_rp, 0),
+      item.tax_mode ?? "EXCLUDE_PPN",
+      created_at,
+    ]);
+
+    try {
+      await sheets.spreadsheets.values.append({
+        spreadsheetId: SHEET_ID,
+        range: `${PO_ITEMS_TAB}!A:M`,
+        valueInputOption: "USER_ENTERED",
+        requestBody: { values: itemRows },
+      });
+    } catch {
+      // Lewati jika tab PO_ITEMS belum tersedia di spreadsheet
     }
 
     // Sync tracking ke LOGISTIK (pertahankan status_terima jika sudah PARTIAL/RECEIVED/DONE)
@@ -528,6 +610,7 @@ export async function POST(req: NextRequest) {
         log_id: matchedLogId,
         mr_id,
         vendor_id,
+        items_count: rawItems.length,
         totals: {
           diskon: totalsCalc.total_diskon,
           dpp: totalsCalc.dpp,
