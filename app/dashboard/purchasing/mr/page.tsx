@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import type { FormEvent } from "react";
 import {
   ArrowLeft,
@@ -77,23 +77,18 @@ function safeStr(v: unknown): string {
 
 function statusBadge(status: string) {
   const s = safeStr(status).toUpperCase();
-
   if (["RECEIVED", "DONE", "SELESAI", "CLOSED"].includes(s)) {
     return "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200";
   }
-
   if (s === "APPROVED") {
     return "bg-sky-50 text-sky-700 ring-1 ring-sky-200";
   }
-
   if (["ORDERED", "PO_ISSUED"].includes(s)) {
     return "bg-indigo-50 text-indigo-700 ring-1 ring-indigo-200";
   }
-
   if (["REJECTED", "CANCELLED", "CANCELED"].includes(s)) {
     return "bg-rose-50 text-rose-700 ring-1 ring-rose-200";
   }
-
   return "bg-amber-50 text-amber-700 ring-1 ring-amber-200";
 }
 
@@ -111,6 +106,20 @@ const PENDING_REVIEW_STATES = [
 ];
 
 export default function MaterialRequestPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="p-6 text-sm text-slate-500">
+          Memuat Material Request...
+        </div>
+      }
+    >
+      <MaterialRequestContent />
+    </Suspense>
+  );
+}
+
+function MaterialRequestContent() {
   const searchParams = useSearchParams();
 
   const [items, setItems] = useState<MrItem[]>([]);
@@ -153,7 +162,6 @@ export default function MaterialRequestPage() {
   const loadData = useCallback(async () => {
     setLoading(true);
     setError(null);
-
     try {
       const [mrRes, itemsRes] = await Promise.all([
         fetch("/api/purchasing/mr", { cache: "no-store" }),
@@ -209,25 +217,20 @@ export default function MaterialRequestPage() {
     void loadData();
   }, [loadData]);
 
-  /* Deep link: ?status=...&mr_id=... → set filter + buka detail */
   useEffect(() => {
     const qStatus = safeStr(searchParams.get("status")).trim().toUpperCase();
     const qMrId = safeStr(searchParams.get("mr_id")).trim();
-
     if (qStatus) {
       setStatusFilter(qStatus === "PENDING" ? "PENDING_REVIEW" : qStatus);
     }
-
     if (qMrId) {
       setSearch(qMrId);
     }
   }, [searchParams]);
 
-  /* Setelah items termuat, buka detail MR sesuai ?mr_id */
   useEffect(() => {
     const qMrId = safeStr(searchParams.get("mr_id")).trim().toUpperCase();
     if (!qMrId || items.length === 0) return;
-
     const found = items.find(
       (m) => safeStr(m.mr_id).toUpperCase() === qMrId
     );
@@ -236,41 +239,31 @@ export default function MaterialRequestPage() {
 
   const masterSatuanMap = useMemo(() => {
     const map = new Map<string, string>();
-
     for (const item of masterItems) {
       if (item.satuan_utama) {
         map.set(item.nama_item.toLowerCase(), item.satuan_utama);
       }
     }
-
     return map;
   }, [masterItems]);
 
   function handleNamaItemChange(value: string) {
     setNamaItem(value);
-
     const matched = masterSatuanMap.get(value.trim().toLowerCase());
-
-    if (matched) {
-      setSatuan(matched);
-    }
+    if (matched) setSatuan(matched);
   }
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-
     return items.filter((m) => {
       if (projectFilter !== "ALL" && m.project_id !== projectFilter) {
         return false;
       }
-
       const stBaku = safeStr(m.status_baku || m.status).toUpperCase();
-
       if (statusFilter !== "ALL") {
         const isPendingMatch =
           statusFilter === "PENDING_REVIEW" &&
           PENDING_REVIEW_STATES.includes(stBaku);
-
         if (
           !isPendingMatch &&
           stBaku !== statusFilter &&
@@ -279,12 +272,9 @@ export default function MaterialRequestPage() {
           return false;
         }
       }
-
       if (onlyOverdue && !m.is_overdue) return false;
       if (onlyPartial && m.fulfillment_status !== "PARTIAL") return false;
-
       if (!q) return true;
-
       return [
         m.mr_id,
         m.project_id,
@@ -311,19 +301,15 @@ export default function MaterialRequestPage() {
 
   const stats = useMemo(() => {
     const total = items.length;
-
     const pending = items.filter((m) =>
       PENDING_REVIEW_STATES.includes(safeStr(m.status).toUpperCase())
     ).length;
-
     const approved = items.filter(
       (m) => safeStr(m.status).toUpperCase() === "APPROVED"
     ).length;
-
     const ordered = items.filter((m) =>
       ["ORDERED", "PO_ISSUED"].includes(safeStr(m.status).toUpperCase())
     ).length;
-
     return { total, pending, approved, ordered };
   }, [items]);
 
@@ -348,10 +334,7 @@ export default function MaterialRequestPage() {
         { header: "Qty PO", value: (m) => m.qty_ordered ?? 0 },
         { header: "Qty GR", value: (m) => m.qty_received ?? 0 },
         { header: "Outstanding", value: (m) => m.qty_outstanding ?? "" },
-        {
-          header: "Pemenuhan",
-          value: (m) => m.fulfillment_status || "OPEN",
-        },
+        { header: "Pemenuhan", value: (m) => m.fulfillment_status || "OPEN" },
         { header: "Sumber", value: (m) => m.source_type || "OPERATIONAL" },
         { header: "Requester", value: (m) => m.requester || "" },
         { header: "Tgl Dibutuhkan", value: (m) => m.tgl_dibutuhkan || "" },
@@ -383,22 +366,17 @@ export default function MaterialRequestPage() {
 
   async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-
     if (!projectId.trim() || !namaItem.trim()) {
       setFormError("Kode Proyek dan Nama Item wajib diisi.");
       return;
     }
-
     const qtyNum = Number(qty);
-
     if (!Number.isFinite(qtyNum) || qtyNum <= 0) {
       setFormError("Qty harus lebih dari 0.");
       return;
     }
-
     setSaving(true);
     setFormError(null);
-
     try {
       const res = await fetch("/api/purchasing/mr", {
         method: "POST",
@@ -416,13 +394,10 @@ export default function MaterialRequestPage() {
           catatan: catatan.trim(),
         }),
       });
-
       const json = await res.json().catch(() => ({}));
-
       if (!res.ok) {
         throw new Error(safeStr(json?.error) || "Gagal mengajukan MR.");
       }
-
       setNamaItem("");
       setQty("");
       setRequester("");
@@ -431,7 +406,6 @@ export default function MaterialRequestPage() {
       setCatatan("");
       setFormError(null);
       setModalOpen(false);
-
       await loadData();
     } catch (err) {
       setFormError(
@@ -444,28 +418,22 @@ export default function MaterialRequestPage() {
 
   async function handleMrDecision(action: "APPROVED" | "REJECTED") {
     if (!detailMr) return;
-
     if (!actor.trim()) {
       setError("Nama approver wajib diisi.");
       return;
     }
-
     if (action === "REJECTED" && !reviewNote.trim()) {
       setError("Alasan penolakan wajib diisi.");
       return;
     }
-
     const confirmed = window.confirm(
       action === "APPROVED"
         ? `Setujui Material Request ${detailMr.mr_id}?`
         : `Tolak Material Request ${detailMr.mr_id}?`
     );
-
     if (!confirmed) return;
-
     setUpdatingStatus(true);
     setError(null);
-
     try {
       const res = await fetch("/api/purchasing/mr/status", {
         method: "POST",
@@ -478,18 +446,14 @@ export default function MaterialRequestPage() {
           note: reviewNote.trim(),
         }),
       });
-
       const json = await res.json().catch(() => ({}));
-
       if (!res.ok) {
         throw new Error(
           safeStr(json?.error) || "Gagal memperbarui status MR."
         );
       }
-
       setDetailMr(null);
       setReviewNote("");
-
       await loadData();
     } catch (err) {
       setError(
@@ -516,17 +480,14 @@ export default function MaterialRequestPage() {
             <ArrowLeft className="h-3.5 w-3.5" />
             Kembali ke Dashboard Purchasing
           </Link>
-
           <h1 className="mt-2 flex items-center gap-2 text-2xl font-bold text-slate-900">
             <ClipboardList className="h-6 w-6 text-indigo-600" />
             Material Request (MR)
           </h1>
-
           <p className="text-sm text-slate-500">
             Input dan monitoring permintaan material dari proyek.
           </p>
         </div>
-
         <div className="flex flex-wrap items-center gap-2">
           <Link
             href="/dashboard/purchasing/po"
@@ -535,7 +496,6 @@ export default function MaterialRequestPage() {
             Antrean PO
             <ArrowUpRight className="h-3.5 w-3.5" />
           </Link>
-
           <button
             type="button"
             onClick={handleExportCsv}
@@ -545,7 +505,6 @@ export default function MaterialRequestPage() {
             <Download className="h-3.5 w-3.5" />
             Export CSV
           </button>
-
           <button
             type="button"
             onClick={handlePrintPdf}
@@ -555,7 +514,6 @@ export default function MaterialRequestPage() {
             <Printer className="h-3.5 w-3.5" />
             Print / PDF
           </button>
-
           <button
             type="button"
             onClick={() => void loadData()}
@@ -567,7 +525,6 @@ export default function MaterialRequestPage() {
             />
             Refresh
           </button>
-
           <button
             type="button"
             onClick={openNewMr}
@@ -588,39 +545,14 @@ export default function MaterialRequestPage() {
         </div>
       )}
 
-      {/* KPI Strip Sinkron */}
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
         {[
-          {
-            label: "Total MR",
-            value: summary?.total ?? stats.total,
-            color: "text-slate-900",
-          },
-          {
-            label: "Pending Review",
-            value: summary?.pending_review ?? stats.pending,
-            color: "text-amber-700",
-          },
-          {
-            label: "Approved",
-            value: summary?.approved ?? stats.approved,
-            color: "text-sky-700",
-          },
-          {
-            label: "PO Issued",
-            value: summary?.po_issued ?? stats.ordered,
-            color: "text-indigo-700",
-          },
-          {
-            label: "Received",
-            value: summary?.received ?? 0,
-            color: "text-emerald-700",
-          },
-          {
-            label: "Overdue",
-            value: summary?.overdue ?? 0,
-            color: "text-rose-700",
-          },
+          { label: "Total MR", value: summary?.total ?? stats.total, color: "text-slate-900" },
+          { label: "Pending Review", value: summary?.pending_review ?? stats.pending, color: "text-amber-700" },
+          { label: "Approved", value: summary?.approved ?? stats.approved, color: "text-sky-700" },
+          { label: "PO Issued", value: summary?.po_issued ?? stats.ordered, color: "text-indigo-700" },
+          { label: "Received", value: summary?.received ?? 0, color: "text-emerald-700" },
+          { label: "Overdue", value: summary?.overdue ?? 0, color: "text-rose-700" },
         ].map((stat) => (
           <div
             key={stat.label}
@@ -634,7 +566,6 @@ export default function MaterialRequestPage() {
         ))}
       </div>
 
-      {/* Procurement Action Center */}
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <button
           type="button"
@@ -645,14 +576,11 @@ export default function MaterialRequestPage() {
           }}
           className="rounded-xl border border-amber-200 bg-amber-50/60 p-3 text-left transition hover:shadow-sm"
         >
-          <p className="text-[11px] font-semibold text-amber-800">
-            Menunggu Review
-          </p>
+          <p className="text-[11px] font-semibold text-amber-800">Menunggu Review</p>
           <p className="mt-1 text-lg font-bold tabular-nums text-amber-900">
             {summary?.pending_review ?? stats.pending} MR
           </p>
         </button>
-
         <button
           type="button"
           onClick={() => {
@@ -662,14 +590,11 @@ export default function MaterialRequestPage() {
           }}
           className="rounded-xl border border-sky-200 bg-sky-50/60 p-3 text-left transition hover:shadow-sm"
         >
-          <p className="text-[11px] font-semibold text-sky-800">
-            Siap Terbit PO
-          </p>
+          <p className="text-[11px] font-semibold text-sky-800">Siap Terbit PO</p>
           <p className="mt-1 text-lg font-bold tabular-nums text-sky-900">
             {summary?.approved ?? stats.approved} MR
           </p>
         </button>
-
         <button
           type="button"
           onClick={() => {
@@ -678,9 +603,7 @@ export default function MaterialRequestPage() {
             setOnlyOverdue((v) => !v);
           }}
           className={`rounded-xl border p-3 text-left transition hover:shadow-sm ${
-            onlyOverdue
-              ? "border-rose-400 bg-rose-100"
-              : "border-rose-200 bg-rose-50/60"
+            onlyOverdue ? "border-rose-400 bg-rose-100" : "border-rose-200 bg-rose-50/60"
           }`}
         >
           <p className="text-[11px] font-semibold text-rose-800">MR Overdue</p>
@@ -688,7 +611,6 @@ export default function MaterialRequestPage() {
             {summary?.overdue ?? 0} MR
           </p>
         </button>
-
         <button
           type="button"
           onClick={() => {
@@ -697,14 +619,10 @@ export default function MaterialRequestPage() {
             setOnlyPartial((v) => !v);
           }}
           className={`rounded-xl border p-3 text-left transition hover:shadow-sm ${
-            onlyPartial
-              ? "border-indigo-400 bg-indigo-100"
-              : "border-indigo-200 bg-indigo-50/60"
+            onlyPartial ? "border-indigo-400 bg-indigo-100" : "border-indigo-200 bg-indigo-50/60"
           }`}
         >
-          <p className="text-[11px] font-semibold text-indigo-800">
-            Pemenuhan Parsial
-          </p>
+          <p className="text-[11px] font-semibold text-indigo-800">Pemenuhan Parsial</p>
           <p className="mt-1 text-lg font-bold tabular-nums text-indigo-900">
             {summary?.partial ?? 0} MR
           </p>
@@ -722,7 +640,6 @@ export default function MaterialRequestPage() {
             className="h-9 w-full rounded-xl border border-slate-200 pl-9 pr-3 text-sm outline-none focus:border-indigo-500"
           />
         </div>
-
         <select
           value={projectFilter}
           onChange={(e) => setProjectFilter(e.target.value)}
@@ -735,7 +652,6 @@ export default function MaterialRequestPage() {
             </option>
           ))}
         </select>
-
         <select
           value={statusFilter}
           onChange={(e) => setStatusFilter(e.target.value)}
@@ -772,35 +688,25 @@ export default function MaterialRequestPage() {
                 <th className="px-4 py-3 text-center">Aksi</th>
               </tr>
             </thead>
-
             <tbody className="divide-y divide-slate-100">
               {loading ? (
                 <tr>
-                  <td
-                    colSpan={10}
-                    className="px-5 py-10 text-center text-slate-400"
-                  >
+                  <td colSpan={10} className="px-5 py-10 text-center text-slate-400">
                     Memuat data Material Request...
                   </td>
                 </tr>
               ) : filtered.length === 0 ? (
                 <tr>
-                  <td
-                    colSpan={10}
-                    className="px-5 py-10 text-center text-slate-400"
-                  >
+                  <td colSpan={10} className="px-5 py-10 text-center text-slate-400">
                     Tidak ada MR yang cocok.
                   </td>
                 </tr>
               ) : (
                 filtered.map((m) => {
                   const status = safeStr(m.status).toUpperCase();
-                  const statusBaku = safeStr(
-                    m.status_baku || m.status
-                  ).toUpperCase();
+                  const statusBaku = safeStr(m.status_baku || m.status).toUpperCase();
                   const canReview = PENDING_REVIEW_STATES.includes(status);
                   const noPo = safeStr(m.no_po).trim();
-
                   return (
                     <tr
                       key={`${m.rowNumber}-${m.mr_id}`}
@@ -809,11 +715,9 @@ export default function MaterialRequestPage() {
                       <td className="whitespace-nowrap px-4 py-3 font-mono text-xs font-semibold text-slate-900">
                         {m.mr_id || "—"}
                       </td>
-
                       <td className="whitespace-nowrap px-4 py-3 text-xs text-slate-600">
                         {m.tanggal || "—"}
                       </td>
-
                       <td className="whitespace-nowrap px-4 py-3 text-xs font-medium text-slate-800">
                         <div>{m.project_id || "—"}</div>
                         {m.project_name && (
@@ -822,12 +726,9 @@ export default function MaterialRequestPage() {
                           </div>
                         )}
                       </td>
-
                       <td className="px-4 py-3 text-slate-900">
                         <div className="flex items-center gap-1.5">
-                          <span className="font-medium">
-                            {m.nama_item || "—"}
-                          </span>
+                          <span className="font-medium">{m.nama_item || "—"}</span>
                           {m.source_type === "BACKFILL" && (
                             <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">
                               BACKFILL
@@ -840,25 +741,20 @@ export default function MaterialRequestPage() {
                           </div>
                         )}
                       </td>
-
                       <td className="whitespace-nowrap px-4 py-3 text-right text-xs tabular-nums text-slate-700">
                         <div className="font-medium">
                           {formatQty(m.qty)} {m.satuan}
                         </div>
-                        {(m.qty_ordered ?? 0) > 0 ||
-                        (m.qty_received ?? 0) > 0 ? (
+                        {(m.qty_ordered ?? 0) > 0 || (m.qty_received ?? 0) > 0 ? (
                           <div className="text-[10px] text-slate-500">
-                            PO: {m.qty_ordered ?? 0} · GR:{" "}
-                            {m.qty_received ?? 0} ·{" "}
+                            PO: {m.qty_ordered ?? 0} · GR: {m.qty_received ?? 0} ·{" "}
                             {m.fulfillment_status || "OPEN"}
                           </div>
                         ) : null}
                       </td>
-
                       <td className="whitespace-nowrap px-4 py-3 text-center text-xs font-semibold text-slate-600">
                         {m.prioritas || "NORMAL"}
                       </td>
-
                       <td className="whitespace-nowrap px-4 py-3 text-xs text-slate-600">
                         <div>{m.requester || "—"}</div>
                         {m.tgl_dibutuhkan && (
@@ -867,7 +763,6 @@ export default function MaterialRequestPage() {
                           </div>
                         )}
                       </td>
-
                       <td className="whitespace-nowrap px-4 py-3 text-center">
                         <span
                           className={`inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${statusBadge(
@@ -883,7 +778,6 @@ export default function MaterialRequestPage() {
                           </div>
                         )}
                       </td>
-
                       <td className="whitespace-nowrap px-4 py-3 text-xs text-slate-700">
                         {noPo ? (
                           <Link
@@ -898,7 +792,6 @@ export default function MaterialRequestPage() {
                           <span className="text-slate-400">Belum ada PO</span>
                         )}
                       </td>
-
                       <td className="whitespace-nowrap px-4 py-3 text-center">
                         <div className="flex items-center justify-center gap-2">
                           <button
@@ -912,7 +805,6 @@ export default function MaterialRequestPage() {
                             <Eye className="h-3.5 w-3.5" />
                             Review
                           </button>
-
                           {statusBaku === "APPROVED" && !noPo && (
                             <Link
                               href={`/dashboard/purchasing/po?mr_id=${encodeURIComponent(
@@ -928,13 +820,9 @@ export default function MaterialRequestPage() {
                               <ArrowUpRight className="h-3.5 w-3.5" />
                             </Link>
                           )}
-
-                          {!canReview &&
-                            statusBaku !== "APPROVED" && (
-                              <span className="text-[11px] text-slate-400">
-                                —
-                              </span>
-                            )}
+                          {!canReview && statusBaku !== "APPROVED" && (
+                            <span className="text-[11px] text-slate-400">—</span>
+                          )}
                         </div>
                       </td>
                     </tr>
@@ -961,19 +849,15 @@ export default function MaterialRequestPage() {
                 <X className="h-5 w-5" />
               </button>
             </div>
-
             <form onSubmit={handleSubmit} className="mt-4 space-y-4 text-sm">
               {formError && (
                 <div className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
                   {formError}
                 </div>
               )}
-
               <div className="grid gap-3 sm:grid-cols-2">
                 <label className="block">
-                  <span className="text-xs font-medium text-slate-600">
-                    Tanggal *
-                  </span>
+                  <span className="text-xs font-medium text-slate-600">Tanggal *</span>
                   <input
                     type="date"
                     required
@@ -982,7 +866,6 @@ export default function MaterialRequestPage() {
                     className="mt-1 h-10 w-full rounded-xl border border-slate-200 px-3"
                   />
                 </label>
-
                 <label className="block">
                   <span className="text-xs font-medium text-slate-600">
                     Kode Proyek *
@@ -1002,7 +885,6 @@ export default function MaterialRequestPage() {
                   </select>
                 </label>
               </div>
-
               <label className="block">
                 <span className="text-xs font-medium text-slate-600">
                   Nama Item / Material *
@@ -1029,12 +911,9 @@ export default function MaterialRequestPage() {
                   ))}
                 </datalist>
               </label>
-
               <div className="grid gap-3 sm:grid-cols-3">
                 <label className="block">
-                  <span className="text-xs font-medium text-slate-600">
-                    Qty *
-                  </span>
+                  <span className="text-xs font-medium text-slate-600">Qty *</span>
                   <input
                     type="number"
                     step="any"
@@ -1045,11 +924,8 @@ export default function MaterialRequestPage() {
                     className="mt-1 h-10 w-full rounded-xl border border-slate-200 px-3"
                   />
                 </label>
-
                 <label className="block">
-                  <span className="text-xs font-medium text-slate-600">
-                    Satuan
-                  </span>
+                  <span className="text-xs font-medium text-slate-600">Satuan</span>
                   <input
                     type="text"
                     value={satuan}
@@ -1058,11 +934,8 @@ export default function MaterialRequestPage() {
                     className="mt-1 h-10 w-full rounded-xl border border-slate-200 px-3"
                   />
                 </label>
-
                 <label className="block">
-                  <span className="text-xs font-medium text-slate-600">
-                    Prioritas
-                  </span>
+                  <span className="text-xs font-medium text-slate-600">Prioritas</span>
                   <select
                     value={prioritas}
                     onChange={(e) => setPrioritas(e.target.value)}
@@ -1074,12 +947,9 @@ export default function MaterialRequestPage() {
                   </select>
                 </label>
               </div>
-
               <div className="grid gap-3 sm:grid-cols-2">
                 <label className="block">
-                  <span className="text-xs font-medium text-slate-600">
-                    Requester
-                  </span>
+                  <span className="text-xs font-medium text-slate-600">Requester</span>
                   <input
                     type="text"
                     value={requester}
@@ -1088,7 +958,6 @@ export default function MaterialRequestPage() {
                     className="mt-1 h-10 w-full rounded-xl border border-slate-200 px-3"
                   />
                 </label>
-
                 <label className="block">
                   <span className="text-xs font-medium text-slate-600">
                     Tanggal Dibutuhkan
@@ -1101,7 +970,6 @@ export default function MaterialRequestPage() {
                   />
                 </label>
               </div>
-
               <label className="block">
                 <span className="text-xs font-medium text-slate-600">
                   Link Lampiran / File URL
@@ -1114,11 +982,8 @@ export default function MaterialRequestPage() {
                   className="mt-1 h-10 w-full rounded-xl border border-slate-200 px-3"
                 />
               </label>
-
               <label className="block">
-                <span className="text-xs font-medium text-slate-600">
-                  Catatan
-                </span>
+                <span className="text-xs font-medium text-slate-600">Catatan</span>
                 <textarea
                   rows={2}
                   value={catatan}
@@ -1127,7 +992,6 @@ export default function MaterialRequestPage() {
                   className="mt-1 w-full rounded-xl border border-slate-200 p-3"
                 />
               </label>
-
               <div className="flex justify-end gap-2 border-t border-slate-200 pt-4">
                 <button
                   type="button"
@@ -1169,7 +1033,6 @@ export default function MaterialRequestPage() {
                 <X className="h-5 w-5" />
               </button>
             </div>
-
             <div className="mt-4 grid gap-3 sm:grid-cols-2">
               <div className="rounded-xl bg-slate-50 p-3">
                 <p className="text-[11px] text-slate-500">Proyek</p>
@@ -1180,14 +1043,12 @@ export default function MaterialRequestPage() {
                   {detailMr.project_name || ""}
                 </p>
               </div>
-
               <div className="rounded-xl bg-slate-50 p-3">
                 <p className="text-[11px] text-slate-500">Tanggal MR</p>
                 <p className="mt-1 text-sm font-semibold text-slate-900">
                   {detailMr.tanggal || "—"}
                 </p>
               </div>
-
               <div className="rounded-xl bg-slate-50 p-3 sm:col-span-2">
                 <p className="text-[11px] text-slate-500">Item / Material</p>
                 <p className="mt-1 text-sm font-semibold text-slate-900">
@@ -1197,14 +1058,12 @@ export default function MaterialRequestPage() {
                   {formatQty(detailMr.qty)} {detailMr.satuan}
                 </p>
               </div>
-
               <div className="rounded-xl bg-slate-50 p-3">
                 <p className="text-[11px] text-slate-500">Prioritas</p>
                 <p className="mt-1 text-sm font-semibold">
                   {detailMr.prioritas || "NORMAL"}
                 </p>
               </div>
-
               <div className="rounded-xl bg-slate-50 p-3">
                 <p className="text-[11px] text-slate-500">Status</p>
                 <span
@@ -1215,32 +1074,24 @@ export default function MaterialRequestPage() {
                   {detailMr.status_baku || detailMr.status || "PENDING"}
                 </span>
               </div>
-
               <div className="rounded-xl bg-slate-50 p-3">
                 <p className="text-[11px] text-slate-500">Requester</p>
                 <p className="mt-1 text-sm font-medium">
                   {detailMr.requester || "—"}
                 </p>
               </div>
-
               <div className="rounded-xl bg-slate-50 p-3">
-                <p className="text-[11px] text-slate-500">
-                  Tanggal Dibutuhkan
-                </p>
+                <p className="text-[11px] text-slate-500">Tanggal Dibutuhkan</p>
                 <p className="mt-1 text-sm font-medium">
                   {detailMr.tgl_dibutuhkan || "—"}
                 </p>
               </div>
-
               <div className="rounded-xl bg-slate-50 p-3 sm:col-span-2">
-                <p className="text-[11px] text-slate-500">
-                  Catatan &amp; Audit Trail
-                </p>
+                <p className="text-[11px] text-slate-500">Catatan &amp; Audit Trail</p>
                 <p className="mt-1 whitespace-pre-wrap text-sm text-slate-700">
                   {detailMr.catatan || "Belum ada catatan."}
                 </p>
               </div>
-
               {detailMr.file_url && (
                 <a
                   href={detailMr.file_url}
@@ -1253,7 +1104,6 @@ export default function MaterialRequestPage() {
                 </a>
               )}
             </div>
-
             {PENDING_REVIEW_STATES.includes(
               safeStr(detailMr.status).toUpperCase()
             ) && (
@@ -1261,7 +1111,6 @@ export default function MaterialRequestPage() {
                 <h3 className="text-sm font-bold text-slate-900">
                   Keputusan Approval
                 </h3>
-
                 <label className="block">
                   <span className="text-xs font-medium text-slate-600">
                     Nama Approver
@@ -1273,7 +1122,6 @@ export default function MaterialRequestPage() {
                     className="mt-1 h-10 w-full rounded-xl border border-slate-200 px-3 text-sm"
                   />
                 </label>
-
                 <label className="block">
                   <span className="text-xs font-medium text-slate-600">
                     Catatan Review / Alasan Penolakan
@@ -1286,7 +1134,6 @@ export default function MaterialRequestPage() {
                     className="mt-1 w-full rounded-xl border border-slate-200 p-3 text-sm"
                   />
                 </label>
-
                 <div className="flex flex-wrap justify-end gap-2">
                   <button
                     type="button"
@@ -1297,7 +1144,6 @@ export default function MaterialRequestPage() {
                     <XCircle className="h-4 w-4" />
                     {updatingStatus ? "Memproses..." : "Reject"}
                   </button>
-
                   <button
                     type="button"
                     disabled={updatingStatus}
@@ -1310,25 +1156,25 @@ export default function MaterialRequestPage() {
                 </div>
               </div>
             )}
-
             {safeStr(detailMr.status_baku || detailMr.status).toUpperCase() ===
-              "APPROVED" && (
-              <div className="mt-5 flex justify-end border-t border-slate-200 pt-4">
-                <Link
-                  href={`/dashboard/purchasing/po?mr_id=${encodeURIComponent(
-                    detailMr.mr_id
-                  )}&project_id=${encodeURIComponent(
-                    detailMr.project_id
-                  )}&item=${encodeURIComponent(
-                    detailMr.nama_item
-                  )}&qty=${encodeURIComponent(detailMr.qty)}`}
-                  className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-indigo-600 px-4 text-xs font-semibold text-white hover:bg-indigo-700"
-                >
-                  Lanjut ke Purchase Order
-                  <ArrowUpRight className="h-4 w-4" />
-                </Link>
-              </div>
-            )}
+              "APPROVED" &&
+              !safeStr(detailMr.no_po).trim() && (
+                <div className="mt-5 flex justify-end border-t border-slate-200 pt-4">
+                  <Link
+                    href={`/dashboard/purchasing/po?mr_id=${encodeURIComponent(
+                      detailMr.mr_id
+                    )}&project_id=${encodeURIComponent(
+                      detailMr.project_id
+                    )}&item=${encodeURIComponent(
+                      detailMr.nama_item
+                    )}&qty=${encodeURIComponent(detailMr.qty)}`}
+                    className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-indigo-600 px-4 text-xs font-semibold text-white hover:bg-indigo-700"
+                  >
+                    Lanjut ke Purchase Order
+                    <ArrowUpRight className="h-4 w-4" />
+                  </Link>
+                </div>
+              )}
           </div>
         </div>
       )}
