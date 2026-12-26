@@ -3,15 +3,36 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ArrowLeft, CheckCircle2, FileSpreadsheet, Truck } from "lucide-react";
+import {
+  AlertTriangle,
+  ArrowLeft,
+  CheckCircle2,
+  FileSpreadsheet,
+  Truck,
+} from "lucide-react";
 import GrModal, {
   type GrTargetRow,
 } from "@/components/dashboard/logistik/GrModal";
 
+type LogisticsKode =
+  | "WAITING_DELIVERY"
+  | "IN_TRANSIT"
+  | "PARTIALLY_RECEIVED"
+  | "RECEIVED"
+  | "CANCELLED";
+
 type LogistikRow = GrTargetRow & {
   vendor_id: string;
+  tgl_po?: string;
   tgl_kirim: string;
   qty_terima: string;
+  qty_dipesan?: number;
+  qty_dikirim?: number;
+  qty_diterima_kumulatif?: number;
+  qty_outstanding?: number;
+  status_po?: string;
+  status_kode?: LogisticsKode;
+  can_gr?: boolean;
   status_terima: string;
   nama_vendor?: string;
   project_name?: string;
@@ -23,13 +44,20 @@ function safeStr(v: unknown): string {
   return typeof v === "string" ? v : v == null ? "" : String(v);
 }
 
-function isPartialStatus(status: unknown): boolean {
-  const s = safeStr(status).trim().toUpperCase();
+function toNum(v: unknown): number {
+  const n = Number(String(v ?? "").replace(",", ".").replace(/[^\d.-]/g, ""));
+  return Number.isFinite(n) ? n : 0;
+}
+
+function isPartialStatus(row: LogistikRow): boolean {
+  if (row.status_kode === "PARTIALLY_RECEIVED") return true;
+  const s = safeStr(row.status_terima).trim().toUpperCase();
   return s.includes("PARTIAL");
 }
 
-function isDeliveredStatus(status: unknown): boolean {
-  const s = safeStr(status).trim().toUpperCase();
+function isDeliveredStatus(row: LogistikRow): boolean {
+  if (row.status_kode === "RECEIVED") return true;
+  const s = safeStr(row.status_terima).trim().toUpperCase();
   return (
     s.includes("RECEIVED") ||
     s.includes("DELIVERED") ||
@@ -43,10 +71,41 @@ function isUrl(val: unknown): boolean {
 }
 
 function bucketOf(row: LogistikRow): Exclude<QueueFilter, "ALL"> {
-  const status = safeStr(row?.status_terima);
-  if (isPartialStatus(status)) return "PARTIAL";
-  if (isDeliveredStatus(status)) return "RECEIVED";
+  if (isPartialStatus(row)) return "PARTIAL";
+  if (isDeliveredStatus(row)) return "RECEIVED";
   return "PENDING";
+}
+
+function getRowBadge(row: LogistikRow) {
+  const kode = row.status_kode;
+  if (kode === "CANCELLED") {
+    return {
+      label: "CANCELLED",
+      cls: "bg-rose-50 text-rose-700 ring-1 ring-rose-200",
+    };
+  }
+  if (bucketOf(row) === "RECEIVED") {
+    return {
+      label: "RECEIVED",
+      cls: "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200",
+    };
+  }
+  if (bucketOf(row) === "PARTIAL") {
+    return {
+      label: "PARTIALLY RECEIVED",
+      cls: "bg-amber-50 text-amber-800 ring-1 ring-amber-200",
+    };
+  }
+  if (kode === "IN_TRANSIT" || safeStr(row.no_sj).trim()) {
+    return {
+      label: "IN TRANSIT",
+      cls: "bg-indigo-50 text-indigo-700 ring-1 ring-indigo-200",
+    };
+  }
+  return {
+    label: "WAITING DELIVERY",
+    cls: "bg-slate-100 text-slate-700 ring-1 ring-slate-200",
+  };
 }
 
 function toGrTargetRow(row: LogistikRow): GrTargetRow {
@@ -63,6 +122,7 @@ function toGrTargetRow(row: LogistikRow): GrTargetRow {
     qty_terima: row.qty_terima,
     tgl_terima: row.tgl_terima,
     file_url: row.file_url,
+    status_terima: row.status_terima,
     catatan: row.catatan,
   };
 }
@@ -118,9 +178,22 @@ export default function LogistikPage() {
         no_po: safeStr(r?.no_po),
         no_sj: safeStr(r?.no_sj),
         vendor_id: safeStr(r?.vendor_id),
+        tgl_po: safeStr(r?.tgl_po),
         tgl_kirim: safeStr(r?.tgl_kirim),
         tgl_terima: safeStr(r?.tgl_terima),
         qty_terima: safeStr(r?.qty_terima),
+        qty_dipesan:
+          r?.qty_dipesan != null ? toNum(r.qty_dipesan) : toNum(r?.qty_mr),
+        qty_dikirim: r?.qty_dikirim != null ? toNum(r.qty_dikirim) : 0,
+        qty_diterima_kumulatif:
+          r?.qty_diterima_kumulatif != null
+            ? toNum(r.qty_diterima_kumulatif)
+            : toNum(r?.qty_terima),
+        qty_outstanding:
+          r?.qty_outstanding != null ? toNum(r.qty_outstanding) : 0,
+        status_po: safeStr(r?.status_po),
+        status_kode: r?.status_kode,
+        can_gr: r?.can_gr !== false,
         status_terima: safeStr(r?.status_terima || r?.status),
         file_url: safeStr(r?.file_url),
         catatan: safeStr(r?.catatan),
@@ -252,15 +325,15 @@ export default function LogistikPage() {
           </div>
 
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[780px] border-collapse text-left text-sm">
+            <table className="w-full min-w-[860px] border-collapse text-left text-sm">
               <thead>
                 <tr className="border-b border-slate-200 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
                   <th className="px-4 py-3">Log ID</th>
                   <th className="px-4 py-3">Material / No. PO</th>
                   <th className="px-4 py-3">Vendor</th>
                   <th className="px-4 py-3">No. SJ</th>
-                  <th className="px-4 py-3">Qty Terima</th>
-                  <th className="px-4 py-3">Status Terima</th>
+                  <th className="px-4 py-3">Qty Ringkasan</th>
+                  <th className="px-4 py-3">Status</th>
                   <th className="px-4 py-3">File</th>
                   <th className="px-4 py-3 text-right">Aksi</th>
                 </tr>
@@ -268,6 +341,16 @@ export default function LogistikPage() {
               <tbody className="divide-y divide-slate-100">
                 {items.map((row) => {
                   const bucket = bucketOf(row);
+                  const badge = getRowBadge(row);
+                  const dipesan = row.qty_dipesan ?? toNum(row.qty_mr);
+                  const dikirim = row.qty_dikirim ?? 0;
+                  const diterima =
+                    row.qty_diterima_kumulatif ?? toNum(row.qty_terima);
+                  const sisa =
+                    row.qty_outstanding ?? Math.max(0, dipesan - diterima);
+                  const blockedByPo =
+                    row.can_gr === false || row.status_kode === "CANCELLED";
+
                   return (
                     <tr key={`${row.rowNumber}-${row.log_id}`}>
                       <td className="whitespace-nowrap px-4 py-3 font-medium text-slate-900">
@@ -279,9 +362,8 @@ export default function LogistikPage() {
                         </div>
                         <div className="text-xs text-slate-500">
                           PO/PR: {row.no_po || "—"}
-                          {row.qty_mr
-                            ? ` · MR Qty: ${row.qty_mr} ${row.satuan ?? ""}`
-                            : ""}
+                          {row.status_po ? ` · PO: ${row.status_po}` : ""}
+                          {row.tgl_po ? ` · Tgl PO: ${row.tgl_po}` : ""}
                         </div>
                       </td>
                       <td className="whitespace-nowrap px-4 py-3 text-slate-700">
@@ -290,11 +372,31 @@ export default function LogistikPage() {
                       <td className="whitespace-nowrap px-4 py-3 text-slate-700">
                         {row.no_sj || "—"}
                       </td>
-                      <td className="whitespace-nowrap px-4 py-3 tabular-nums text-slate-700">
-                        {row.qty_terima || "—"}
+                      <td className="px-4 py-3 text-xs tabular-nums text-slate-700">
+                        <div>
+                          Dipesan: <strong>{dipesan}</strong> | Dikirim:{" "}
+                          <strong>{dikirim}</strong>
+                        </div>
+                        <div className="text-slate-500">
+                          Diterima: <strong>{diterima}</strong> | Sisa:{" "}
+                          <strong className="text-indigo-700">{sisa}</strong>{" "}
+                          {row.satuan || ""}
+                        </div>
                       </td>
                       <td className="px-4 py-3 text-xs text-slate-700">
-                        {row.status_terima || "—"}
+                        <span
+                          className={`inline-flex rounded-full px-2.5 py-0.5 text-[10px] font-semibold ${badge.cls}`}
+                        >
+                          {badge.label}
+                        </span>
+                        <div className="mt-1 text-[11px] text-slate-500">
+                          {row.status_terima || "—"}
+                        </div>
+                        {row.catatan && (
+                          <div className="mt-0.5 text-[11px] text-slate-400">
+                            Catatan: {row.catatan}
+                          </div>
+                        )}
                       </td>
                       <td className="whitespace-nowrap px-4 py-3">
                         {row.file_url && isUrl(row.file_url) ? (
@@ -315,6 +417,14 @@ export default function LogistikPage() {
                           <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700">
                             <CheckCircle2 className="h-3.5 w-3.5" />
                             Received
+                          </span>
+                        ) : blockedByPo ? (
+                          <span
+                            title="PO belum ISSUED atau sudah CANCELLED"
+                            className="inline-flex items-center gap-1 rounded-lg bg-rose-50 px-2.5 py-1 text-[11px] font-semibold text-rose-700 ring-1 ring-rose-200"
+                          >
+                            <AlertTriangle className="h-3.5 w-3.5" />
+                            PO Belum ISSUED
                           </span>
                         ) : (
                           <button
