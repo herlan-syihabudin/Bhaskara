@@ -312,8 +312,9 @@ p {
   }
 }
 
+
 /* ===============================
-   PRINT
+   GLOBAL PRINT - BBM EMS
 ================================ */
 @media print {
   @page {
@@ -321,20 +322,26 @@ p {
     margin: 10mm;
   }
 
+  /* Sembunyikan elemen aplikasi */
   aside,
   header,
   nav,
   footer,
   [data-sidebar],
   [data-topbar],
-  .no-print {
+  .no-print,
+  .btn-primary,
+  .btn-outline {
     display: none !important;
   }
 
+  /* Reset layout aplikasi */
   html,
   body,
   main {
     width: 100% !important;
+    height: auto !important;
+    min-height: 0 !important;
     margin: 0 !important;
     padding: 0 !important;
     color: #000 !important;
@@ -342,14 +349,60 @@ p {
     overflow: visible !important;
   }
 
-  a {
-    text-decoration: underline;
-    color: #000;
+  body {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
   }
 
-  .btn-primary,
-  .btn-outline {
-    display: none !important;
+  /* Jangan memotong konten dokumen */
+  main,
+  section,
+  article,
+  [data-print-container] {
+    overflow: visible !important;
+  }
+
+  /* Link */
+  a {
+    text-decoration: none;
+    color: #000 !important;
+  }
+
+  /* PO PRINT */
+  .po-print-document {
+    display: block !important;
+    width: 100% !important;
+    max-width: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #fff !important;
+    color: #000 !important;
+  }
+
+  .po-print-document table {
+    width: 100%;
+    border-collapse: collapse;
+  }
+
+  .po-print-document thead {
+    display: table-header-group;
+  }
+
+  .po-print-document tr {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .po-print-document img {
+    max-width: 100%;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+
+  .po-print-document th {
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
   }
 }
+
 
