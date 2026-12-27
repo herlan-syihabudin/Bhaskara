@@ -14,7 +14,13 @@ const ALLOWED_TRANSITIONS: Record<string, string[]> = {
   PENDING_APPROVAL: ["APPROVED", "DRAFT", "CANCELLED"],
   SUBMITTED: ["APPROVED", "DRAFT", "CANCELLED"],
   APPROVED: ["ISSUED", "CANCELLED"],
-  ISSUED: ["ACKNOWLEDGED", "PARTIALLY_RECEIVED", "RECEIVED", "CLOSED"],
+  ISSUED: [
+    "ACKNOWLEDGED",
+    "PARTIALLY_RECEIVED",
+    "RECEIVED",
+    "CLOSED",
+    "CANCELLED",
+  ],
   ACKNOWLEDGED: ["PARTIALLY_RECEIVED", "RECEIVED", "CLOSED"],
   PARTIALLY_RECEIVED: ["RECEIVED", "CLOSED"],
   RECEIVED: ["CLOSED"],
@@ -47,10 +53,7 @@ function normKey(v: unknown): string {
 }
 
 function normItem(v: unknown): string {
-  return safeStr(v)
-    .toUpperCase()
-    .replace(/\s+/g, " ")
-    .trim();
+  return safeStr(v).toUpperCase().replace(/\s+/g, " ").trim();
 }
 
 function toNum(v: unknown, fallback = 0): number {
@@ -107,8 +110,19 @@ function mrItemFallbackKey(
 ): string {
   const mr = normKey(mrId);
   const item = normKey(kodeItem) || normItem(namaItem);
-
   return mr && item ? `${mr}::ITEM::${item}` : "";
+}
+
+function hasVerifiedReceipt(logRow: string[]): boolean {
+  const receivedDate = safeStr(logRow?.[7]);
+  const receivedQty = toNum(logRow?.[8], 0);
+  const statusText = normKey(logRow?.[9]);
+  if (receivedDate || receivedQty > 0) return true;
+  return (
+    statusText.includes("RECEIVED") ||
+    statusText.includes("DITERIMA") ||
+    statusText.includes("SELESAI")
+  );
 }
 
 export async function POST(req: NextRequest) {
@@ -215,6 +229,20 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    if (targetStatus === "CANCELLED" && currentStatus === "ISSUED") {
+      const existingPoLogs = logRows
+        .slice(1)
+        .filter((r) => normKey(r?.[3]) === normKey(no_po));
+      if (existingPoLogs.some((r) => hasVerifiedReceipt(r))) {
+        return NextResponse.json(
+          {
+            error: `PO ${no_po} tidak dapat dibatalkan karena sudah terdapat catatan penerimaan barang di ${LOG_TAB}.`,
+          },
+          { status: 409 }
+        );
+      }
+    }
+
     const totalPo = toNum(po[12], 0);
 
     if (
@@ -254,9 +282,7 @@ export async function POST(req: NextRequest) {
       `${note ? `: ${note}` : ""}` +
       `${allowZeroPrice && totalPo <= 0 ? " | ZERO_PRICE_EXCEPTION" : ""}]`;
 
-    const nextAudit = oldAudit
-      ? `${oldAudit} | ${auditEntry}`
-      : auditEntry;
+    const nextAudit = oldAudit ? `${oldAudit} | ${auditEntry}` : auditEntry;
 
     await sheets.spreadsheets.values.batchUpdate({
       spreadsheetId: SHEET_ID,
@@ -295,9 +321,7 @@ export async function POST(req: NextRequest) {
           const existingLog = logRows[logIdx] ?? [];
 
           matchedLogId = safeStr(existingLog[0]);
-
           const existingStatusTerima = safeStr(existingLog[9]);
-
           const nextStatusTerima =
             existingStatusTerima ||
             `PO ISSUED (Tgl PO: ${stamp.slice(0, 10)}) - Belum Ada SJ/GR`;
@@ -364,6 +388,33 @@ export async function POST(req: NextRequest) {
       }
     }
 
+    if (targetStatus === "CANCELLED" && currentStatus === "ISSUED") {
+      try {
+        const logIdx = logRows.findIndex(
+          (r, idx) => idx > 0 && normKey(r?.[3]) === normKey(no_po)
+        );
+        if (logIdx !== -1) {
+          const logRowNum = logIdx + 1;
+          matchedLogId = safeStr(logRows[logIdx]?.[0]);
+          await sheets.spreadsheets.values.update({
+            spreadsheetId: SHEET_ID,
+            range: `${LOG_TAB}!J${logRowNum}`,
+            valueInputOption: "USER_ENTERED",
+            requestBody: {
+              values: [[`PO CANCELLED (${stamp.slice(0, 10)}) - ${note}`]],
+            },
+          });
+        }
+      } catch (error) {
+        console.error("PO LOGISTIK CANCEL SYNC ERROR:", error);
+        syncErrors.push(
+          `Update status batal di LOGISTIK gagal: ${
+            error instanceof Error ? error.message : "Unknown error"
+          }`
+        );
+      }
+    }
+
     if (targetStatus === "ISSUED" || targetStatus === "CANCELLED") {
       try {
         const poStatusByNumber = new Map<string, string>();
@@ -371,9 +422,7 @@ export async function POST(req: NextRequest) {
         for (let i = 1; i < poRows.length; i++) {
           const row = poRows[i] ?? [];
           const number = normKey(row[0]);
-
           if (!number) continue;
-
           poStatusByNumber.set(number, normKey(row[14]) || "DRAFT");
         }
 
@@ -385,7 +434,6 @@ export async function POST(req: NextRequest) {
         for (let i = 1; i < poItemRows.length; i++) {
           const item = poItemRows[i] ?? [];
           const itemPoNumber = normKey(item[0]);
-
           if (!itemPoNumber) continue;
 
           const itemPoStatus = poStatusByNumber.get(itemPoNumber) || "";
@@ -413,12 +461,7 @@ export async function POST(req: NextRequest) {
               (orderedByLine.get(lineKey) || 0) + qtyPo
             );
           } else {
-            const fallbackKey = mrItemFallbackKey(
-              mrId,
-              kodeItem,
-              namaItem
-            );
-
+            const fallbackKey = mrItemFallbackKey(mrId, kodeItem, namaItem);
             if (fallbackKey) {
               orderedByFallback.set(
                 fallbackKey,
@@ -446,21 +489,15 @@ export async function POST(req: NextRequest) {
           if (!normKey(mrId) || qtyMr <= 0) continue;
 
           if (
-            ![
-              "APPROVED",
-              "PARTIALLY_ORDERED",
-              "ORDERED",
-            ].includes(currentMrStatus)
+            !["APPROVED", "PARTIALLY_ORDERED", "ORDERED"].includes(
+              currentMrStatus
+            )
           ) {
             continue;
           }
 
           const lineKey = mrLineKey(mrId, lineId);
-          const fallbackKey = mrItemFallbackKey(
-            mrId,
-            kodeItem,
-            namaItem
-          );
+          const fallbackKey = mrItemFallbackKey(mrId, kodeItem, namaItem);
 
           const orderedQty = lineKey
             ? orderedByLine.get(lineKey) || 0
