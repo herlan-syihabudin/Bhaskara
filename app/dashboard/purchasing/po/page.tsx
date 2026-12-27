@@ -22,6 +22,22 @@ import {
 import { exportToCsv } from "@/lib/export/csv";
 import { EFFECTIVE_PPN_RATE } from "@/lib/purchasing/itemMasterRules";
 
+type PoItemRecord = {
+  no_po: string;
+  line_no: number;
+  mr_id: string;
+  kode_item: string;
+  nama_item: string;
+  spesifikasi: string;
+  satuan: string;
+  qty_mr: number;
+  qty_po: number;
+  harga_satuan: number;
+  diskon_rp: number;
+  tax_mode: string;
+  created_at: string;
+};
+
 type MrOption = {
   rowNumber: number;
   mr_id: string;
@@ -29,10 +45,14 @@ type MrOption = {
   project_id: string;
   nama_item: string;
   qty: string;
+  qty_mr?: number;
+  qty_ordered?: number;
+  qty_sisa?: number;
   satuan: string;
   prioritas: string;
   status_mr: string;
   linked_no_po: string;
+  linked_pos?: Array<{ no_po: string; status_po: string; qty_po: number }>;
   linked_vendor_id: string;
   linked_log_id: string;
   status_terima: string;
@@ -56,6 +76,8 @@ type PoEntry = {
   vendor_id: string;
   kode_item: string;
   qty_po: number;
+  items_count?: number;
+  items?: PoItemRecord[];
   harga_satuan: number;
   diskon: number;
   dpp: number;
@@ -64,6 +86,9 @@ type PoEntry = {
   total_po: number;
   tgl_kirim_est: string;
   status_po: string;
+  revision_no?: number;
+  is_incomplete?: boolean;
+  audit_log?: string;
   file_url: string;
   created_at: string;
   created_by?: string;
@@ -182,9 +207,14 @@ function parseCsvRows(text: string): Record<string, string>[] {
 
 function poStatusBadge(status: string) {
   const s = safeStr(status).toUpperCase();
+  if (s === "INCOMPLETE_ITEMS" || s === "PROCESSING") {
+    return "bg-amber-50 text-amber-800 ring-1 ring-amber-300";
+  }
   if (
     s === "APPROVED" ||
     s === "ISSUED" ||
+    s === "ACKNOWLEDGED" ||
+    s === "PARTIALLY_RECEIVED" ||
     s === "DONE" ||
     s === "RECEIVED" ||
     s === "CLOSED"
@@ -290,11 +320,12 @@ function PurchaseOrderContent() {
 
   const openMrList = useMemo(
     () =>
-      mrItems.filter(
-        (m) =>
-          !m.linked_no_po &&
-          safeStr(m.status_mr).trim().toUpperCase() === "APPROVED"
-      ),
+      mrItems.filter((m) => {
+        const st = safeStr(m.status_mr).trim().toUpperCase();
+        const sisa =
+          typeof m.qty_sisa === "number" ? m.qty_sisa : toNum(m.qty);
+        return st === "APPROVED" && (!m.linked_no_po || sisa > 0);
+      }),
     [mrItems]
   );
 
@@ -312,7 +343,7 @@ function PurchaseOrderContent() {
 
   const createLineFromMr = useCallback(
     (mr?: MrOption): PoLineDraft => {
-      const qtyMr = toNum(mr?.qty) || 1;
+      const qtyMr = mr?.qty_sisa ?? toNum(mr?.qty) || 1;
       return {
         id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
         mr_id: mr?.mr_id || "",
@@ -527,10 +558,14 @@ function PurchaseOrderContent() {
       }));
 
       const firstItem = items[0];
+      const requestId = `${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
       const res = await fetch("/api/purchasing/po", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          request_id: requestId,
+          action:
+            targetStatus === "PENDING_APPROVAL" ? "SUBMIT_APPROVAL" : "DRAFT",
           mrRowNumber: mr.rowNumber,
           mr_id: mr.mr_id,
           pr_id: prId.trim(),
@@ -570,7 +605,7 @@ function PurchaseOrderContent() {
 
   async function handlePoStatusAction(
     po: PoEntry,
-    action: "PENDING_APPROVAL" | "APPROVED" | "ISSUED" | "REJECTED"
+    action: "PENDING_APPROVAL" | "APPROVED" | "ISSUED" | "CANCELLED"
   ) {
     const actor = window.prompt(
       `Masukkan nama PIC / Approver untuk aksi ${action} pada ${po.no_po}:`
@@ -578,9 +613,11 @@ function PurchaseOrderContent() {
     if (!actor || !actor.trim()) return;
 
     let note = "";
-    if (action === "REJECTED") {
-      const reason = window.prompt(`Alasan penolakan PO ${po.no_po} (wajib):`);
-      if (!reason || !reason.trim()) return;
+    if (action === "CANCELLED") {
+      const reason = window.prompt(
+        `Alasan pembatalan PO ${po.no_po} (min. 5 karakter):`
+      );
+      if (!reason || reason.trim().length < 5) return;
       note = reason.trim();
     }
 
@@ -593,7 +630,7 @@ function PurchaseOrderContent() {
         body: JSON.stringify({
           no_po: po.no_po,
           rowNumber: po.rowNumber,
-          action,
+          status_po: action,
           expectedStatus: po.status_po,
           actor: actor.trim(),
           note,
@@ -968,7 +1005,7 @@ function PurchaseOrderContent() {
               <option value="ISSUED">ISSUED</option>
               <option value="PARTIALLY_RECEIVED">PARTIALLY_RECEIVED</option>
               <option value="RECEIVED">RECEIVED</option>
-              <option value="REJECTED">REJECTED</option>
+              <option value="CANCELLED">CANCELLED</option>
             </select>
             <div className="relative w-full sm:w-64">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
@@ -1103,11 +1140,11 @@ function PurchaseOrderContent() {
                                 type="button"
                                 disabled={busy}
                                 onClick={() =>
-                                  void handlePoStatusAction(p, "REJECTED")
+                                  void handlePoStatusAction(p, "CANCELLED")
                                 }
                                 className="rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-100 disabled:opacity-50"
                               >
-                                Reject
+                                Cancel
                               </button>
                             </>
                           )}
@@ -1235,7 +1272,8 @@ function PurchaseOrderContent() {
                 <div>
                   <span className="text-slate-400">Jumlah Item / Qty</span>
                   <p className="mt-0.5 font-medium text-slate-800">
-                    {detailPo.item_count ?? 1} item · {detailPo.qty_po}
+                    {detailPo.item_count ?? detailPo.items?.length ?? 1} item ·{" "}
+                    {detailPo.qty_po}
                   </p>
                 </div>
                 <div>
@@ -1285,6 +1323,56 @@ function PurchaseOrderContent() {
                   </span>
                 </div>
               </div>
+
+              {detailPo.is_incomplete && (
+                <div className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900">
+                  PO ini ditandai <strong>INCOMPLETE_ITEMS</strong> — cek
+                  rincian item di <code>PO_ITEMS</code> sebelum approve/issue.
+                </div>
+              )}
+
+              <div className="rounded-xl border border-slate-200 p-3">
+                <div className="mb-2 flex items-center justify-between text-xs font-semibold text-slate-700">
+                  <span>Rincian Item PO ({detailPo.items?.length ?? 0})</span>
+                  <span>Revisi: #{detailPo.revision_no ?? 0}</span>
+                </div>
+                {detailPo.items && detailPo.items.length > 0 ? (
+                  <div className="divide-y divide-slate-100 text-xs">
+                    {detailPo.items.map((it) => (
+                      <div
+                        key={`${it.no_po}-${it.line_no}`}
+                        className="flex items-center justify-between py-1.5"
+                      >
+                        <div>
+                          <p className="font-medium text-slate-900">
+                            {it.line_no}. {it.nama_item || it.kode_item}
+                          </p>
+                          <p className="text-[11px] text-slate-500">
+                            MR: {it.mr_id || "—"} · {it.satuan || "UNIT"} ·{" "}
+                            {formatRupiah(it.harga_satuan)}
+                          </p>
+                        </div>
+                        <span className="font-semibold tabular-nums text-slate-800">
+                          {it.qty_po}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-xs text-slate-400">
+                    Rincian baris belum tercatat di PO_ITEMS.
+                  </p>
+                )}
+              </div>
+
+              {detailPo.audit_log && (
+                <div className="rounded-xl bg-slate-50 p-3 text-[11px] text-slate-600">
+                  <p className="mb-1 font-semibold text-slate-700">
+                    Riwayat Audit / Approval
+                  </p>
+                  <p className="break-words">{detailPo.audit_log}</p>
+                </div>
+              )}
             </div>
 
             <div className="mt-6 flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 pt-4 print:hidden">
