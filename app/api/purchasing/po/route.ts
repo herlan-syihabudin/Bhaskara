@@ -15,7 +15,9 @@ const PO_TAB = (process.env.GS_TAB_PO || "PO_REGISTER").trim();
 const PO_ITEMS_TAB = (process.env.GS_TAB_PO_ITEMS || "PO_ITEMS").trim();
 const MR_TAB = (process.env.GS_TAB_MR || "MATERIAL_REQUESTS").trim();
 const VENDOR_TAB = (process.env.GS_TAB_VENDOR || "MASTER_VENDOR").trim();
+const ITEM_TAB = (process.env.GS_TAB_ITEM || "MASTER_ITEM").trim();
 const LOG_TAB = (process.env.GS_TAB_LOGISTIK || "LOGISTIK").trim();
+const PROJECTS_TAB = (process.env.GS_TAB_PROJECTS || "PROJECTS").trim();
 
 type PoItemPayload = {
   mr_id?: string;
@@ -128,25 +130,71 @@ export async function GET() {
     }
 
     const sheets = getSheets();
-    const [mrRows, vendorRows, logRows, poRows, poItemRows] = await Promise.all([
+    const [
+      mrRows,
+      vendorRows,
+      itemRows,
+      logRows,
+      poRows,
+      poItemRows,
+      projectRows,
+    ] = await Promise.all([
       readSheetValues(sheets, SHEET_ID, `${MR_TAB}!A1:P3000`),
       readSheetValues(sheets, SHEET_ID, `${VENDOR_TAB}!A1:Q500`),
+      readSheetValues(sheets, SHEET_ID, `${ITEM_TAB}!A1:R2000`, {
+        allowMissingTab: true,
+      }),
       readSheetValues(sheets, SHEET_ID, `${LOG_TAB}!A1:K2000`),
       readSheetValues(sheets, SHEET_ID, `${PO_TAB}!A1:R2000`),
       readSheetValues(sheets, SHEET_ID, `${PO_ITEMS_TAB}!A1:N8000`, {
         allowMissingTab: true,
       }),
+      readSheetValues(sheets, SHEET_ID, `${PROJECTS_TAB}!A1:F500`, {
+        allowMissingTab: true,
+      }),
     ]);
 
+    const projectNameMap = new Map<string, string>();
+    const projects = projectRows
+      .slice(1)
+      .map((r) => {
+        const project_id = safeStr(r?.[0]).trim();
+        const nama_proyek = safeStr(r?.[1]).trim();
+        if (project_id && nama_proyek) {
+          projectNameMap.set(normKey(project_id), nama_proyek);
+        }
+        return { project_id, nama_proyek };
+      })
+      .filter((p) => p.project_id);
+
+    // Fallback lookup kode_item dari MASTER_ITEM (Kolom A = kode_Item, Kolom B = nama_Item)
+    const itemCodeByName = new Map<string, string>();
+    for (const r of itemRows.slice(1)) {
+      const kode = safeStr(r?.[0]).trim();
+      const namaNorm = normItemText(r?.[1]);
+      if (kode && namaNorm && !itemCodeByName.has(namaNorm)) {
+        itemCodeByName.set(namaNorm, kode);
+      }
+    }
+
+    // MASTER_VENDOR: A=vendor_id, B=nama_vendor, C=kategori, G=alamat, H=kota, O=top_hari, P=status
     const vendors = vendorRows
       .slice(1)
-      .map((r) => ({
-        vendor_id: safeStr(r?.[0]).trim(),
-        nama_vendor: safeStr(r?.[1]).trim(),
-        kategori: safeStr(r?.[2]).trim(),
-        top_hari: safeStr(r?.[14]).trim(),
-        status: safeStr(r?.[15]).trim() || "ACTIVE",
-      }))
+      .map((r) => {
+        const alamatUtama = safeStr(r?.[6]).trim();
+        const kota = safeStr(r?.[7]).trim();
+        return {
+          vendor_id: safeStr(r?.[0]).trim(),
+          nama_vendor: safeStr(r?.[1]).trim(),
+          kategori: safeStr(r?.[2]).trim(),
+          alamat:
+            alamatUtama && kota
+              ? `${alamatUtama}, ${kota}`
+              : alamatUtama || kota,
+          top_hari: safeStr(r?.[14]).trim(),
+          status: safeStr(r?.[15]).trim() || "ACTIVE",
+        };
+      })
       .filter((v) => v.vendor_id && v.nama_vendor);
 
     const logsByNoPo = new Map<
@@ -185,8 +233,11 @@ export async function GET() {
       const no_po = safeStr(r?.[0]).trim();
       const noPoKey = normKey(no_po);
       const mr_id = safeStr(r?.[2]).trim();
-      const kode_item = safeStr(r?.[3]).trim();
       const nama_item = safeStr(r?.[4]).trim();
+      const kode_item =
+        safeStr(r?.[3]).trim() ||
+        itemCodeByName.get(normItemText(nama_item)) ||
+        "";
       const qty_po = toNum(r?.[8], 0);
       const tax_mode = safeStr(r?.[11]).trim() || "EXCLUDE_PPN";
 
@@ -217,6 +268,8 @@ export async function GET() {
         const no_po = safeStr(r?.[0]).trim();
         const noPoKey = normKey(no_po);
         const mr_id = safeStr(r?.[2]).trim();
+        const project_id = safeStr(r?.[3]).trim();
+        const nama_proyek = projectNameMap.get(normKey(project_id)) || "";
         const status_po = normKey(r?.[14]) || "DRAFT";
         const poLogs = logsByNoPo.get(noPoKey) ?? [];
         const matchedLog = poLogs[0];
@@ -269,9 +322,10 @@ export async function GET() {
           no_po,
           pr_id: safeStr(r?.[1]).trim(),
           mr_id,
-          project_id: safeStr(r?.[3]).trim(),
+          project_id,
+          nama_proyek,
           vendor_id: safeStr(r?.[4]).trim(),
-          kode_item: safeStr(r?.[5]).trim(),
+          kode_item: safeStr(r?.[5]).trim() || items[0]?.kode_item || "",
           qty_po: total_qty_items,
           items_count: items.length,
           items,
@@ -308,8 +362,13 @@ export async function GET() {
       .map((r, idx) => {
         const mr_id = safeStr(r?.[0]).trim();
         const mk = normKey(mr_id);
+        const project_id = safeStr(r?.[2]).trim();
+        const nama_proyek = projectNameMap.get(normKey(project_id)) || "";
         const nama_item = safeStr(r?.[3]).trim();
-        const kode_item = safeStr(r?.[14]).trim();
+        const kode_item =
+          safeStr(r?.[14]).trim() ||
+          itemCodeByName.get(normItemText(nama_item)) ||
+          "";
         const qty_mr = toNum(r?.[4], 0);
         const linkedPos = posByMr.get(mk) ?? [];
         const itemKey = normKey(kode_item) || normItemText(nama_item);
@@ -329,7 +388,8 @@ export async function GET() {
           rowNumber: idx + 2,
           mr_id,
           tanggal: safeStr(r?.[1]).trim(),
-          project_id: safeStr(r?.[2]).trim(),
+          project_id,
+          nama_proyek,
           nama_item,
           kode_item,
           qty: String(qty_mr),
@@ -407,6 +467,8 @@ export async function GET() {
     return NextResponse.json({
       tab_po: PO_TAB,
       summary,
+      projects,
+      projectNameMap: Object.fromEntries(projectNameMap),
       mrItems,
       vendors,
       poList: [...poRegister].reverse(),
@@ -718,7 +780,6 @@ export async function POST(req: NextRequest) {
     }
     const auditLog = auditParts.join(" ");
 
-    // Pakai grand_total dari calculatePoTotals (DPP + PPN + Ongkir)
     const poRowValues = [
       no_po,
       pr_id,
