@@ -1,4 +1,3 @@
-
 import { NextRequest, NextResponse } from "next/server";
 import { getSheets, SHEET_ID } from "@/lib/googleSheets";
 
@@ -167,10 +166,17 @@ function buildMrLineId(mrId: string, index: number): string {
   return `${safeId}-L${String(index + 1).padStart(3, "0")}`;
 }
 
-async function safeGetValues(
+/**
+ * Pembacaan Google Sheets:
+ * - Tab transaksi wajib (optional: false): error akan dilempar ke handler 500
+ *   agar kegagalan koneksi/izin tidak disamarkan sebagai data kosong.
+ * - Tab master/opsional (optional: true): mencatat error ke log lalu mengembalikan [].
+ */
+async function readSheetValues(
   sheets: ReturnType<typeof getSheets>,
   spreadsheetId: string,
-  range: string
+  range: string,
+  options?: { optional?: boolean }
 ): Promise<string[][]> {
   try {
     const res = await sheets.spreadsheets.values.get({
@@ -179,8 +185,19 @@ async function safeGetValues(
     });
 
     return (res.data.values ?? []) as string[][];
-  } catch {
-    return [];
+  } catch (err) {
+    if (options?.optional) {
+      console.warn(
+        `[MR API] Gagal membaca tab opsional "${range}", menggunakan fallback kosong:`,
+        err instanceof Error ? err.message : err
+      );
+      return [];
+    }
+    throw new Error(
+      `Gagal membaca tab wajib "${range}": ${
+        err instanceof Error ? err.message : String(err)
+      }`
+    );
   }
 }
 
@@ -220,23 +237,34 @@ export async function GET(req: NextRequest) {
       unitRows,
       convRows,
     ] = await Promise.all([
-      safeGetValues(sheets, SHEET_ID, `${TAB_MR}!A1:O3000`),
-      safeGetValues(sheets, SHEET_ID, `${TAB_PO}!A1:R2000`),
-      safeGetValues(sheets, SHEET_ID, `${TAB_PO_ITEMS}!A1:N8000`),
-      safeGetValues(sheets, SHEET_ID, `${TAB_LOGISTIK}!A1:K2000`),
-      safeGetValues(sheets, SHEET_ID, `${TAB_PROJECTS}!A1:J500`),
-      safeGetValues(sheets, SHEET_ID, `${TAB_ITEMS}!A1:R3000`),
-      safeGetValues(sheets, SHEET_ID, `${TAB_UNITS}!A1:D500`),
-      safeGetValues(sheets, SHEET_ID, `${TAB_UNIT_CONV}!A1:D3000`),
+      // Tab transaksi wajib: error akan diteruskan ke catch -> HTTP 500
+      readSheetValues(sheets, SHEET_ID, `${TAB_MR}!A1:O3000`),
+      readSheetValues(sheets, SHEET_ID, `${TAB_PO}!A1:R2000`),
+      readSheetValues(sheets, SHEET_ID, `${TAB_PO_ITEMS}!A1:N8000`),
+      readSheetValues(sheets, SHEET_ID, `${TAB_LOGISTIK}!A1:K2000`),
+      // Tab master opsional: boleh fallback tetapi kegagalan dicatat
+      readSheetValues(sheets, SHEET_ID, `${TAB_PROJECTS}!A1:J500`, {
+        optional: true,
+      }),
+      readSheetValues(sheets, SHEET_ID, `${TAB_ITEMS}!A1:R3000`, {
+        optional: true,
+      }),
+      readSheetValues(sheets, SHEET_ID, `${TAB_UNITS}!A1:D500`, {
+        optional: true,
+      }),
+      readSheetValues(sheets, SHEET_ID, `${TAB_UNIT_CONV}!A1:D3000`, {
+        optional: true,
+      }),
     ]);
 
     const projRows =
       projRowsPrimary.length > 1
         ? projRowsPrimary
-        : await safeGetValues(
+        : await readSheetValues(
             sheets,
             SHEET_ID,
-            `${TAB_PROJECTS_FALLBACK}!A1:J500`
+            `${TAB_PROJECTS_FALLBACK}!A1:J500`,
+            { optional: true }
           );
 
     const projectSet = new Set<string>();
@@ -481,7 +509,7 @@ export async function GET(req: NextRequest) {
         legacyOrderedByName ??
         0;
 
-      // LOGISTIK belum punya referensi baris item.
+      // LOGISTIK belum punya referensi baris item (mr_line_id).
       // Jangan menganggap total penerimaan MR sebagai penerimaan item ini.
       const qtyReceived = 0;
       const qtyOutstanding = Math.max(0, qtyNum - qtyReceived);
@@ -490,8 +518,7 @@ export async function GET(req: NextRequest) {
         poInfo?.no_po_list.join(", ") || logInfo?.no_po || "";
 
       const hasPoRef = Boolean(noPoCombined);
-      const poQtyUnlinked =
-        hasPoRef && qtyOrdered === 0;
+      const poQtyUnlinked = hasPoRef && qtyOrdered === 0;
 
       let fulfillmentStatus: "OPEN" | "PARTIAL" | "COMPLETE" = "OPEN";
       let fulfillmentLabel = "Belum Dipesan";
@@ -539,8 +566,7 @@ export async function GET(req: NextRequest) {
         !isTerminal &&
         effectiveStatus !== "DRAFT" &&
         Boolean(tglDibutuhkan) &&
-        tglDibutuhkan < todayYmd &&
-        fulfillmentStatus !== "COMPLETE";
+        tglDibutuhkan < todayYmd;
 
       const isBackfill =
         catatan.toLowerCase().includes("backfill") ||
@@ -781,7 +807,8 @@ export async function POST(req: NextRequest) {
 
     const sheets = getSheets();
 
-    const existingRows = await safeGetValues(
+    // Wajib: jika gagal baca MR, jangan lanjut membuat nomor MR duplikat
+    const existingRows = await readSheetValues(
       sheets,
       SHEET_ID,
       `${TAB_MR}!A2:O3000`
@@ -802,9 +829,7 @@ export async function POST(req: NextRequest) {
             ok: true,
             deduplicated: true,
             mr_id: existingMrId,
-            status: normalizeMrStatus(
-              safeStr(existingRows[dupIdx]?.[7])
-            ),
+            status: normalizeMrStatus(safeStr(existingRows[dupIdx]?.[7])),
             items_count: rawItems.length,
           },
           { status: 200 }
@@ -877,12 +902,8 @@ export async function POST(req: NextRequest) {
           project_id: projectId,
           nama_item: safeStr(rawItems[0].nama_item).trim(),
           spesifikasi: safeStr(rawItems[0].spesifikasi).trim(),
-          qty: String(
-            toNum(rawItems[0].qty_mr ?? rawItems[0].qty, 0)
-          ),
-          satuan: (
-            safeStr(rawItems[0].satuan).trim() || "UNIT"
-          ).toUpperCase(),
+          qty: String(toNum(rawItems[0].qty_mr ?? rawItems[0].qty, 0)),
+          satuan: (safeStr(rawItems[0].satuan).trim() || "UNIT").toUpperCase(),
           prioritas,
           status,
           requester,
@@ -926,9 +947,25 @@ export async function PATCH(req: NextRequest) {
       );
     }
 
+    // Validasi perubahan qty sebelum baca/tulis Google Sheets
+    let validatedQty: number | undefined;
+    if (body?.qty !== undefined) {
+      const newQty = toNum(body.qty, NaN);
+
+      if (!Number.isFinite(newQty) || newQty <= 0) {
+        return NextResponse.json(
+          { error: "Qty MR harus berupa angka lebih dari 0." },
+          { status: 400 }
+        );
+      }
+
+      validatedQty = newQty;
+    }
+
     const sheets = getSheets();
 
-    const mrRows = await safeGetValues(
+    // Wajib: jika gagal baca MR, lempar ke 500
+    const mrRows = await readSheetValues(
       sheets,
       SHEET_ID,
       `${TAB_MR}!A1:O3000`
@@ -1045,9 +1082,7 @@ export async function PATCH(req: NextRequest) {
       ).trim();
 
       const finalNote =
-        curStatus !== "DRAFT" &&
-        isFieldEditRequest &&
-        revisionReason
+        curStatus !== "DRAFT" && isFieldEditRequest && revisionReason
           ? `${baseNote} [REV ${formatYmd()} by ${actorName}: ${revisionReason}]`.trim()
           : baseNote;
 
@@ -1066,9 +1101,7 @@ export async function PATCH(req: NextRequest) {
           ? safeStr(body.nama_item).trim()
           : safeStr(cur[3]).trim(), // D nama_item
 
-        body?.qty !== undefined
-          ? toNum(body.qty, toNum(cur[4], 0))
-          : toNum(cur[4], 0), // E qty
+        validatedQty !== undefined ? validatedQty : toNum(cur[4], 0), // E qty
 
         body?.satuan !== undefined
           ? safeStr(body.satuan).trim().toUpperCase()
