@@ -1,4 +1,3 @@
-
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
@@ -59,17 +58,26 @@ function toNum(v: unknown, fallback = 0): number {
     return Number.isFinite(v) ? v : fallback;
   }
 
-  const raw = safeStr(v);
+  const raw = safeStr(v).replace(/[^\d.,-]/g, "");
   if (!raw) return fallback;
 
-  const n = Number(raw.replace(/[^\d.-]/g, ""));
+  const normalized =
+    raw.includes(",") && raw.includes(".")
+      ? raw.replace(/\./g, "").replace(",", ".")
+      : raw.includes(",")
+        ? raw.replace(",", ".")
+        : raw;
+
+  const n = Number(normalized);
   return Number.isFinite(n) ? n : fallback;
 }
 
 function formatStampWib(date = new Date()): string {
-  return date.toLocaleString("sv-SE", {
-    timeZone: "Asia/Jakarta",
-  }).slice(0, 16);
+  return date
+    .toLocaleString("sv-SE", {
+      timeZone: "Asia/Jakarta",
+    })
+    .slice(0, 16);
 }
 
 function generateNextLogId(existingIds: string[]): string {
@@ -161,7 +169,7 @@ export async function POST(req: NextRequest) {
       }),
       sheets.spreadsheets.values.get({
         spreadsheetId: SHEET_ID,
-        range: `${MR_TAB}!A1:Q3000`,
+        range: `${MR_TAB}!A1:O3000`,
       }),
     ]);
 
@@ -250,7 +258,6 @@ export async function POST(req: NextRequest) {
       ? `${oldAudit} | ${auditEntry}`
       : auditEntry;
 
-    // Simpan perubahan status PO terlebih dahulu.
     await sheets.spreadsheets.values.batchUpdate({
       spreadsheetId: SHEET_ID,
       requestBody: {
@@ -271,7 +278,6 @@ export async function POST(req: NextRequest) {
     let matchedLogId = "";
     const syncErrors: string[] = [];
 
-    // Sinkronisasi LOGISTIK hanya saat PO resmi ISSUED.
     if (targetStatus === "ISSUED") {
       try {
         const mrIdHeader = safeStr(po[2]);
@@ -296,7 +302,6 @@ export async function POST(req: NextRequest) {
             existingStatusTerima ||
             `PO ISSUED (Tgl PO: ${stamp.slice(0, 10)}) - Belum Ada SJ/GR`;
 
-          // Pertahankan nomor SJ, tanggal terima, dan qty terima.
           await sheets.spreadsheets.values.update({
             spreadsheetId: SHEET_ID,
             range: `${LOG_TAB}!C${logRowNum}:K${logRowNum}`,
@@ -325,7 +330,6 @@ export async function POST(req: NextRequest) {
 
           matchedLogId = generateNextLogId(existingIds);
 
-          // Satu catatan LOGISTIK untuk satu PO.
           await sheets.spreadsheets.values.append({
             spreadsheetId: SHEET_ID,
             range: `${LOG_TAB}!A:K`,
@@ -360,9 +364,6 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    // Sinkronisasi MR berdasarkan kuantitas per baris MR.
-    // Dijalankan saat ISSUED maupun CANCELLED agar pembatalan PO
-    // dapat memperbarui kembali status pemesanan MR.
     if (targetStatus === "ISSUED" || targetStatus === "CANCELLED") {
       try {
         const poStatusByNumber = new Map<string, string>();
@@ -376,8 +377,6 @@ export async function POST(req: NextRequest) {
           poStatusByNumber.set(number, normKey(row[14]) || "DRAFT");
         }
 
-        // Gunakan status target untuk PO yang sedang diproses,
-        // karena data PO di memori masih berisi status sebelumnya.
         poStatusByNumber.set(normKey(no_po), targetStatus);
 
         const orderedByLine = new Map<string, number>();
@@ -414,8 +413,6 @@ export async function POST(req: NextRequest) {
               (orderedByLine.get(lineKey) || 0) + qtyPo
             );
           } else {
-            // Kompatibilitas untuk PO_ITEMS lama yang belum
-            // memiliki mr_line_id di kolom N.
             const fallbackKey = mrItemFallbackKey(
               mrId,
               kodeItem,
@@ -443,13 +440,11 @@ export async function POST(req: NextRequest) {
           const namaItem = mr[3];
           const qtyMr = Math.max(0, toNum(mr[4], 0));
           const currentMrStatus = normKey(mr[7]);
-          const kodeItem = mr[14];
-          const lineId = mr[15];
+          const kodeItem = mr[12]; // M
+          const lineId = mr[13]; // N
 
           if (!normKey(mrId) || qtyMr <= 0) continue;
 
-          // Jangan menimpa status MR yang sudah melewati
-          // tahap pemesanan atau berada dalam status khusus.
           if (
             ![
               "APPROVED",
