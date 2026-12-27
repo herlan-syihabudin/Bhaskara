@@ -2,7 +2,14 @@
 
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   ArrowLeft,
   ArrowUpRight,
@@ -20,7 +27,8 @@ import {
 
 import { exportToCsv } from "@/lib/export/csv";
 import { PoPrintDocument } from "@/components/dashboard/purchasing/PoPrintDocument";
-import { EFFECTIVE_PPN_RATE } from "@/lib/purchasing/itemMasterRules";
+import { PoMultiMrModal } from "@/components/dashboard/purchasing/PoMultiMrModal";
+import type { PoLineInput, TaxMode } from "@/lib/purchasing/poMultiCalc";
 
 type PoItemRecord = {
   no_po: string;
@@ -115,20 +123,12 @@ type PoSummary = {
   active_vendors: number;
 };
 
-type PoLineDraft = {
-  id: string;
-  mr_id: string;
-  mrRowNumber?: number;
-  kode_item: string;
-  nama_item: string;
-  spesifikasi: string;
-  satuan: string;
-  qty_mr: number;
-  qty_sisa: number;
-  qty_po: string;
-  harga_satuan: string;
-  diskon_rp: string;
-  tax_mode: "EXCLUDE_PPN" | "INCLUDE_PPN" | "NON_PKP";
+type MultiModalState = {
+  open: boolean;
+  projectId: string;
+  mainMrId: string;
+  vendorId: string;
+  initialLines: PoLineInput[];
 };
 
 function safeStr(v: unknown): string {
@@ -246,6 +246,26 @@ function isGrValidForStatus(statusPo: string): boolean {
   ].includes(s);
 }
 
+function mrToLineInput(mr: MrOption, idx = 0): PoLineInput {
+  const qtyMr =
+    typeof mr.qty_sisa === "number" ? mr.qty_sisa : toNum(mr.qty) || 1;
+  return {
+    id: `${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 7)}`,
+    mr_id: mr.mr_id,
+    mrRowNumber: mr.rowNumber,
+    kode_item: safeStr(mr.kode_item).trim(),
+    nama_item: mr.nama_item || "",
+    spesifikasi: "",
+    satuan: mr.satuan || "UNIT",
+    qty_mr: qtyMr,
+    qty_sisa: qtyMr,
+    qty_po: qtyMr,
+    harga_satuan: 0,
+    diskon_rp: 0,
+    tax_mode: "EXCLUDE_PPN" as TaxMode,
+  };
+}
+
 function PurchaseOrderContent() {
   const searchParams = useSearchParams();
   const deepLinkHandledRef = useRef(false);
@@ -265,29 +285,15 @@ function PurchaseOrderContent() {
   const [updatingPo, setUpdatingPo] = useState<string | null>(null);
 
   const [detailPo, setDetailPo] = useState<PoEntry | null>(null);
-
-  const [modalOpen, setModalOpen] = useState(false);
-  const [selectedMrId, setSelectedMrId] = useState<string>("");
-  const [vendorId, setVendorId] = useState("");
-  const [noPo, setNoPo] = useState("");
-  const [prId, setPrId] = useState("");
-  const [kodeItem, setKodeItem] = useState("");
-  const [ongkir, setOngkir] = useState("0");
-  const [kenaPpn, setKenaPpn] = useState(true);
-  const [tglKirimEst, setTglKirimEst] = useState("");
-  const [fileUrl, setFileUrl] = useState("");
-  const [saving, setSaving] = useState(false);
-  const [formError, setFormError] = useState<string | null>(null);
-
-  const [poLines, setPoLines] = useState<PoLineDraft[]>([]);
-  const [overOrderAuthorized, setOverOrderAuthorized] = useState(false);
-  const [overOrderReason, setOverOrderReason] = useState("");
-  const [paymentTerms, setPaymentTerms] = useState("NET 30");
-  const [quotationNo, setQuotationNo] = useState("");
-  const [deliveryAddress, setDeliveryAddress] = useState("");
-  const [preparedBy, setPreparedBy] = useState("");
-
   const [selectedMrKeys, setSelectedMrKeys] = useState<string[]>([]);
+
+  const [multiModal, setMultiModal] = useState<MultiModalState>({
+    open: false,
+    projectId: "",
+    mainMrId: "",
+    vendorId: "",
+    initialLines: [],
+  });
 
   useEffect(() => {
     return () => {
@@ -315,7 +321,9 @@ function PurchaseOrderContent() {
       setSummary(json?.summary ?? null);
 
       setDetailPo((prev) =>
-        prev ? nextPo.find((p: PoEntry) => p.no_po === prev.no_po) ?? prev : null
+        prev
+          ? nextPo.find((p: PoEntry) => p.no_po === prev.no_po) ?? prev
+          : null
       );
     } catch (err) {
       setError(err instanceof Error ? err.message : "Gagal memuat data PO.");
@@ -376,111 +384,39 @@ function PurchaseOrderContent() {
     [mrItems]
   );
 
-  const createLineFromMr = useCallback(
-    (mr?: MrOption): PoLineDraft => {
-      const qtyMr = mr?.qty_sisa ?? (toNum(mr?.qty) || 1);
-      return {
-        id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-        mr_id: mr?.mr_id || "",
-        mrRowNumber: mr?.rowNumber,
-        kode_item: safeStr(mr?.kode_item).trim(),
-        nama_item: mr?.nama_item || "",
-        spesifikasi: "",
-        satuan: mr?.satuan || "UNIT",
-        qty_mr: qtyMr,
-        qty_sisa: qtyMr,
-        qty_po: String(qtyMr),
-        harga_satuan: "",
-        diskon_rp: "0",
-        tax_mode: kenaPpn ? "EXCLUDE_PPN" : "NON_PKP",
-      };
-    },
-    [kenaPpn]
-  );
-
-  const buildLinesFromMrId = useCallback(
-    (mrId: string, projectId?: string): PoLineDraft[] => {
-      const targetKey = mrId.trim().toUpperCase();
-      const rows = approvedMrLines.filter(
-        (m) =>
-          m.mr_id.trim().toUpperCase() === targetKey &&
-          (!projectId || m.project_id === projectId)
-      );
-      return rows.map((mr) => createLineFromMr(mr));
-    },
-    [approvedMrLines, createLineFromMr]
-  );
-
   const openCreateModal = useCallback(
     (presetMr?: MrOption) => {
       const firstGroup = approvedMrGroups[0];
       const mainMrId = presetMr?.mr_id || firstGroup?.mr_id || "";
       const mainProjectId =
         presetMr?.project_id || firstGroup?.project_id || "";
-      const initialLines = mainMrId
-        ? buildLinesFromMrId(mainMrId, mainProjectId)
+
+      const matchingRows = mainMrId
+        ? approvedMrLines.filter(
+            (m) =>
+              m.mr_id.trim().toUpperCase() === mainMrId.trim().toUpperCase() &&
+              (!mainProjectId || m.project_id === mainProjectId)
+          )
         : [];
 
-      setFormError(null);
-      setSelectedMrId(mainMrId);
-      setVendorId(presetMr?.linked_vendor_id || vendors[0]?.vendor_id || "");
-      setNoPo("");
-      setPrId("");
-      setKodeItem(safeStr(presetMr?.kode_item).trim());
-      setOngkir("0");
-      setKenaPpn(true);
-      setTglKirimEst("");
-      setFileUrl("");
-      setPaymentTerms("NET 30");
-      setQuotationNo("");
-      setDeliveryAddress("");
-      setPreparedBy("");
-      setOverOrderAuthorized(false);
-      setOverOrderReason("");
-      setPoLines(initialLines);
-      setModalOpen(true);
+      const initialLines =
+        matchingRows.length > 0
+          ? matchingRows.map((mr, i) => mrToLineInput(mr, i))
+          : presetMr
+            ? [mrToLineInput(presetMr, 0)]
+            : [];
+
+      setError(null);
+      setMultiModal({
+        open: true,
+        projectId: mainProjectId,
+        mainMrId,
+        vendorId: presetMr?.linked_vendor_id || vendors[0]?.vendor_id || "",
+        initialLines,
+      });
     },
-    [approvedMrGroups, buildLinesFromMrId, vendors]
+    [approvedMrGroups, approvedMrLines, vendors]
   );
-
-  function handleSelectMainMr(mrId: string) {
-    setSelectedMrId(mrId);
-    const group = approvedMrGroups.find((g) => g.mr_id === mrId);
-    if (!group) {
-      setPoLines([]);
-      return;
-    }
-    setPoLines(buildLinesFromMrId(group.mr_id, group.project_id));
-  }
-
-  function handleMergeMrIntoPo(mrIdToAdd: string) {
-    const group = approvedMrGroups.find((g) => g.mr_id === mrIdToAdd);
-    if (!group) return;
-
-    const mainProj =
-      mrItems.find((m) => m.mr_id === selectedMrId)?.project_id || "";
-
-    if (mainProj && group.project_id !== mainProj) {
-      setFormError(
-        `MR ${group.mr_id} beda proyek (${group.project_id} vs ${mainProj}). 1 PO hanya untuk 1 proyek.`
-      );
-      return;
-    }
-
-    setFormError(null);
-    setPoLines((prev) => {
-      const existingKeys = new Set(
-        prev.map((l) => `${l.mrRowNumber ?? ""}::${l.mr_id}::${l.nama_item}`)
-      );
-      const additions = group.rows
-        .filter(
-          (r) =>
-            !existingKeys.has(`${r.rowNumber}::${r.mr_id}::${r.nama_item}`)
-        )
-        .map((r) => createLineFromMr(r));
-      return [...prev, ...additions];
-    });
-  }
 
   const mrKeyOf = useCallback(
     (m: MrOption) => `${m.rowNumber}::${m.mr_id}`,
@@ -530,29 +466,15 @@ function PurchaseOrderContent() {
     }
 
     const first = selectedMrObjects[0];
-    const lines = selectedMrObjects.map((mr) => createLineFromMr(mr));
-
     setError(null);
-    setFormError(null);
-    setSelectedMrId(first.mr_id);
-    setVendorId(first.linked_vendor_id || vendors[0]?.vendor_id || "");
-    setNoPo("");
-    setPrId("");
-    setKodeItem(safeStr(first.kode_item).trim());
-    setOngkir("0");
-    setKenaPpn(true);
-    setTglKirimEst("");
-    setFileUrl("");
-    setPaymentTerms("NET 30");
-    setQuotationNo("");
-    setDeliveryAddress("");
-    setPreparedBy("");
-    setOverOrderAuthorized(false);
-    setOverOrderReason("");
-    setPoLines(lines);
-    setModalOpen(true);
+    setMultiModal({
+      open: true,
+      projectId: first.project_id || "",
+      mainMrId: first.mr_id,
+      vendorId: first.linked_vendor_id || vendors[0]?.vendor_id || "",
+      initialLines: selectedMrObjects.map((mr, i) => mrToLineInput(mr, i)),
+    });
   }, [
-    createLineFromMr,
     hasMixedProjectSelection,
     selectedMrObjects,
     selectedProjects,
@@ -617,170 +539,6 @@ function PurchaseOrderContent() {
         .reduce((acc, p) => acc + (Number(p.total_po) || 0), 0),
     [poList]
   );
-
-  const multiCalc = useMemo(() => {
-    let subtotal = 0;
-    let diskonTotal = 0;
-    let dppTotal = 0;
-    let ppnTotal = 0;
-    let hasOverOrder = false;
-    const rate = Math.max(0, EFFECTIVE_PPN_RATE);
-
-    const computedLines = poLines.map((line) => {
-      const qty = Math.max(0, toNum(line.qty_po));
-      const price = Math.max(0, toNum(line.harga_satuan));
-      const gross = Math.round(qty * price);
-      const disc = Math.max(
-        0,
-        Math.min(Math.round(toNum(line.diskon_rp)), gross)
-      );
-      const afterDisc = Math.max(0, gross - disc);
-
-      let dpp = afterDisc;
-      let ppn = 0;
-      if (line.tax_mode === "INCLUDE_PPN" && rate > 0) {
-        dpp = Math.round(afterDisc / (1 + rate));
-        ppn = Math.round(afterDisc - dpp);
-      } else if (line.tax_mode === "EXCLUDE_PPN" && rate > 0) {
-        dpp = afterDisc;
-        ppn = Math.round(dpp * rate);
-      }
-
-      const isOver = line.mr_id ? qty > line.qty_sisa + 1e-9 : false;
-      if (isOver) hasOverOrder = true;
-
-      subtotal += gross;
-      diskonTotal += disc;
-      dppTotal += dpp;
-      ppnTotal += ppn;
-
-      return { ...line, gross, disc, dpp, ppn, subtotalLine: dpp + ppn, isOver };
-    });
-
-    const ship = Math.max(0, Math.round(toNum(ongkir)));
-    return {
-      lines: computedLines,
-      subtotal,
-      diskonTotal,
-      dppTotal,
-      ppnTotal,
-      ongkir: ship,
-      grandTotal: dppTotal + ppnTotal + ship,
-      hasOverOrder,
-    };
-  }, [poLines, ongkir]);
-
-  async function submitPo(targetStatus: "DRAFT" | "PENDING_APPROVAL") {
-    const mainMr =
-      mrItems.find(
-        (m) => m.mr_id.trim().toUpperCase() === selectedMrId.trim().toUpperCase()
-      ) ??
-      mrItems.find(
-        (m) => m.mr_id.trim().toUpperCase() === (poLines[0]?.mr_id || "").trim().toUpperCase()
-      ) ??
-      null;
-
-    if (!mainMr && poLines.length === 0) {
-      setFormError("Pilih Material Request (MR) utama terlebih dahulu.");
-      return;
-    }
-    if (!vendorId) {
-      setFormError("Pilih vendor dari MASTER_VENDOR.");
-      return;
-    }
-    if (poLines.length === 0) {
-      setFormError("Tambahkan minimal 1 item PO.");
-      return;
-    }
-    const invalidLine = poLines.find(
-      (l) => !l.nama_item.trim() || toNum(l.qty_po) <= 0
-    );
-    if (invalidLine) {
-      setFormError("Setiap item harus punya nama barang dan Qty PO > 0.");
-      return;
-    }
-    if (
-      multiCalc.hasOverOrder &&
-      (!overOrderAuthorized || !overOrderReason.trim())
-    ) {
-      setFormError(
-        "Qty PO melebihi sisa MR. Centang otorisasi khusus dan isi alasannya."
-      );
-      return;
-    }
-    if (!mainMr) {
-      setFormError("MR utama tidak ditemukan.");
-      return;
-    }
-
-    setSaving(true);
-    setFormError(null);
-    try {
-      const items = multiCalc.lines.map((l) => ({
-        mr_id: l.mr_id || mainMr.mr_id,
-        mrRowNumber: l.mrRowNumber,
-        kode_item: l.kode_item,
-        nama_item: l.nama_item,
-        spesifikasi: l.spesifikasi,
-        satuan: l.satuan,
-        qty_mr: l.qty_mr,
-        qty_sisa: l.qty_sisa,
-        qty_po: toNum(l.qty_po),
-        harga_satuan: toNum(l.harga_satuan),
-        diskon_rp: toNum(l.diskon_rp),
-        tax_mode: l.tax_mode,
-        dpp: l.dpp,
-        ppn: l.ppn,
-        subtotal: l.subtotalLine,
-        is_over_order: l.isOver,
-      }));
-
-      const firstItem = items[0];
-      const requestId = `${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
-      const res = await fetch("/api/purchasing/po", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          request_id: requestId,
-          action:
-            targetStatus === "PENDING_APPROVAL" ? "SUBMIT_APPROVAL" : "DRAFT",
-          mrRowNumber: mainMr.rowNumber,
-          mr_id: mainMr.mr_id,
-          pr_id: prId.trim(),
-          project_id: mainMr.project_id,
-          vendor_id: vendorId,
-          kode_item: kodeItem.trim() || firstItem?.kode_item || "",
-          no_po: noPo.trim(),
-          qty_po: firstItem?.qty_po ?? 1,
-          harga_satuan: firstItem?.harga_satuan ?? 0,
-          diskon: firstItem?.diskon_rp ?? 0,
-          ongkir: multiCalc.ongkir,
-          kena_ppn: kenaPpn,
-          tgl_kirim_est: tglKirimEst.trim(),
-          status_po: targetStatus,
-          file_url: fileUrl.trim(),
-          items,
-          payment_terms: paymentTerms.trim(),
-          quotation_no: quotationNo.trim(),
-          delivery_address: deliveryAddress.trim(),
-          prepared_by: preparedBy.trim(),
-          overOrderAuthorized,
-          overOrderReason: overOrderReason.trim(),
-        }),
-      });
-      const json = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        throw new Error(safeStr(json?.error) || "Gagal menerbitkan PO.");
-      }
-      setModalOpen(false);
-      setSelectedMrKeys([]);
-      await loadData();
-    } catch (err) {
-      setFormError(err instanceof Error ? err.message : "Gagal menyimpan PO.");
-    } finally {
-      setSaving(false);
-    }
-  }
 
   async function handlePoStatusAction(
     po: PoEntry,
@@ -913,7 +671,9 @@ function PurchaseOrderContent() {
     }
   }
 
-  const detailVendor = detailPo ? vendorMap.get(detailPo.vendor_id) : undefined;
+  const detailVendor = detailPo
+    ? vendorMap.get(detailPo.vendor_id)
+    : undefined;
 
   return (
     <>
@@ -1007,7 +767,8 @@ function PurchaseOrderContent() {
             <p className="text-[11px] font-medium text-slate-500">PO Draft</p>
             <p className="mt-1 text-2xl font-bold text-slate-700">
               {summary?.po_draft ??
-                poList.filter((p) => p.status_po.toUpperCase() === "DRAFT").length}
+                poList.filter((p) => p.status_po.toUpperCase() === "DRAFT")
+                  .length}
             </p>
           </div>
           <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
@@ -1138,13 +899,19 @@ function PurchaseOrderContent() {
               <tbody className="divide-y divide-slate-100">
                 {loading ? (
                   <tr>
-                    <td colSpan={7} className="px-4 py-8 text-center text-slate-400">
+                    <td
+                      colSpan={7}
+                      className="px-4 py-8 text-center text-slate-400"
+                    >
                       Memuat antrean MR...
                     </td>
                   </tr>
                 ) : openMrList.length === 0 ? (
                   <tr>
-                    <td colSpan={7} className="px-4 py-6 text-center text-slate-400">
+                    <td
+                      colSpan={7}
+                      className="px-4 py-6 text-center text-slate-400"
+                    >
                       Semua MR approved sudah terikat ke PO.
                     </td>
                   </tr>
@@ -1206,7 +973,8 @@ function PurchaseOrderContent() {
           <div className="overflow-hidden rounded-2xl border border-amber-200/80 bg-amber-50/30 shadow-sm">
             <div className="border-b border-amber-200/70 bg-amber-50 px-5 py-3">
               <h2 className="text-sm font-semibold text-amber-900">
-                MR Menunggu Approval ({pendingMrList.length}) — belum bisa diterbitkan PO
+                MR Menunggu Approval ({pendingMrList.length}) — belum bisa
+                diterbitkan PO
               </h2>
             </div>
             <div className="overflow-x-auto">
@@ -1312,7 +1080,10 @@ function PurchaseOrderContent() {
               <tbody className="divide-y divide-slate-100">
                 {filteredPo.length === 0 ? (
                   <tr>
-                    <td colSpan={8} className="px-4 py-8 text-center text-slate-400">
+                    <td
+                      colSpan={8}
+                      className="px-4 py-8 text-center text-slate-400"
+                    >
                       Belum ada PO yang cocok di {tabPoName}.
                     </td>
                   </tr>
@@ -1699,520 +1470,24 @@ function PurchaseOrderContent() {
           </div>
         )}
 
-        {modalOpen && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs">
-            <div className="max-h-[90vh] w-full max-w-3xl overflow-y-auto rounded-2xl border border-slate-200 bg-white p-6 shadow-xl">
-              <div className="flex items-center justify-between border-b border-slate-200 pb-3">
-                <h2 className="text-lg font-bold text-slate-900">Terbitkan PO</h2>
-                <button
-                  type="button"
-                  onClick={() => setModalOpen(false)}
-                  className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100"
-                >
-                  <X className="h-5 w-5" />
-                </button>
-              </div>
-
-              <div className="mt-4 space-y-4 text-sm">
-                {formError && (
-                  <div className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
-                    {formError}
-                  </div>
-                )}
-
-                <label className="block">
-                  <span className="text-xs font-medium text-slate-600">
-                    Pilih Material Request (MR) Utama *
-                  </span>
-                  <select
-                    value={selectedMrId}
-                    onChange={(e) => handleSelectMainMr(e.target.value)}
-                    className="mt-1 h-10 w-full rounded-xl border border-slate-200 bg-white px-3"
-                  >
-                    <option value="">-- Pilih MR Approved --</option>
-                    {approvedMrGroups.map((g) => (
-                      <option key={g.mr_id} value={g.mr_id}>
-                        {g.mr_id} · {g.project_id} · {g.totalItems} item
-                      </option>
-                    ))}
-                  </select>
-                  <p className="mt-1 text-[11px] text-slate-500">
-                    Memilih MR utama otomatis memuat semua item MR tersebut ke
-                    daftar PO.
-                  </p>
-                </label>
-
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <label className="block">
-                    <span className="text-xs font-medium text-slate-600">
-                      Vendor / Supplier *
-                    </span>
-                    <select
-                      value={vendorId}
-                      onChange={(e) => setVendorId(e.target.value)}
-                      className="mt-1 h-10 w-full rounded-xl border border-slate-200 bg-white px-3"
-                    >
-                      <option value="">-- Pilih Vendor --</option>
-                      {vendors.map((v) => (
-                        <option key={v.vendor_id} value={v.vendor_id}>
-                          {v.vendor_id} — {v.nama_vendor}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-
-                  <label className="block">
-                    <span className="text-xs font-medium text-slate-600">
-                      Nomor PO (Opsional)
-                    </span>
-                    <input
-                      type="text"
-                      value={noPo}
-                      onChange={(e) => setNoPo(e.target.value)}
-                      placeholder="Auto-generate jika kosong"
-                      className="mt-1 h-10 w-full rounded-xl border border-slate-200 px-3"
-                    />
-                  </label>
-                </div>
-
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <label className="block">
-                    <span className="text-xs font-medium text-slate-600">
-                      PR ID (Opsional)
-                    </span>
-                    <input
-                      type="text"
-                      value={prId}
-                      onChange={(e) => setPrId(e.target.value)}
-                      placeholder="PR-..."
-                      className="mt-1 h-10 w-full rounded-xl border border-slate-200 px-3"
-                    />
-                  </label>
-                  <label className="block">
-                    <span className="text-xs font-medium text-slate-600">
-                      Kode Item Utama (Opsional)
-                    </span>
-                    <input
-                      type="text"
-                      value={kodeItem}
-                      onChange={(e) => setKodeItem(e.target.value)}
-                      placeholder="MAT-..."
-                      className="mt-1 h-10 w-full rounded-xl border border-slate-200 px-3"
-                    />
-                  </label>
-                </div>
-
-                <div className="rounded-xl border border-indigo-200 bg-indigo-50/50 p-3">
-                  <p className="text-xs font-semibold text-indigo-900">
-                    Gabung MR Lain (Proyek Sama)
-                  </p>
-                  <p className="mt-0.5 text-[11px] text-indigo-700">
-                    Pilih MR lain di proyek yang sama untuk digabungkan ke PO ini.
-                  </p>
-                  <div className="mt-2 flex flex-wrap gap-2">
-                    {approvedMrGroups
-                      .filter((g) => {
-                        const mainProj =
-                          mrItems.find((m) => m.mr_id === selectedMrId)
-                            ?.project_id || "";
-                        return (
-                          g.mr_id !== selectedMrId &&
-                          (!mainProj || g.project_id === mainProj)
-                        );
-                      })
-                      .map((g) => (
-                        <button
-                          key={g.mr_id}
-                          type="button"
-                          onClick={() => handleMergeMrIntoPo(g.mr_id)}
-                          className="rounded-lg border border-indigo-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-100"
-                        >
-                          + {g.mr_id} ({g.totalItems} item)
-                        </button>
-                      ))}
-                  </div>
-                </div>
-
-                <div className="space-y-3 rounded-2xl border border-slate-200 bg-slate-50/70 p-4">
-                  <div className="flex items-center justify-between gap-2">
-                    <div>
-                      <h3 className="text-xs font-bold uppercase tracking-wider text-slate-700">
-                        Detail Item PO ({poLines.length} baris)
-                      </h3>
-                      <p className="text-[11px] text-slate-500">
-                        Satu PO bisa memuat banyak item atau memecah sisa qty MR.
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setPoLines((prev) => [...prev, createLineFromMr()])
-                      }
-                      className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-100"
-                    >
-                      <Plus className="h-3.5 w-3.5" />
-                      + Baris Manual
-                    </button>
-                  </div>
-
-                  {multiCalc.lines.map((line, idx) => (
-                    <div
-                      key={line.id}
-                      className={`space-y-2.5 rounded-xl border bg-white p-3 ${
-                        line.isOver
-                          ? "border-rose-300 ring-1 ring-rose-200"
-                          : "border-slate-200"
-                      }`}
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-semibold text-slate-700">
-                          Item #{idx + 1}{" "}
-                          {line.mr_id
-                            ? `· Ref ${line.mr_id} (Sisa: ${line.qty_sisa} ${line.satuan})`
-                            : ""}
-                        </span>
-                        {poLines.length > 1 && (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setPoLines((prev) =>
-                                prev.filter((x) => x.id !== line.id)
-                              )
-                            }
-                            className="text-xs font-medium text-rose-600 hover:underline"
-                          >
-                            Hapus
-                          </button>
-                        )}
-                      </div>
-
-                      <div className="grid gap-2 sm:grid-cols-4">
-                        <input
-                          type="text"
-                          value={line.kode_item}
-                          onChange={(e) =>
-                            setPoLines((prev) =>
-                              prev.map((x) =>
-                                x.id === line.id
-                                  ? { ...x, kode_item: e.target.value }
-                                  : x
-                              )
-                            )
-                          }
-                          placeholder="Kode item"
-                          className="h-9 min-w-0 rounded-lg border border-slate-200 px-2.5 text-xs"
-                        />
-                        <input
-                          type="text"
-                          value={line.nama_item}
-                          onChange={(e) =>
-                            setPoLines((prev) =>
-                              prev.map((x) =>
-                                x.id === line.id
-                                  ? { ...x, nama_item: e.target.value }
-                                  : x
-                              )
-                            )
-                          }
-                          placeholder="Nama barang *"
-                          className="h-9 min-w-0 rounded-lg border border-slate-200 px-2.5 text-xs sm:col-span-2"
-                        />
-                        <input
-                          type="text"
-                          value={line.satuan}
-                          onChange={(e) =>
-                            setPoLines((prev) =>
-                              prev.map((x) =>
-                                x.id === line.id
-                                  ? { ...x, satuan: e.target.value }
-                                  : x
-                              )
-                            )
-                          }
-                          placeholder="Satuan"
-                          className="h-9 min-w-0 rounded-lg border border-slate-200 px-2.5 text-xs"
-                        />
-                      </div>
-
-                      <div className="grid gap-2 sm:grid-cols-5">
-                        <input
-                          type="number"
-                          step="any"
-                          min="0.01"
-                          value={line.qty_po}
-                          onChange={(e) =>
-                            setPoLines((prev) =>
-                              prev.map((x) =>
-                                x.id === line.id
-                                  ? { ...x, qty_po: e.target.value }
-                                  : x
-                              )
-                            )
-                          }
-                          placeholder="Qty PO"
-                          className="h-9 min-w-0 rounded-lg border border-slate-200 px-2.5 text-xs"
-                        />
-                        <input
-                          type="number"
-                          step="any"
-                          min="0"
-                          value={line.harga_satuan}
-                          onChange={(e) =>
-                            setPoLines((prev) =>
-                              prev.map((x) =>
-                                x.id === line.id
-                                  ? { ...x, harga_satuan: e.target.value }
-                                  : x
-                              )
-                            )
-                          }
-                          placeholder="Harga satuan"
-                          className="h-9 min-w-0 rounded-lg border border-slate-200 px-2.5 text-xs"
-                        />
-                        <input
-                          type="number"
-                          step="any"
-                          min="0"
-                          value={line.diskon_rp}
-                          onChange={(e) =>
-                            setPoLines((prev) =>
-                              prev.map((x) =>
-                                x.id === line.id
-                                  ? { ...x, diskon_rp: e.target.value }
-                                  : x
-                              )
-                            )
-                          }
-                          placeholder="Diskon (Rp)"
-                          className="h-9 min-w-0 rounded-lg border border-slate-200 px-2.5 text-xs"
-                        />
-                        <select
-                          value={line.tax_mode}
-                          onChange={(e) =>
-                            setPoLines((prev) =>
-                              prev.map((x) =>
-                                x.id === line.id
-                                  ? {
-                                      ...x,
-                                      tax_mode: e.target
-                                        .value as PoLineDraft["tax_mode"],
-                                    }
-                                  : x
-                              )
-                            )
-                          }
-                          className="h-9 min-w-0 rounded-lg border border-slate-200 bg-white px-2 text-xs"
-                        >
-                          <option value="EXCLUDE_PPN">PPN Eksklusif</option>
-                          <option value="INCLUDE_PPN">PPN Inklusif</option>
-                          <option value="NON_PKP">Non-PPN</option>
-                        </select>
-                        <div className="flex min-w-0 items-center justify-end rounded-lg bg-slate-50 px-2.5 font-mono text-xs font-semibold text-slate-800">
-                          {formatRupiah(line.subtotalLine)}
-                        </div>
-                      </div>
-
-                      {line.isOver && (
-                        <p className="text-[11px] font-medium text-rose-700">
-                          Qty PO melebihi sisa MR ({line.qty_sisa} {line.satuan}).
-                        </p>
-                      )}
-                    </div>
-                  ))}
-
-                  {multiCalc.hasOverOrder && (
-                    <div className="space-y-2 rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-800">
-                      <label className="flex items-center gap-2 font-semibold">
-                        <input
-                          type="checkbox"
-                          checked={overOrderAuthorized}
-                          onChange={(e) =>
-                            setOverOrderAuthorized(e.target.checked)
-                          }
-                        />
-                        Otorisasi khusus: izinkan Qty PO melebihi sisa MR
-                      </label>
-                      <input
-                        type="text"
-                        value={overOrderReason}
-                        onChange={(e) => setOverOrderReason(e.target.value)}
-                        placeholder="Wajib isi alasan over-order..."
-                        className="h-9 w-full rounded-lg border border-rose-200 bg-white px-3 text-xs text-slate-900"
-                      />
-                    </div>
-                  )}
-                </div>
-
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <label className="block">
-                    <span className="text-xs font-medium text-slate-600">
-                      Ongkir (Rp)
-                    </span>
-                    <input
-                      type="number"
-                      min="0"
-                      step="any"
-                      value={ongkir}
-                      onChange={(e) => setOngkir(e.target.value)}
-                      className="mt-1 h-10 w-full rounded-xl border border-slate-200 px-3"
-                    />
-                  </label>
-                  <div className="flex items-end">
-                    <label className="inline-flex h-10 cursor-pointer items-center gap-2 text-xs font-medium text-slate-700">
-                      <input
-                        type="checkbox"
-                        checked={kenaPpn}
-                        onChange={(e) => {
-                          const checked = e.target.checked;
-                          setKenaPpn(checked);
-                          setPoLines((prev) =>
-                            prev.map((l) => ({
-                              ...l,
-                              tax_mode: checked ? "EXCLUDE_PPN" : "NON_PKP",
-                            }))
-                          );
-                        }}
-                        className="h-4 w-4 rounded border-slate-300 text-indigo-600"
-                      />
-                      Default PPN ({Math.round(EFFECTIVE_PPN_RATE * 100)}%)
-                    </label>
-                  </div>
-                </div>
-
-                <div className="grid gap-2 rounded-xl bg-slate-50 p-3 font-mono text-xs ring-1 ring-slate-200/70 sm:grid-cols-4">
-                  <div>
-                    <span className="text-slate-500">DPP</span>
-                    <div className="font-bold text-slate-900">
-                      {formatRupiah(multiCalc.dppTotal)}
-                    </div>
-                  </div>
-                  <div>
-                    <span className="text-slate-500">PPN</span>
-                    <div className="font-bold text-slate-900">
-                      {formatRupiah(multiCalc.ppnTotal)}
-                    </div>
-                  </div>
-                  <div>
-                    <span className="text-slate-500">Ongkir</span>
-                    <div className="font-bold text-slate-900">
-                      {formatRupiah(multiCalc.ongkir)}
-                    </div>
-                  </div>
-                  <div>
-                    <span className="text-indigo-700">Grand Total</span>
-                    <div className="font-bold text-indigo-700">
-                      {formatRupiah(multiCalc.grandTotal)}
-                    </div>
-                  </div>
-                </div>
-
-                <div className="grid gap-3 sm:grid-cols-3">
-                  <label className="block">
-                    <span className="text-xs font-medium text-slate-600">
-                      Payment Terms
-                    </span>
-                    <input
-                      type="text"
-                      value={paymentTerms}
-                      onChange={(e) => setPaymentTerms(e.target.value)}
-                      placeholder="NET 30"
-                      className="mt-1 h-10 w-full rounded-xl border border-slate-200 px-3"
-                    />
-                  </label>
-                  <label className="block">
-                    <span className="text-xs font-medium text-slate-600">
-                      Quotation No
-                    </span>
-                    <input
-                      type="text"
-                      value={quotationNo}
-                      onChange={(e) => setQuotationNo(e.target.value)}
-                      placeholder="QUO-..."
-                      className="mt-1 h-10 w-full rounded-xl border border-slate-200 px-3"
-                    />
-                  </label>
-                  <label className="block">
-                    <span className="text-xs font-medium text-slate-600">
-                      Prepared By
-                    </span>
-                    <input
-                      type="text"
-                      value={preparedBy}
-                      onChange={(e) => setPreparedBy(e.target.value)}
-                      placeholder="Nama PIC Purchasing"
-                      className="mt-1 h-10 w-full rounded-xl border border-slate-200 px-3"
-                    />
-                  </label>
-                </div>
-
-                <label className="block">
-                  <span className="text-xs font-medium text-slate-600">
-                    Delivery Address
-                  </span>
-                  <input
-                    type="text"
-                    value={deliveryAddress}
-                    onChange={(e) => setDeliveryAddress(e.target.value)}
-                    placeholder="Alamat lokasi proyek / gudang"
-                    className="mt-1 h-10 w-full rounded-xl border border-slate-200 px-3"
-                  />
-                </label>
-
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <label className="block">
-                    <span className="text-xs font-medium text-slate-600">
-                      Estimasi Tgl Kirim
-                    </span>
-                    <input
-                      type="date"
-                      value={tglKirimEst}
-                      onChange={(e) => setTglKirimEst(e.target.value)}
-                      className="mt-1 h-10 w-full rounded-xl border border-slate-200 px-3"
-                    />
-                  </label>
-                  <label className="block">
-                    <span className="text-xs font-medium text-slate-600">
-                      Link File PO (Google Drive / PDF)
-                    </span>
-                    <input
-                      type="url"
-                      value={fileUrl}
-                      onChange={(e) => setFileUrl(e.target.value)}
-                      placeholder="https://drive.google.com/..."
-                      className="mt-1 h-10 w-full rounded-xl border border-slate-200 px-3"
-                    />
-                  </label>
-                </div>
-
-                <div className="flex flex-wrap justify-end gap-2 border-t border-slate-200 pt-4">
-                  <button
-                    type="button"
-                    onClick={() => setModalOpen(false)}
-                    className="h-9 rounded-xl border border-slate-200 px-4 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-                  >
-                    Batal
-                  </button>
-                  <button
-                    type="button"
-                    disabled={saving}
-                    onClick={() => void submitPo("DRAFT")}
-                    className="h-9 rounded-xl border border-slate-300 bg-white px-4 text-xs font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-50"
-                  >
-                    {saving ? "Menyimpan..." : "Simpan Draft"}
-                  </button>
-                  <button
-                    type="button"
-                    disabled={saving}
-                    onClick={() => void submitPo("PENDING_APPROVAL")}
-                    className="h-9 rounded-xl bg-slate-900 px-4 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
-                  >
-                    {saving ? "Mengirim..." : "Submit Approval"}
-                  </button>
-                </div>
-              </div>
-            </div>
-          </div>
-        )}
+        <PoMultiMrModal
+          key={`${multiModal.mainMrId}-${multiModal.projectId}-${multiModal.initialLines.length}`}
+          open={multiModal.open}
+          onClose={() =>
+            setMultiModal((prev) => ({ ...prev, open: false }))
+          }
+          projectId={multiModal.projectId}
+          mainMrId={multiModal.mainMrId}
+          mrGroups={approvedMrGroups}
+          vendors={vendors}
+          initialLines={multiModal.initialLines}
+          initialVendorId={multiModal.vendorId}
+          formatRupiah={formatRupiah}
+          onSubmitted={async () => {
+            setSelectedMrKeys([]);
+            await loadData();
+          }}
+        />
       </section>
 
       {detailPo && (
