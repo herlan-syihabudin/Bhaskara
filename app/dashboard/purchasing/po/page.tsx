@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 
 import { exportToCsv } from "@/lib/export/csv";
+import { PoPrintDocument } from "@/components/dashboard/purchasing/PoPrintDocument";
 import { EFFECTIVE_PPN_RATE } from "@/lib/purchasing/itemMasterRules";
 
 type PoItemRecord = {
@@ -893,7 +894,8 @@ function PurchaseOrderContent() {
   }
 
   return (
-    <section className="space-y-6">
+  <>
+    <section className="space-y-6 print:hidden">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <Link
@@ -1437,7 +1439,7 @@ function PurchaseOrderContent() {
       </div>
 
       {detailPo && (
-        <div className="fixed inset-0 z-50 flex justify-end bg-slate-900/40 backdrop-blur-xs">
+        <div className="fixed inset-0 z-50 flex justify-end bg-slate-900/40 backdrop-blur-xs print:hidden">
           <div className="flex h-full w-full max-w-lg flex-col justify-between overflow-y-auto bg-white p-6 shadow-2xl">
             <div className="space-y-5">
               <div className="flex items-start justify-between border-b border-slate-200 pb-4">
@@ -2179,7 +2181,58 @@ function PurchaseOrderContent() {
         </div>
       )}
     </section>
-  );
+    {detailPo && (
+      <PoPrintDocument
+        noPo={detailPo.no_po}
+        tanggalPo={formatDateWib(detailPo.created_at)}
+        projectId={detailPo.project_id}
+        mrRef={
+          detailPo.items && detailPo.items.length > 0
+            ? Array.from(
+                new Set(
+                  detailPo.items.map((it) => it.mr_id).filter(Boolean)
+                )
+              ).join(", ") || detailPo.mr_id
+            : detailPo.mr_id
+        }
+        statusPo={detailPo.status_po}
+        revisionNo={detailPo.revision_no}
+        vendorName={
+          vendorMap.get(detailPo.vendor_id)?.nama_vendor ||
+          detailPo.vendor_id
+        }
+        vendorId={detailPo.vendor_id}
+        paymentTerms={detailPo.payment_terms}
+        quotationNo={detailPo.quotation_no}
+        deliveryAddress={detailPo.delivery_address}
+        estDelivery={detailPo.tgl_kirim_est}
+        preparedBy={detailPo.created_by}
+        items={
+          detailPo.items && detailPo.items.length > 0
+            ? detailPo.items
+            : [
+                {
+                  line_no: 1,
+                  mr_id: detailPo.mr_id,
+                  kode_item: detailPo.kode_item,
+                  nama_item: detailPo.kode_item || detailPo.mr_id,
+                  satuan: "UNIT",
+                  qty_po: detailPo.qty_po,
+                  harga_satuan: detailPo.harga_satuan,
+                  diskon_rp: detailPo.diskon,
+                },
+              ]
+        }
+        diskon={detailPo.diskon}
+        dpp={detailPo.dpp}
+        ppn={detailPo.ppn_11}
+        ongkir={detailPo.ongkir}
+        grandTotal={detailPo.total_po}
+        fmtRupiah={formatRupiah}
+            />
+    )}
+  </>
+);
 }
 
 export default function PurchaseOrderPage() {
