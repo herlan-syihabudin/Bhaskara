@@ -364,9 +364,9 @@ function PurchaseOrderContent() {
     [mrItems]
   );
 
-  const createLineFromMr = useCallback(
+    const createLineFromMr = useCallback(
     (mr?: MrOption): PoLineDraft => {
-      const qtyMr = mr?.qty_sisa ?? toNum(mr?.qty) || 1;
+      const qtyMr = mr?.qty_sisa ?? (toNum(mr?.qty) || 1);
       return {
         id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
         mr_id: mr?.mr_id || "",
