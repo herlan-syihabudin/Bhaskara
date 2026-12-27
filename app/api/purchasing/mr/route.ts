@@ -16,6 +16,24 @@ const TAB_UNIT_CONV = (
   process.env.GS_TAB_UNIT_CONV || "ITEM_UNIT_CONVERSION"
 ).trim();
 
+const ORDERED_PO_STATUSES = new Set([
+  "ISSUED",
+  "ACKNOWLEDGED",
+  "PARTIALLY_RECEIVED",
+  "RECEIVED",
+  "CLOSED",
+]);
+
+const PATCH_FORBIDDEN_STATUSES = new Set([
+  "APPROVED",
+  "REJECTED",
+  "ORDERED",
+  "PARTIALLY_ORDERED",
+  "PARTIALLY_RECEIVED",
+  "RECEIVED",
+  "CLOSED",
+]);
+
 type MrItemInput = {
   kode_item?: string;
   nama_item: string;
@@ -49,33 +67,20 @@ const DEFAULT_UNITS = [
   { unit_code: "titik", nama_satuan: "Titik", kelompok: "Pekerjaan", is_pupr_standard: false },
 ];
 
-const PATCH_FORBIDDEN_STATUSES = new Set([
-  "APPROVED",
-  "REJECTED",
-  "ORDERED",
-  "PARTIALLY_ORDERED",
-  "PARTIALLY_RECEIVED",
-  "RECEIVED",
-  "CLOSED",
-]);
-
 function safeStr(v: unknown): string {
   return typeof v === "string" ? v : v == null ? "" : String(v);
 }
 
 function toNum(v: unknown, fallback = 0): number {
   if (typeof v === "number") return Number.isFinite(v) ? v : fallback;
-
   const raw = safeStr(v).trim().replace(/[^\d.,-]/g, "");
   if (!raw) return fallback;
-
   const normalized =
     raw.includes(",") && raw.includes(".")
       ? raw.replace(/\./g, "").replace(",", ".")
       : raw.includes(",")
         ? raw.replace(",", ".")
         : raw;
-
   const n = Number(normalized);
   return Number.isFinite(n) ? n : fallback;
 }
@@ -95,17 +100,10 @@ function formatYmd(date = new Date()): string {
 function parseDateMs(dateStr: string): number {
   const s = dateStr.trim();
   if (!s) return 0;
-
   const idMatch = s.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$/);
-
   if (idMatch) {
-    return Date.UTC(
-      Number(idMatch[3]),
-      Number(idMatch[2]) - 1,
-      Number(idMatch[1])
-    );
+    return Date.UTC(Number(idMatch[3]), Number(idMatch[2]) - 1, Number(idMatch[1]));
   }
-
   const ms = Date.parse(s);
   return Number.isFinite(ms) ? ms : 0;
 }
@@ -113,7 +111,6 @@ function parseDateMs(dateStr: string): number {
 function calcAgingHours(dateStr: string): number | null {
   const ms = parseDateMs(dateStr);
   if (!ms) return null;
-
   const diff = (Date.now() - ms) / (1000 * 60 * 60);
   return diff >= 0 ? Math.round(diff) : 0;
 }
@@ -121,20 +118,16 @@ function calcAgingHours(dateStr: string): number | null {
 function formatAgingLabel(hours: number | null): string {
   if (hours == null) return "—";
   if (hours < 24) return `${hours} jam`;
-
   const days = Math.floor(hours / 24);
   const rem = hours % 24;
-
   return rem > 0 ? `${days} hari ${rem} jam` : `${days} hari`;
 }
 
 function normalizeMrStatus(raw: string): string {
   const s = normKey(raw);
-
   if (!s || s === "PENDING" || s === "PENDING REVIEW" || s === "PENDING_REVIEW") {
     return "PENDING_REVIEW";
   }
-
   if (s === "DRAFT") return "DRAFT";
   if (s === "SUBMITTED") return "SUBMITTED";
   if (s === "APPROVED") return "APPROVED";
@@ -145,29 +138,23 @@ function normalizeMrStatus(raw: string): string {
   if (s === "REJECTED") return "REJECTED";
   if (s === "CANCELLED") return "CANCELLED";
   if (s === "CLOSED") return "CLOSED";
-
   return s;
 }
 
 function buildNextMrId(existingIds: string[], dateStr: string): string {
   const compactDate = dateStr.replace(/[^0-9]/g, "").slice(0, 8);
-
   const yymmdd =
     compactDate.length === 8
       ? compactDate.slice(2)
       : formatYmd().replace(/-/g, "").slice(2);
-
   const prefix = `MR-${yymmdd}-`;
   let maxSeq = 0;
-
   for (const raw of existingIds) {
     const id = safeStr(raw).trim().toUpperCase();
     if (!id.startsWith(prefix)) continue;
-
     const n = Number(id.slice(prefix.length));
     if (Number.isInteger(n) && n > maxSeq) maxSeq = n;
   }
-
   return `${prefix}${String(maxSeq + 1).padStart(3, "0")}`;
 }
 
@@ -183,11 +170,7 @@ async function readSheetValues(
   options?: { optional?: boolean }
 ): Promise<string[][]> {
   try {
-    const res = await sheets.spreadsheets.values.get({
-      spreadsheetId,
-      range,
-    });
-
+    const res = await sheets.spreadsheets.values.get({ spreadsheetId, range });
     return (res.data.values ?? []) as string[][];
   } catch (err) {
     if (options?.optional) {
@@ -198,9 +181,7 @@ async function readSheetValues(
       return [];
     }
     throw new Error(
-      `Gagal membaca tab wajib "${range}": ${
-        err instanceof Error ? err.message : String(err)
-      }`
+      `Gagal membaca tab wajib "${range}": ${err instanceof Error ? err.message : String(err)}`
     );
   }
 }
@@ -208,25 +189,16 @@ async function readSheetValues(
 export async function GET(req: NextRequest) {
   try {
     if (!SHEET_ID) {
-      return NextResponse.json(
-        { error: "GS_SHEET_ID belum diatur." },
-        { status: 500 }
-      );
+      return NextResponse.json({ error: "GS_SHEET_ID belum diatur." }, { status: 500 });
     }
 
     const { searchParams } = new URL(req.url);
-
-    const projectFilter = normKey(
-      searchParams.get("project_id") || searchParams.get("projectId") || ""
-    );
+    const projectFilter = normKey(searchParams.get("project_id") || searchParams.get("projectId") || "");
     const statusFilter = normKey(searchParams.get("status") || "");
     const mrIdFilter = normKey(searchParams.get("mr_id") || "");
-    const requesterFilter = safeStr(searchParams.get("requester"))
-      .trim()
-      .toLowerCase();
+    const requesterFilter = safeStr(searchParams.get("requester")).trim().toLowerCase();
 
     const sheets = getSheets();
-
     const [
       mrRows,
       poRows,
@@ -241,54 +213,32 @@ export async function GET(req: NextRequest) {
       readSheetValues(sheets, SHEET_ID, `${TAB_PO}!A1:R2000`),
       readSheetValues(sheets, SHEET_ID, `${TAB_PO_ITEMS}!A1:N8000`),
       readSheetValues(sheets, SHEET_ID, `${TAB_LOGISTIK}!A1:K2000`),
-      readSheetValues(sheets, SHEET_ID, `${TAB_PROJECTS}!A1:J500`, {
-        optional: true,
-      }),
-      readSheetValues(sheets, SHEET_ID, `${TAB_ITEMS}!A1:R3000`, {
-        optional: true,
-      }),
-      readSheetValues(sheets, SHEET_ID, `${TAB_UNITS}!A1:D500`, {
-        optional: true,
-      }),
-      readSheetValues(sheets, SHEET_ID, `${TAB_UNIT_CONV}!A1:D3000`, {
-        optional: true,
-      }),
+      readSheetValues(sheets, SHEET_ID, `${TAB_PROJECTS}!A1:J500`, { optional: true }),
+      readSheetValues(sheets, SHEET_ID, `${TAB_ITEMS}!A1:R3000`, { optional: true }),
+      readSheetValues(sheets, SHEET_ID, `${TAB_UNITS}!A1:D500`, { optional: true }),
+      readSheetValues(sheets, SHEET_ID, `${TAB_UNIT_CONV}!A1:D3000`, { optional: true }),
     ]);
 
     const projRows =
       projRowsPrimary.length > 1
         ? projRowsPrimary
-        : await readSheetValues(
-            sheets,
-            SHEET_ID,
-            `${TAB_PROJECTS_FALLBACK}!A1:J500`,
-            { optional: true }
-          );
+        : await readSheetValues(sheets, SHEET_ID, `${TAB_PROJECTS_FALLBACK}!A1:J500`, {
+            optional: true,
+          });
 
     const projectSet = new Set<string>();
     const projectNames: Record<string, string> = {};
-
-    const projectCatalog: Array<{
-      project_id: string;
-      nama_proyek: string;
-      status: string;
-    }> = [];
+    const projectCatalog: Array<{ project_id: string; nama_proyek: string; status: string }> = [];
 
     for (let i = 1; i < projRows.length; i++) {
       const r = projRows[i] ?? [];
       const code = safeStr(r[0]).trim();
       const name = safeStr(r[1]).trim();
       const status = safeStr(r[6]).trim() || "ACTIVE";
-
       if (code) {
         projectSet.add(code);
         if (name) projectNames[code] = name;
-
-        projectCatalog.push({
-          project_id: code,
-          nama_proyek: name || code,
-          status,
-        });
+        projectCatalog.push({ project_id: code, nama_proyek: name || code, status });
       }
     }
 
@@ -297,7 +247,6 @@ export async function GET(req: NextRequest) {
       .map((r) => {
         const validasiFinance = normKey(r?.[16] || "PENDING");
         const statusItem = safeStr(r?.[17]).trim() || "Pending Review";
-
         return {
           kode_item: safeStr(r?.[0]).trim(),
           nama_item: safeStr(r?.[1]).trim(),
@@ -309,9 +258,7 @@ export async function GET(req: NextRequest) {
           satuan_pembelian: safeStr(r?.[7]).trim(),
           validasi_finance: validasiFinance,
           status_item: statusItem,
-          is_po_ready:
-            normKey(statusItem) === "ACTIVE" &&
-            validasiFinance === "APPROVED",
+          is_po_ready: normKey(statusItem) === "ACTIVE" && validasiFinance === "APPROVED",
         };
       })
       .filter((i) => i.kode_item && i.nama_item);
@@ -339,11 +286,7 @@ export async function GET(req: NextRequest) {
       }))
       .filter((c) => c.kode_item && c.from_unit && c.to_unit);
 
-    const poByMr = new Map<
-      string,
-      { no_po_list: string[]; qty_ordered: number }
-    >();
-
+    const poByMr = new Map<string, { no_po_list: string[]; qty_ordered: number }>();
     const poStatusByNo = new Map<string, string>();
 
     for (let i = 1; i < poRows.length; i++) {
@@ -351,19 +294,10 @@ export async function GET(req: NextRequest) {
       const noPo = safeStr(r[0]).trim();
       const mrIdKey = normKey(r[2]);
       const statusPo = normKey(r[14]);
-
       if (noPo) poStatusByNo.set(normKey(noPo), statusPo);
       if (!mrIdKey) continue;
-
-      const cur = poByMr.get(mrIdKey) ?? {
-        no_po_list: [],
-        qty_ordered: 0,
-      };
-
-      if (noPo && !cur.no_po_list.includes(noPo)) {
-        cur.no_po_list.push(noPo);
-      }
-
+      const cur = poByMr.get(mrIdKey) ?? { no_po_list: [], qty_ordered: 0 };
+      if (noPo && !cur.no_po_list.includes(noPo)) cur.no_po_list.push(noPo);
       poByMr.set(mrIdKey, cur);
     }
 
@@ -371,16 +305,10 @@ export async function GET(req: NextRequest) {
     const orderedByMrItem = new Map<string, number>();
     const orderedByMrName = new Map<string, number>();
 
-    const inactivePoStatuses = new Set([
-      "CANCELLED",
-      "REJECTED",
-      "INCOMPLETE_ITEMS",
-    ]);
-
     for (let i = 1; i < poItemRows.length; i++) {
       const r = poItemRows[i] ?? [];
-
-      const noPo = normKey(r[0]);
+      const noPoRaw = safeStr(r[0]).trim();
+      const noPo = normKey(noPoRaw);
       const mrId = normKey(r[2]);
       const kodeItem = normKey(r[3]);
       const namaItemNorm = normItemText(r[4]);
@@ -389,29 +317,25 @@ export async function GET(req: NextRequest) {
 
       if (!mrId || qtyPo <= 0) continue;
 
+      if (noPoRaw) {
+        const curPo = poByMr.get(mrId) ?? { no_po_list: [], qty_ordered: 0 };
+        if (!curPo.no_po_list.includes(noPoRaw)) curPo.no_po_list.push(noPoRaw);
+        poByMr.set(mrId, curPo);
+      }
+
       const poStatus = poStatusByNo.get(noPo) || "";
-      if (inactivePoStatuses.has(poStatus)) continue;
+      if (!ORDERED_PO_STATUSES.has(poStatus)) continue;
 
       if (mrLineId) {
-        orderedByMrLine.set(
-          mrLineId,
-          (orderedByMrLine.get(mrLineId) ?? 0) + qtyPo
-        );
+        orderedByMrLine.set(mrLineId, (orderedByMrLine.get(mrLineId) ?? 0) + qtyPo);
       } else {
         if (kodeItem) {
           const key = `${mrId}::${kodeItem}`;
-          orderedByMrItem.set(
-            key,
-            (orderedByMrItem.get(key) ?? 0) + qtyPo
-          );
+          orderedByMrItem.set(key, (orderedByMrItem.get(key) ?? 0) + qtyPo);
         }
-
         if (namaItemNorm) {
           const key = `${mrId}::${namaItemNorm}`;
-          orderedByMrName.set(
-            key,
-            (orderedByMrName.get(key) ?? 0) + qtyPo
-          );
+          orderedByMrName.set(key, (orderedByMrName.get(key) ?? 0) + qtyPo);
         }
       }
     }
@@ -425,16 +349,11 @@ export async function GET(req: NextRequest) {
       const r = logRows[i] ?? [];
       const mrIdKey = normKey(r[1]);
       if (!mrIdKey) continue;
-
       const prev = logByMr.get(mrIdKey);
-      const noPo = safeStr(r[3]).trim();
-      const qtyTerima = toNum(r[8], 0);
-      const statusTerima = safeStr(r[9]).trim();
-
       logByMr.set(mrIdKey, {
-        no_po: noPo || prev?.no_po || "",
-        qty_received: (prev?.qty_received ?? 0) + qtyTerima,
-        status_terima: statusTerima || prev?.status_terima || "",
+        no_po: safeStr(r[3]).trim() || prev?.no_po || "",
+        qty_received: (prev?.qty_received ?? 0) + toNum(r[8], 0),
+        status_terima: safeStr(r[9]).trim() || prev?.status_terima || "",
       });
     }
 
@@ -443,7 +362,6 @@ export async function GET(req: NextRequest) {
 
     for (let i = 1; i < mrRows.length; i++) {
       const r = mrRows[i] ?? [];
-
       const mrId = safeStr(r[0]).trim();
       const tanggal = safeStr(r[1]).trim();
       const projectId = safeStr(r[2]).trim();
@@ -462,7 +380,6 @@ export async function GET(req: NextRequest) {
       const tglDibutuhkan = safeStr(r[9]).trim();
       const fileUrl = safeStr(r[10]).trim();
       const catatan = safeStr(r[11]).trim();
-
       const kodeItem = safeStr(r[12]).trim(); // M
       const mrLineId = safeStr(r[13]).trim(); // N
       const spesifikasi = safeStr(r[14]).trim(); // O
@@ -474,78 +391,46 @@ export async function GET(req: NextRequest) {
       const exactLineOrdered = mrLineId
         ? orderedByMrLine.get(normKey(mrLineId))
         : undefined;
-
       const legacyOrderedByCode = kodeItem
         ? orderedByMrItem.get(`${mrKey}::${normKey(kodeItem)}`)
         : undefined;
-
       const legacyOrderedByName = itemNorm
         ? orderedByMrName.get(`${mrKey}::${itemNorm}`)
         : undefined;
 
       const qtyOrdered =
-        exactLineOrdered ??
-        legacyOrderedByCode ??
-        legacyOrderedByName ??
-        0;
+        exactLineOrdered ?? legacyOrderedByCode ?? legacyOrderedByName ?? 0;
 
+      // LOGISTIK A:K belum memiliki mr_line_id sehingga alokasi per baris tidak boleh dikarang.
       const qtyReceived = 0;
       const qtyOutstanding = Math.max(0, qtyNum - qtyReceived);
 
-      const noPoCombined =
-        poInfo?.no_po_list.join(", ") || logInfo?.no_po || "";
-
+      const noPoCombined = poInfo?.no_po_list.join(", ") || logInfo?.no_po || "";
       const hasPoRef = Boolean(noPoCombined);
       const poQtyUnlinked = hasPoRef && qtyOrdered === 0;
 
       let fulfillmentStatus: "OPEN" | "PARTIAL" | "COMPLETE" = "OPEN";
       let fulfillmentLabel = "Belum Dipesan";
-
       if (qtyOrdered > 0 && qtyOrdered < qtyNum) {
         fulfillmentStatus = "PARTIAL";
         fulfillmentLabel = "Parsial · Sebagian PO";
       } else if (qtyOrdered >= qtyNum && qtyNum > 0) {
         fulfillmentStatus = "OPEN";
-        fulfillmentLabel = "Dipesan · Menunggu GR";
+        fulfillmentLabel = "Dipesan · GR Belum Terverifikasi";
       } else if (hasPoRef) {
         fulfillmentStatus = "OPEN";
         fulfillmentLabel = "PO Terbit · Qty Belum Ter-link";
       }
 
-      let effectiveStatus = canonicalStatus;
+      const effectiveStatus =
+        qtyNum > 0 && qtyOrdered > 0 && qtyOrdered < qtyNum && canonicalStatus === "ORDERED"
+          ? "PARTIALLY_ORDERED"
+          : canonicalStatus;
 
-      if (
-        qtyNum > 0 &&
-        qtyOrdered > 0 &&
-        qtyOrdered < qtyNum &&
-        canonicalStatus === "ORDERED"
-      ) {
-        effectiveStatus = "PARTIALLY_ORDERED";
-      }
-
-      const agingRef = tanggal;
-      const agingHours =
-        effectiveStatus === "DRAFT" ? null : calcAgingHours(agingRef);
-
-      const isTerminal = [
-        "RECEIVED",
-        "REJECTED",
-        "CANCELLED",
-        "CLOSED",
-      ].includes(effectiveStatus);
-
-      const isStalled =
-        !isTerminal &&
-        effectiveStatus !== "DRAFT" &&
-        agingHours != null &&
-        agingHours >= 48;
-
-      const isOverdue =
-        !isTerminal &&
-        effectiveStatus !== "DRAFT" &&
-        Boolean(tglDibutuhkan) &&
-        tglDibutuhkan < todayYmd;
-
+      const agingHours = effectiveStatus === "DRAFT" ? null : calcAgingHours(tanggal);
+      const isTerminal = ["RECEIVED", "REJECTED", "CANCELLED", "CLOSED"].includes(effectiveStatus);
+      const isStalled = !isTerminal && effectiveStatus !== "DRAFT" && agingHours != null && agingHours >= 48;
+      const isOverdue = !isTerminal && effectiveStatus !== "DRAFT" && Boolean(tglDibutuhkan) && tglDibutuhkan < todayYmd;
       const isBackfill =
         catatan.toLowerCase().includes("backfill") ||
         (canonicalStatus === "RECEIVED" && qtyOrdered === 0);
@@ -564,6 +449,8 @@ export async function GET(req: NextRequest) {
         qty_requested: qtyNum,
         qty_ordered: qtyOrdered,
         qty_received: qtyReceived,
+        qty_received_verified: false,
+        log_qty_received_mr_total: logInfo?.qty_received ?? 0,
         qty_outstanding: qtyOutstanding,
         fulfillment_status: fulfillmentStatus,
         fulfillment_label: fulfillmentLabel,
@@ -592,61 +479,31 @@ export async function GET(req: NextRequest) {
     allItems.sort((a, b) => {
       const msA = parseDateMs(safeStr(a.submitted_at || a.tanggal));
       const msB = parseDateMs(safeStr(b.submitted_at || b.tanggal));
-
       if (msB !== msA) return msB - msA;
-      if (Number(b.rowNumber) !== Number(a.rowNumber)) {
-        return Number(b.rowNumber) - Number(a.rowNumber);
-      }
-
+      if (Number(b.rowNumber) !== Number(a.rowNumber)) return Number(b.rowNumber) - Number(a.rowNumber);
       return safeStr(b.mr_id).localeCompare(safeStr(a.mr_id));
     });
 
     const items = allItems.filter((item) => {
-      if (
-        projectFilter &&
-        projectFilter !== "ALL" &&
-        normKey(item.project_id) !== projectFilter
-      ) {
-        return false;
-      }
-
+      if (projectFilter && projectFilter !== "ALL" && normKey(item.project_id) !== projectFilter) return false;
       if (statusFilter && statusFilter !== "ALL") {
         const matchRaw = normKey(item.status) === statusFilter;
         const matchBaku = normKey(item.status_baku) === statusFilter;
-        const matchPendingAlias =
-          statusFilter === "PENDING" &&
-          item.status_baku === "PENDING_REVIEW";
-
+        const matchPendingAlias = statusFilter === "PENDING" && item.status_baku === "PENDING_REVIEW";
         if (!matchRaw && !matchBaku && !matchPendingAlias) return false;
       }
-
-      if (mrIdFilter && !normKey(item.mr_id).includes(mrIdFilter)) {
-        return false;
-      }
-
-      if (
-        requesterFilter &&
-        !safeStr(item.requester).toLowerCase().includes(requesterFilter)
-      ) {
-        return false;
-      }
-
+      if (mrIdFilter && !normKey(item.mr_id).includes(mrIdFilter)) return false;
+      if (requesterFilter && !safeStr(item.requester).toLowerCase().includes(requesterFilter)) return false;
       return true;
     });
 
     const summary = {
       total: allItems.length,
       draft: allItems.filter((x) => x.status_baku === "DRAFT").length,
-      pending_review: allItems.filter((x) =>
-        ["PENDING_REVIEW", "SUBMITTED"].includes(safeStr(x.status_baku))
-      ).length,
+      pending_review: allItems.filter((x) => ["PENDING_REVIEW", "SUBMITTED"].includes(safeStr(x.status_baku))).length,
       approved: allItems.filter((x) => x.status_baku === "APPROVED").length,
       po_issued: allItems.filter((x) =>
-        [
-          "ORDERED",
-          "PARTIALLY_ORDERED",
-          "PARTIALLY_RECEIVED",
-        ].includes(safeStr(x.status_baku))
+        ["ORDERED", "PARTIALLY_ORDERED", "PARTIALLY_RECEIVED"].includes(safeStr(x.status_baku))
       ).length,
       received: allItems.filter((x) => x.status_baku === "RECEIVED").length,
       rejected: allItems.filter((x) => x.status_baku === "REJECTED").length,
@@ -655,9 +512,7 @@ export async function GET(req: NextRequest) {
       partial: allItems.filter((x) => x.fulfillment_status === "PARTIAL").length,
     };
 
-    const projects = Array.from(projectSet).sort((a, b) =>
-      a.localeCompare(b, "id")
-    );
+    const projects = Array.from(projectSet).sort((a, b) => a.localeCompare(b, "id"));
 
     return NextResponse.json({
       items,
@@ -672,36 +527,23 @@ export async function GET(req: NextRequest) {
     });
   } catch (err) {
     console.error("MR GET ERROR:", err);
-
-    return NextResponse.json(
-      { error: "Gagal memuat data Material Request." },
-      { status: 500 }
-    );
+    return NextResponse.json({ error: "Gagal memuat data Material Request." }, { status: 500 });
   }
 }
 
 export async function POST(req: NextRequest) {
   try {
     if (!SHEET_ID) {
-      return NextResponse.json(
-        { error: "GS_SHEET_ID belum diatur." },
-        { status: 500 }
-      );
+      return NextResponse.json({ error: "GS_SHEET_ID belum diatur." }, { status: 500 });
     }
 
     const body = await req.json().catch(() => null);
-
     if (!body || typeof body !== "object") {
-      return NextResponse.json(
-        { error: "Payload JSON tidak valid." },
-        { status: 400 }
-      );
+      return NextResponse.json({ error: "Payload JSON tidak valid." }, { status: 400 });
     }
 
     const requestId = safeStr(body.request_id).trim();
-    const tanggal =
-      safeStr(body.tanggal || body.tanggal_mr).trim() || formatYmd();
-
+    const tanggal = safeStr(body.tanggal || body.tanggal_mr).trim() || formatYmd();
     const projectId = safeStr(body.project_id).trim();
     const prioritas = safeStr(body.prioritas).trim().toUpperCase() || "NORMAL";
     const requester = safeStr(body.requester).trim();
@@ -710,20 +552,19 @@ export async function POST(req: NextRequest) {
     const catatan = safeStr(body.catatan).trim();
 
     const action = normKey(body.action || "SUBMIT");
-    const isDraft = action === "DRAFT";
-
-    if (!projectId) {
+    if (!["DRAFT", "SUBMIT"].includes(action)) {
       return NextResponse.json(
-        { error: "Nama/kode proyek wajib dipilih." },
+        { error: `Action MR tidak dikenal: "${action}". Gunakan "DRAFT" atau "SUBMIT".` },
         { status: 400 }
       );
     }
+    const isDraft = action === "DRAFT";
 
+    if (!projectId) {
+      return NextResponse.json({ error: "Nama/kode proyek wajib dipilih." }, { status: 400 });
+    }
     if (!isDraft && !requester) {
-      return NextResponse.json(
-        { error: "Nama requester wajib diisi untuk akuntabilitas." },
-        { status: 400 }
-      );
+      return NextResponse.json({ error: "Nama requester wajib diisi untuk akuntabilitas." }, { status: 400 });
     }
 
     const rawItems: MrItemInput[] = Array.isArray(body.items)
@@ -742,63 +583,35 @@ export async function POST(req: NextRequest) {
         ];
 
     if (rawItems.length === 0) {
-      return NextResponse.json(
-        { error: "Minimal 1 item MR wajib diisi." },
-        { status: 400 }
-      );
+      return NextResponse.json({ error: "Minimal 1 item MR wajib diisi." }, { status: 400 });
     }
 
     if (!isDraft) {
       for (let i = 0; i < rawItems.length; i++) {
         const it = rawItems[i];
         const qtyVal = toNum(it.qty_mr ?? it.qty, 0);
-
         if (!safeStr(it.nama_item).trim()) {
-          return NextResponse.json(
-            { error: `Item #${i + 1}: nama item wajib diisi.` },
-            { status: 400 }
-          );
+          return NextResponse.json({ error: `Item #${i + 1}: nama item wajib diisi.` }, { status: 400 });
         }
-
         if (!Number.isFinite(qtyVal) || qtyVal <= 0) {
-          return NextResponse.json(
-            { error: `Item #${i + 1}: qty harus lebih dari 0.` },
-            { status: 400 }
-          );
+          return NextResponse.json({ error: `Item #${i + 1}: qty harus lebih dari 0.` }, { status: 400 });
         }
-
         if (!safeStr(it.satuan).trim()) {
-          return NextResponse.json(
-            { error: `Item #${i + 1}: satuan wajib dipilih.` },
-            { status: 400 }
-          );
+          return NextResponse.json({ error: `Item #${i + 1}: satuan wajib dipilih.` }, { status: 400 });
         }
       }
     } else if (rawItems.every((it) => !safeStr(it.nama_item).trim())) {
-      return NextResponse.json(
-        { error: "Isi minimal 1 nama item untuk menyimpan draft." },
-        { status: 400 }
-      );
+      return NextResponse.json({ error: "Isi minimal 1 nama item untuk menyimpan draft." }, { status: 400 });
     }
 
     const sheets = getSheets();
-
-    const existingRows = await readSheetValues(
-      sheets,
-      SHEET_ID,
-      `${TAB_MR}!A2:O3000`
-    );
+    const existingRows = await readSheetValues(sheets, SHEET_ID, `${TAB_MR}!A2:O3000`);
 
     if (requestId) {
       const marker = `[REQ:${requestId}]`;
-
-      const dupIdx = existingRows.findIndex((r) =>
-        safeStr(r?.[11]).includes(marker)
-      );
-
+      const dupIdx = existingRows.findIndex((r) => safeStr(r?.[11]).includes(marker));
       if (dupIdx !== -1) {
         const existingMrId = safeStr(existingRows[dupIdx]?.[0]).trim();
-
         return NextResponse.json(
           {
             ok: true,
@@ -814,11 +627,7 @@ export async function POST(req: NextRequest) {
 
     const mrId =
       safeStr(body.mr_id).trim() ||
-      buildNextMrId(
-        existingRows.map((r) => r?.[0] ?? ""),
-        tanggal
-      );
-
+      buildNextMrId(existingRows.map((r) => r?.[0] ?? ""), tanggal);
     const status = isDraft ? "DRAFT" : "PENDING_REVIEW";
 
     const rowsToAppend = rawItems.map((it, index) => {
@@ -827,12 +636,9 @@ export async function POST(req: NextRequest) {
       const kodeItem = safeStr(it.kode_item).trim();
       const spesifikasi = safeStr(it.spesifikasi).trim();
       const itemNote = safeStr(it.catatan_item).trim();
-
       const isPendingMaster = Boolean(it.request_new_item || !kodeItem);
       const mrLineId = buildMrLineId(mrId, index);
-
       const noteParts = [catatan, itemNote].filter(Boolean);
-
       if (isPendingMaster) noteParts.push("[PENDING_MASTER_ITEM]");
       if (requestId) noteParts.push(`[REQ:${requestId}]`);
 
@@ -890,44 +696,28 @@ export async function POST(req: NextRequest) {
     );
   } catch (err) {
     console.error("MR POST ERROR:", err);
-
-    return NextResponse.json(
-      { error: "Gagal menyimpan Material Request." },
-      { status: 500 }
-    );
+    return NextResponse.json({ error: "Gagal menyimpan Material Request." }, { status: 500 });
   }
 }
 
 export async function PATCH(req: NextRequest) {
   try {
     if (!SHEET_ID) {
-      return NextResponse.json(
-        { error: "GS_SHEET_ID belum diatur." },
-        { status: 500 }
-      );
+      return NextResponse.json({ error: "GS_SHEET_ID belum diatur." }, { status: 500 });
     }
 
     const body = await req.json().catch(() => null);
     const mrId = normKey(body?.mr_id);
-
     if (!mrId) {
-      return NextResponse.json(
-        { error: "mr_id wajib diisi." },
-        { status: 400 }
-      );
+      return NextResponse.json({ error: "mr_id wajib diisi." }, { status: 400 });
     }
 
     let validatedQty: number | undefined;
     if (body?.qty !== undefined) {
       const newQty = toNum(body.qty, NaN);
-
       if (!Number.isFinite(newQty) || newQty <= 0) {
-        return NextResponse.json(
-          { error: "Qty MR harus berupa angka lebih dari 0." },
-          { status: 400 }
-        );
+        return NextResponse.json({ error: "Qty MR harus berupa angka lebih dari 0." }, { status: 400 });
       }
-
       validatedQty = newQty;
     }
 
@@ -942,16 +732,32 @@ export async function PATCH(req: NextRequest) {
     }
 
     const sheets = getSheets();
+    const [mrRows, poRows, poItemRows] = await Promise.all([
+      readSheetValues(sheets, SHEET_ID, `${TAB_MR}!A1:O3000`),
+      readSheetValues(sheets, SHEET_ID, `${TAB_PO}!A1:R2000`),
+      readSheetValues(sheets, SHEET_ID, `${TAB_PO_ITEMS}!A1:N8000`),
+    ]);
 
-    const mrRows = await readSheetValues(
-      sheets,
-      SHEET_ID,
-      `${TAB_MR}!A1:O3000`
-    );
+    const poStatusByNo = new Map<string, string>();
+    for (let i = 1; i < poRows.length; i++) {
+      const noPo = normKey(poRows[i]?.[0]);
+      if (noPo) poStatusByNo.set(noPo, normKey(poRows[i]?.[14]));
+    }
+
+    const officialOrderedByLine = new Map<string, number>();
+    for (let i = 1; i < poItemRows.length; i++) {
+      const r = poItemRows[i] ?? [];
+      const noPo = normKey(r[0]);
+      if (!ORDERED_PO_STATUSES.has(poStatusByNo.get(noPo) || "")) continue;
+      const lineId = normKey(r[13]);
+      const qtyPo = toNum(r[8], 0);
+      if (lineId && qtyPo > 0) {
+        officialOrderedByLine.set(lineId, (officialOrderedByLine.get(lineId) ?? 0) + qtyPo);
+      }
+    }
 
     const targetRow = Number(body?.rowNumber);
     const targetLineId = normKey(body?.mr_line_id);
-
     const isFieldEditRequest =
       body?.nama_item !== undefined ||
       body?.qty !== undefined ||
@@ -960,11 +766,7 @@ export async function PATCH(req: NextRequest) {
       body?.spesifikasi !== undefined ||
       body?.kode_item !== undefined;
 
-    if (
-      isFieldEditRequest &&
-      (!Number.isInteger(targetRow) || targetRow < 2) &&
-      !targetLineId
-    ) {
+    if (isFieldEditRequest && (!Number.isInteger(targetRow) || targetRow < 2) && !targetLineId) {
       return NextResponse.json(
         {
           error:
@@ -980,28 +782,14 @@ export async function PATCH(req: NextRequest) {
 
     for (let i = 1; i < mrRows.length; i++) {
       if (normKey(mrRows[i]?.[0]) !== mrId) continue;
-
       mrLineSeqByIndex.set(i, mrSeqCounter++);
 
       const currentLineId = normKey(mrRows[i]?.[13]);
+      const matchRow = Number.isInteger(targetRow) && targetRow >= 2 && targetRow === i + 1;
+      const matchLine = targetLineId !== "" && currentLineId === targetLineId;
+      const matchWholeMr = !isFieldEditRequest && !targetLineId && !Number.isInteger(targetRow);
 
-      const matchRow =
-        Number.isInteger(targetRow) &&
-        targetRow >= 2 &&
-        targetRow === i + 1;
-
-      const matchLine =
-        targetLineId !== "" &&
-        currentLineId === targetLineId;
-
-      const matchWholeMr =
-        !isFieldEditRequest &&
-        !targetLineId &&
-        !Number.isInteger(targetRow);
-
-      if (matchRow || matchLine || matchWholeMr) {
-        matchingIndices.push(i);
-      }
+      if (matchRow || matchLine || matchWholeMr) matchingIndices.push(i);
     }
 
     if (matchingIndices.length === 0) {
@@ -1010,13 +798,9 @@ export async function PATCH(req: NextRequest) {
         { status: 404 }
       );
     }
-
     if (isFieldEditRequest && matchingIndices.length !== 1) {
       return NextResponse.json(
-        {
-          error:
-            "Edit item harus menunjuk tepat satu baris MR. Periksa rowNumber atau mr_line_id.",
-        },
+        { error: "Edit item harus menunjuk tepat satu baris MR. Periksa rowNumber atau mr_line_id." },
         { status: 409 }
       );
     }
@@ -1024,10 +808,18 @@ export async function PATCH(req: NextRequest) {
     for (const idx of matchingIndices) {
       const rowNumber = idx + 1;
       const cur = mrRows[idx] ?? [];
+      const curStatus = normalizeMrStatus(safeStr(cur[7]) || "PENDING_REVIEW");
+      const curLineId = normKey(cur[13]);
+      const officialOrderedQty = curLineId ? officialOrderedByLine.get(curLineId) ?? 0 : 0;
 
-      const curStatus = normalizeMrStatus(
-        safeStr(cur[7]) || "PENDING_REVIEW"
-      );
+      if (isFieldEditRequest && officialOrderedQty > 0) {
+        return NextResponse.json(
+          {
+            error: `Baris MR ${mrId} / ${cur[13] || rowNumber} sudah memiliki PO resmi sebanyak ${officialOrderedQty}. Perubahan item/qty harus melalui revisi PO/addendum.`,
+          },
+          { status: 409 }
+        );
+      }
 
       let statusToSave = curStatus;
       if (requestedStatus) {
@@ -1035,16 +827,13 @@ export async function PATCH(req: NextRequest) {
           statusToSave = "PENDING_REVIEW";
         } else if (requestedStatus !== curStatus) {
           return NextResponse.json(
-            {
-              error: `Transisi status MR ${curStatus} -> ${requestedStatus} tidak diizinkan lewat PATCH.`,
-            },
+            { error: `Transisi status MR ${curStatus} -> ${requestedStatus} tidak diizinkan lewat PATCH.` },
             { status: 409 }
           );
         }
       }
 
       const revisionReason = safeStr(body?.revision_reason).trim();
-
       if (curStatus !== "DRAFT" && isFieldEditRequest) {
         if (!body?.allow_revision || revisionReason.length < 5) {
           return NextResponse.json(
@@ -1054,26 +843,17 @@ export async function PATCH(req: NextRequest) {
             { status: 409 }
           );
         }
-
         if (["ORDERED", "RECEIVED", "CLOSED"].includes(curStatus)) {
           return NextResponse.json(
-            {
-              error: `MR ${mrId} sudah ${curStatus}; perubahan qty/item harus lewat revisi PO/addendum.`,
-            },
+            { error: `MR ${mrId} sudah ${curStatus}; perubahan qty/item harus lewat revisi PO/addendum.` },
             { status: 409 }
           );
         }
       }
 
       const baseNote =
-        body?.catatan !== undefined
-          ? safeStr(body.catatan).trim()
-          : safeStr(cur[11]).trim();
-
-      const actorName = safeStr(
-        body?.actor || body?.requester || "user"
-      ).trim();
-
+        body?.catatan !== undefined ? safeStr(body.catatan).trim() : safeStr(cur[11]).trim();
+      const actorName = safeStr(body?.actor || body?.requester || "user").trim();
       const finalNote =
         curStatus !== "DRAFT" && isFieldEditRequest && revisionReason
           ? `${baseNote} [REV ${formatYmd()} by ${actorName}: ${revisionReason}]`.trim()
@@ -1083,40 +863,20 @@ export async function PATCH(req: NextRequest) {
 
       const updated = [
         safeStr(cur[0]).trim(),
-        body?.tanggal !== undefined
-          ? safeStr(body.tanggal).trim()
-          : safeStr(cur[1]).trim(),
-        body?.project_id !== undefined
-          ? safeStr(body.project_id).trim()
-          : safeStr(cur[2]).trim(),
-        body?.nama_item !== undefined
-          ? safeStr(body.nama_item).trim()
-          : safeStr(cur[3]).trim(),
+        body?.tanggal !== undefined ? safeStr(body.tanggal).trim() : safeStr(cur[1]).trim(),
+        body?.project_id !== undefined ? safeStr(body.project_id).trim() : safeStr(cur[2]).trim(),
+        body?.nama_item !== undefined ? safeStr(body.nama_item).trim() : safeStr(cur[3]).trim(),
         validatedQty !== undefined ? validatedQty : toNum(cur[4], 0),
-        body?.satuan !== undefined
-          ? safeStr(body.satuan).trim().toUpperCase()
-          : safeStr(cur[5]).trim(),
-        body?.prioritas !== undefined
-          ? normKey(body.prioritas)
-          : safeStr(cur[6]).trim(),
+        body?.satuan !== undefined ? safeStr(body.satuan).trim().toUpperCase() : safeStr(cur[5]).trim(),
+        body?.prioritas !== undefined ? normKey(body.prioritas) : safeStr(cur[6]).trim(),
         statusToSave,
-        body?.requester !== undefined
-          ? safeStr(body.requester).trim()
-          : safeStr(cur[8]).trim(),
-        body?.tgl_dibutuhkan !== undefined
-          ? safeStr(body.tgl_dibutuhkan).trim()
-          : safeStr(cur[9]).trim(),
-        body?.file_url !== undefined
-          ? safeStr(body.file_url).trim()
-          : safeStr(cur[10]).trim(),
+        body?.requester !== undefined ? safeStr(body.requester).trim() : safeStr(cur[8]).trim(),
+        body?.tgl_dibutuhkan !== undefined ? safeStr(body.tgl_dibutuhkan).trim() : safeStr(cur[9]).trim(),
+        body?.file_url !== undefined ? safeStr(body.file_url).trim() : safeStr(cur[10]).trim(),
         finalNote,
-        body?.kode_item !== undefined
-          ? safeStr(body.kode_item).trim()
-          : safeStr(cur[12]).trim(),
+        body?.kode_item !== undefined ? safeStr(body.kode_item).trim() : safeStr(cur[12]).trim(),
         safeStr(cur[13]).trim() || buildMrLineId(mrId, lineSeq),
-        body?.spesifikasi !== undefined
-          ? safeStr(body.spesifikasi).trim()
-          : safeStr(cur[14]).trim(),
+        body?.spesifikasi !== undefined ? safeStr(body.spesifikasi).trim() : safeStr(cur[14]).trim(),
       ];
 
       await sheets.spreadsheets.values.update({
@@ -1135,10 +895,6 @@ export async function PATCH(req: NextRequest) {
     });
   } catch (err) {
     console.error("MR PATCH ERROR:", err);
-
-    return NextResponse.json(
-      { error: "Gagal mengupdate Material Request." },
-      { status: 500 }
-    );
+    return NextResponse.json({ error: "Gagal mengupdate Material Request." }, { status: 500 });
   }
 }
