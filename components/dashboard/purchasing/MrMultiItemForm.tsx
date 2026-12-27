@@ -255,12 +255,15 @@ export function MrMultiItemForm({
       return;
     }
 
+    const requestId = `${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
+
     setSubmitting(action);
     try {
       const res = await fetch("/api/purchasing/mr", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          request_id: requestId,
           project_id: projectId,
           tanggal,
           prioritas,
@@ -344,7 +347,6 @@ export function MrMultiItemForm({
         </div>
       )}
 
-      {/* Header MR */}
       <div className="grid gap-4 md:grid-cols-3">
         <div className="md:col-span-2 space-y-1.5">
           <div className="flex items-center justify-between gap-2">
@@ -433,7 +435,6 @@ export function MrMultiItemForm({
         </div>
       </div>
 
-      {/* Daftar Item */}
       <div className="space-y-3">
         <div className="flex items-center justify-between">
           <h3 className="text-sm font-bold text-slate-900">
@@ -676,7 +677,6 @@ export function MrMultiItemForm({
         })}
       </div>
 
-      {/* Lampiran & Catatan */}
       <div className="grid gap-4 md:grid-cols-2">
         <div>
           <label className="mb-1 block text-xs font-semibold text-slate-700">
@@ -702,7 +702,6 @@ export function MrMultiItemForm({
         </div>
       </div>
 
-      {/* Footer Actions */}
       <div className="flex flex-wrap items-center justify-end gap-2 border-t border-slate-100 pt-4">
         {onCancel && (
           <button
