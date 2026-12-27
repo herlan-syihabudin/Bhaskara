@@ -30,11 +30,13 @@ import { printMrFormalReport } from "@/lib/purchasing/mrExport";
 type MrItem = {
   rowNumber: number;
   mr_id: string;
+  mr_line_id?: string;
   tanggal: string;
   project_id: string;
   project_name?: string;
   kode_item?: string;
   nama_item: string;
+  spesifikasi?: string;
   qty: string;
   satuan: string;
   prioritas: string;
@@ -49,6 +51,7 @@ type MrItem = {
   qty_requested?: number;
   qty_ordered?: number;
   qty_received?: number;
+  qty_received_verified?: boolean;
   qty_outstanding?: number;
   fulfillment_status?: "OPEN" | "PARTIAL" | "COMPLETE";
   fulfillment_label?: string;
@@ -141,9 +144,7 @@ function statusBadge(status: string) {
     return "bg-sky-50 text-sky-700 ring-1 ring-sky-200";
   }
   if (
-    ["ORDERED", "PO_ISSUED", "PARTIALLY_ORDERED", "PARTIALLY_RECEIVED"].includes(
-      s
-    )
+    ["ORDERED", "PO_ISSUED", "PARTIALLY_ORDERED", "PARTIALLY_RECEIVED"].includes(s)
   ) {
     return "bg-indigo-50 text-indigo-700 ring-1 ring-indigo-200";
   }
@@ -191,7 +192,7 @@ function getFulfillmentInfo(doc: MrDocumentGroup): {
   }
   if (hasPo) {
     return {
-      label: "Dipesan · Menunggu GR",
+      label: "Dipesan · GR Belum Terverifikasi",
       className: "bg-indigo-50 text-indigo-700 ring-1 ring-indigo-200",
       hasPo,
       hasGr,
@@ -219,11 +220,7 @@ function parseDateMs(raw: string): number {
   if (!s) return 0;
   const idMatch = s.match(/^(\d{1,2})[\/-](\d{1,2})[\/-](\d{4})$/);
   if (idMatch) {
-    return Date.UTC(
-      Number(idMatch[3]),
-      Number(idMatch[2]) - 1,
-      Number(idMatch[1])
-    );
+    return Date.UTC(Number(idMatch[3]), Number(idMatch[2]) - 1, Number(idMatch[1]));
   }
   const ms = Date.parse(s);
   return Number.isFinite(ms) ? ms : 0;
@@ -296,9 +293,7 @@ function MaterialRequestContent() {
       }
 
       const list: MrItem[] = Array.isArray(json?.items) ? json.items : [];
-      const projList: string[] = Array.isArray(json?.projects)
-        ? json.projects
-        : [];
+      const projList: string[] = Array.isArray(json?.projects) ? json.projects : [];
 
       setItems(list);
       setSummary((json?.summary as MrSummary | undefined) ?? null);
@@ -312,12 +307,8 @@ function MaterialRequestContent() {
           }));
 
       setProjectCatalog(projCatalog);
-      if (Array.isArray(json?.units) && json.units.length > 0) {
-        setUnits(json.units);
-      }
-      if (Array.isArray(json?.conversions)) {
-        setConversions(json.conversions);
-      }
+      if (Array.isArray(json?.units) && json.units.length > 0) setUnits(json.units);
+      if (Array.isArray(json?.conversions)) setConversions(json.conversions);
 
       if (itemsRes?.ok) {
         const itemsJson = await itemsRes.json().catch(() => null);
@@ -359,24 +350,14 @@ function MaterialRequestContent() {
       } else if (["APPROVED", "READY_FOR_PO"].includes(qStatus)) {
         setActiveView("READY_PO");
       } else if (
-        [
-          "ORDERED",
-          "PO_ISSUED",
-          "PARTIAL",
-          "PARTIALLY_ORDERED",
-          "PARTIALLY_RECEIVED",
-        ].includes(qStatus)
+        ["ORDERED", "PO_ISSUED", "PARTIAL", "PARTIALLY_ORDERED", "PARTIALLY_RECEIVED"].includes(qStatus)
       ) {
         setActiveView("IN_PROCESS");
-      } else if (
-        ["RECEIVED", "CLOSED", "REJECTED", "CANCELLED"].includes(qStatus)
-      ) {
+      } else if (["RECEIVED", "CLOSED", "REJECTED", "CANCELLED"].includes(qStatus)) {
         setActiveView("HISTORY");
       }
     }
-    if (qMrId) {
-      setSearch(qMrId);
-    }
+    if (qMrId) setSearch(qMrId);
   }, [searchParams]);
 
   const mrDocuments = useMemo<MrDocumentGroup[]>(() => {
@@ -428,13 +409,8 @@ function MaterialRequestContent() {
         map.set(id, existing);
       } else {
         existing.items.push(row);
-        existing.max_row_number = Math.max(
-          existing.max_row_number,
-          row.rowNumber || 0
-        );
-        if (noPo && !existing.no_po_list.includes(noPo)) {
-          existing.no_po_list.push(noPo);
-        }
+        existing.max_row_number = Math.max(existing.max_row_number, row.rowNumber || 0);
+        if (noPo && !existing.no_po_list.includes(noPo)) existing.no_po_list.push(noPo);
         if (row.is_overdue) existing.is_overdue = true;
         if (itemPartial) existing.has_partial_item = true;
         if (
@@ -465,9 +441,7 @@ function MaterialRequestContent() {
         const ta = parseDateMs(a.tanggal);
         const tb = parseDateMs(b.tanggal);
         if (tb !== ta) return tb - ta;
-        if (b.max_row_number !== a.max_row_number) {
-          return b.max_row_number - a.max_row_number;
-        }
+        if (b.max_row_number !== a.max_row_number) return b.max_row_number - a.max_row_number;
         return b.mr_id.localeCompare(a.mr_id);
       });
   }, [items]);
@@ -497,12 +471,9 @@ function MaterialRequestContent() {
     };
     for (const doc of mrDocuments) {
       if (TAB_GROUPS.REVIEW.includes(doc.status_baku)) counts.REVIEW++;
-      else if (TAB_GROUPS.READY_PO.includes(doc.status_baku))
-        counts.READY_PO++;
-      else if (TAB_GROUPS.IN_PROCESS.includes(doc.status_baku))
-        counts.IN_PROCESS++;
-      else if (TAB_GROUPS.HISTORY.includes(doc.status_baku))
-        counts.HISTORY++;
+      else if (TAB_GROUPS.READY_PO.includes(doc.status_baku)) counts.READY_PO++;
+      else if (TAB_GROUPS.IN_PROCESS.includes(doc.status_baku)) counts.IN_PROCESS++;
+      else if (TAB_GROUPS.HISTORY.includes(doc.status_baku)) counts.HISTORY++;
 
       if (doc.is_overdue) counts.OVERDUE++;
       if (doc.has_partial_item) counts.PARTIAL++;
@@ -510,22 +481,15 @@ function MaterialRequestContent() {
     return counts;
   }, [mrDocuments]);
 
-  const activeCount =
-    tabCounts.REVIEW + tabCounts.READY_PO + tabCounts.IN_PROCESS;
+  const activeCount = tabCounts.REVIEW + tabCounts.READY_PO + tabCounts.IN_PROCESS;
 
   const poQueueItems = useMemo(() => {
     return items.filter((m) => {
       const st = safeStr(m.status_baku || m.status).toUpperCase();
       const noPo = safeStr(m.no_po).trim();
       const sisa = m.qty_outstanding ?? Number(m.qty ?? 0);
-      const isEligible = [
-        "APPROVED",
-        "PARTIALLY_ORDERED",
-        "PARTIALLY_RECEIVED",
-      ].includes(st);
-      return (
-        isEligible && (!noPo || sisa > 0 || m.fulfillment_status === "PARTIAL")
-      );
+      const isEligible = ["APPROVED", "PARTIALLY_ORDERED", "PARTIALLY_RECEIVED"].includes(st);
+      return isEligible && (!noPo || sisa > 0 || m.fulfillment_status === "PARTIAL");
     });
   }, [items]);
 
@@ -542,17 +506,12 @@ function MaterialRequestContent() {
       ) {
         return false;
       }
-      if (projectFilter !== "ALL" && doc.project_id !== projectFilter)
-        return false;
-      if (requesterFilter !== "ALL" && doc.requester !== requesterFilter) {
-        return false;
-      }
+      if (projectFilter !== "ALL" && doc.project_id !== projectFilter) return false;
+      if (requesterFilter !== "ALL" && doc.requester !== requesterFilter) return false;
       if (dateFrom && doc.tanggal < dateFrom) return false;
       if (dateTo && doc.tanggal > dateTo) return false;
       if (!q) return true;
-      const itemText = doc.items
-        .map((i) => `${i.nama_item} ${i.catatan ?? ""}`)
-        .join(" ");
+      const itemText = doc.items.map((i) => `${i.nama_item} ${i.catatan ?? ""}`).join(" ");
       return [
         doc.mr_id,
         doc.project_id,
@@ -565,15 +524,7 @@ function MaterialRequestContent() {
         .toLowerCase()
         .includes(q);
     });
-  }, [
-    mrDocuments,
-    activeView,
-    projectFilter,
-    requesterFilter,
-    dateFrom,
-    dateTo,
-    search,
-  ]);
+  }, [mrDocuments, activeView, projectFilter, requesterFilter, dateFrom, dateTo, search]);
 
   const filteredFlatItems = useMemo(
     () => filteredDocs.flatMap((d) => d.items),
@@ -589,15 +540,7 @@ function MaterialRequestContent() {
 
   useEffect(() => {
     setPage(1);
-  }, [
-    activeView,
-    projectFilter,
-    requesterFilter,
-    dateFrom,
-    dateTo,
-    search,
-    pageSize,
-  ]);
+  }, [activeView, projectFilter, requesterFilter, dateFrom, dateTo, search, pageSize]);
 
   function handleExportCsv() {
     exportToCsv({
@@ -607,16 +550,14 @@ function MaterialRequestContent() {
       rows: filteredFlatItems,
       columns: [
         { header: "No. MR", value: (m) => m.mr_id },
+        { header: "Line ID", value: (m) => m.mr_line_id || "" },
         { header: "Tanggal", value: (m) => m.tanggal },
         { header: "Kode Proyek", value: (m) => m.project_id },
         { header: "Nama Proyek", value: (m) => m.project_name || "" },
         { header: "Nama Item", value: (m) => m.nama_item },
         { header: "Qty", value: (m) => m.qty },
         { header: "Satuan", value: (m) => m.satuan },
-        {
-          header: "Tgl Dibutuhkan",
-          value: (m) => m.tgl_dibutuhkan || m.need_by_date || "",
-        },
+        { header: "Tgl Dibutuhkan", value: (m) => m.tgl_dibutuhkan || m.need_by_date || "" },
         { header: "Prioritas", value: (m) => m.prioritas },
         { header: "Status", value: (m) => m.status_baku || m.status },
         { header: "Requester", value: (m) => m.requester || "" },
@@ -683,6 +624,7 @@ function MaterialRequestContent() {
           body: JSON.stringify({
             rowNumber: row.rowNumber,
             mr_id: row.mr_id,
+            mr_line_id: row.mr_line_id || undefined,
             action,
             actor: actor.trim(),
             note: reviewNote.trim(),
@@ -692,9 +634,7 @@ function MaterialRequestContent() {
         });
         const json = await res.json().catch(() => ({}));
         if (!res.ok) {
-          throw new Error(
-            safeStr(json?.error) || "Gagal memperbarui status MR."
-          );
+          throw new Error(safeStr(json?.error) || "Gagal memperbarui status MR.");
         }
       }
       setDetailDoc(null);
@@ -702,9 +642,7 @@ function MaterialRequestContent() {
       setAllowEmptyNeedBy(false);
       await loadData();
     } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Gagal memproses approval."
-      );
+      setError(err instanceof Error ? err.message : "Gagal memproses approval.");
     } finally {
       setUpdatingStatus(false);
     }
@@ -716,16 +654,8 @@ function MaterialRequestContent() {
     { key: "READY_PO", label: "Siap PO", count: tabCounts.READY_PO },
     { key: "IN_PROCESS", label: "Dalam Proses", count: tabCounts.IN_PROCESS },
     { key: "HISTORY", label: "Riwayat", count: tabCounts.HISTORY },
-    {
-      key: "OVERDUE",
-      label: "Overdue",
-      count: summary?.overdue ?? tabCounts.OVERDUE,
-    },
-    {
-      key: "PARTIAL",
-      label: "Parsial",
-      count: summary?.partial ?? tabCounts.PARTIAL,
-    },
+    { key: "OVERDUE", label: "Overdue", count: summary?.overdue ?? tabCounts.OVERDUE },
+    { key: "PARTIAL", label: "Parsial", count: summary?.partial ?? tabCounts.PARTIAL },
   ];
 
   const detailFulfillment = detailDoc ? getFulfillmentInfo(detailDoc) : null;
@@ -746,8 +676,7 @@ function MaterialRequestContent() {
             Material Request (MR)
           </h1>
           <p className="text-sm text-slate-500">
-            {mrDocuments.length} dokumen MR · {items.length} baris item · MR
-            Aktif: {activeCount} · Riwayat: {tabCounts.HISTORY}
+            {mrDocuments.length} dokumen MR · {items.length} baris item · MR Aktif: {activeCount} · Riwayat: {tabCounts.HISTORY}
           </p>
         </div>
 
@@ -786,9 +715,7 @@ function MaterialRequestContent() {
             disabled={loading}
             className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
           >
-            <RefreshCw
-              className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`}
-            />
+            <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
             Refresh
           </button>
           <button
@@ -816,32 +743,13 @@ function MaterialRequestContent() {
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
         {[
-          {
-            label: "Total Dokumen MR",
-            value: tabCounts.ALL,
-            color: "text-slate-900",
-          },
-          {
-            label: "Perlu Review",
-            value: tabCounts.REVIEW,
-            color: "text-amber-700",
-          },
+          { label: "Total Dokumen MR", value: tabCounts.ALL, color: "text-slate-900" },
+          { label: "Perlu Review", value: tabCounts.REVIEW, color: "text-amber-700" },
           { label: "Siap PO", value: tabCounts.READY_PO, color: "text-sky-700" },
-          {
-            label: "Dalam Proses",
-            value: tabCounts.IN_PROCESS,
-            color: "text-indigo-700",
-          },
-          {
-            label: "Riwayat Selesai",
-            value: tabCounts.HISTORY,
-            color: "text-emerald-700",
-          },
+          { label: "Dalam Proses", value: tabCounts.IN_PROCESS, color: "text-indigo-700" },
+          { label: "Riwayat Selesai", value: tabCounts.HISTORY, color: "text-emerald-700" },
         ].map((stat) => (
-          <div
-            key={stat.label}
-            className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"
-          >
+          <div key={stat.label} className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
             <p className="text-xs font-medium text-slate-500">{stat.label}</p>
             <p className={`mt-1 text-2xl font-bold tabular-nums ${stat.color}`}>
               {loading ? "—" : stat.value}
@@ -855,7 +763,6 @@ function MaterialRequestContent() {
           const active = activeView === t.key;
           const isOverdue = t.key === "OVERDUE";
           const isPartial = t.key === "PARTIAL";
-
           const btnClass = active
             ? isOverdue
               ? "border-rose-600 bg-rose-600 text-white"
@@ -877,11 +784,7 @@ function MaterialRequestContent() {
               className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-semibold transition ${btnClass}`}
             >
               {t.label}
-              <span
-                className={`rounded-full px-1.5 py-0.5 text-[10px] tabular-nums ${
-                  active ? "bg-white/20 text-white" : "bg-black/5 text-current"
-                }`}
-              >
+              <span className={`rounded-full px-1.5 py-0.5 text-[10px] tabular-nums ${active ? "bg-white/20 text-white" : "bg-black/5 text-current"}`}>
                 {t.count}
               </span>
             </button>
@@ -900,44 +803,20 @@ function MaterialRequestContent() {
             className="h-9 w-full rounded-xl border border-slate-200 pl-9 pr-3 text-sm outline-none focus:border-indigo-500"
           />
         </div>
-        <select
-          value={projectFilter}
-          onChange={(e) => setProjectFilter(e.target.value)}
-          className="h-9 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700"
-        >
+        <select value={projectFilter} onChange={(e) => setProjectFilter(e.target.value)} className="h-9 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700">
           <option value="ALL">Semua Proyek</option>
           {projects.map((p) => (
-            <option key={p} value={p}>
-              {p}
-            </option>
+            <option key={p} value={p}>{p}</option>
           ))}
         </select>
-        <select
-          value={requesterFilter}
-          onChange={(e) => setRequesterFilter(e.target.value)}
-          className="h-9 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700"
-        >
+        <select value={requesterFilter} onChange={(e) => setRequesterFilter(e.target.value)} className="h-9 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700">
           <option value="ALL">Semua Requester</option>
           {requesterOptions.map((r) => (
-            <option key={r} value={r}>
-              {r}
-            </option>
+            <option key={r} value={r}>{r}</option>
           ))}
         </select>
-        <input
-          type="date"
-          value={dateFrom}
-          onChange={(e) => setDateFrom(e.target.value)}
-          className="h-9 rounded-xl border border-slate-200 px-2.5 text-xs text-slate-700"
-          title="Dari tanggal"
-        />
-        <input
-          type="date"
-          value={dateTo}
-          onChange={(e) => setDateTo(e.target.value)}
-          className="h-9 rounded-xl border border-slate-200 px-2.5 text-xs text-slate-700"
-          title="Sampai tanggal"
-        />
+        <input type="date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} className="h-9 rounded-xl border border-slate-200 px-2.5 text-xs text-slate-700" title="Dari tanggal" />
+        <input type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)} className="h-9 rounded-xl border border-slate-200 px-2.5 text-xs text-slate-700" title="Sampai tanggal" />
       </div>
 
       <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
@@ -951,32 +830,16 @@ function MaterialRequestContent() {
                 <th className="px-4 py-3">Ringkasan Item &amp; Satuan</th>
                 <th className="px-4 py-3 text-center">Prioritas</th>
                 <th className="px-4 py-3">Requester</th>
-                <th className="px-4 py-3 text-center">
-                  Approval &amp; Pemenuhan
-                </th>
+                <th className="px-4 py-3 text-center">Approval &amp; Pemenuhan</th>
                 <th className="px-4 py-3">No. PO</th>
                 <th className="px-4 py-3 text-center">Aksi</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {loading ? (
-                <tr>
-                  <td
-                    colSpan={9}
-                    className="px-5 py-10 text-center text-slate-400"
-                  >
-                    Memuat dokumen Material Request...
-                  </td>
-                </tr>
+                <tr><td colSpan={9} className="px-5 py-10 text-center text-slate-400">Memuat dokumen Material Request...</td></tr>
               ) : pagedDocs.length === 0 ? (
-                <tr>
-                  <td
-                    colSpan={9}
-                    className="px-5 py-10 text-center text-slate-400"
-                  >
-                    Tidak ada dokumen MR yang cocok.
-                  </td>
-                </tr>
+                <tr><td colSpan={9} className="px-5 py-10 text-center text-slate-400">Tidak ada dokumen MR yang cocok.</td></tr>
               ) : (
                 pagedDocs.map((doc) => {
                   const firstItem = doc.items[0];
@@ -984,25 +847,15 @@ function MaterialRequestContent() {
                   const canReview = TAB_GROUPS.REVIEW.includes(doc.status_baku);
                   const noPoText = doc.no_po_list.join(", ");
                   const fulfillment = getFulfillmentInfo(doc);
-                  const isBackfillDoc = doc.items.some(
-                    (i) => i.source_type === "BACKFILL"
-                  );
+                  const isBackfillDoc = doc.items.some((i) => i.source_type === "BACKFILL");
 
                   return (
                     <tr key={doc.mr_id} className="hover:bg-slate-50/70">
-                      <td className="whitespace-nowrap px-4 py-3 font-mono text-xs font-semibold text-slate-900">
-                        {doc.mr_id}
-                      </td>
-                      <td className="whitespace-nowrap px-4 py-3 text-xs text-slate-600">
-                        {doc.tanggal || "—"}
-                      </td>
+                      <td className="whitespace-nowrap px-4 py-3 font-mono text-xs font-semibold text-slate-900">{doc.mr_id}</td>
+                      <td className="whitespace-nowrap px-4 py-3 text-xs text-slate-600">{doc.tanggal || "—"}</td>
                       <td className="px-4 py-3 text-xs font-medium text-slate-800">
                         <div>{doc.project_id || "—"}</div>
-                        {doc.project_name && (
-                          <div className="text-[11px] font-normal text-slate-500">
-                            {doc.project_name}
-                          </div>
-                        )}
+                        {doc.project_name && <div className="text-[11px] font-normal text-slate-500">{doc.project_name}</div>}
                       </td>
                       <td className="px-4 py-3 text-xs text-slate-900">
                         <div className="font-semibold">
@@ -1015,39 +868,23 @@ function MaterialRequestContent() {
                         </div>
                         <div className="mt-1 flex flex-wrap gap-1.5">
                           {doc.by_unit.map((u) => (
-                            <span
-                              key={u.unit}
-                              className="rounded-md bg-slate-100 px-2 py-0.5 text-[10px] text-slate-700 tabular-nums"
-                            >
-                              {formatQty(u.requested)} {u.unit} · PO{" "}
-                              {formatQty(u.ordered)} · GR {formatQty(u.received)}
+                            <span key={u.unit} className="rounded-md bg-slate-100 px-2 py-0.5 text-[10px] text-slate-700 tabular-nums">
+                              {formatQty(u.requested)} {u.unit} · PO {formatQty(u.ordered)} · GR {formatQty(u.received)}
                             </span>
                           ))}
                         </div>
                       </td>
-                      <td className="whitespace-nowrap px-4 py-3 text-center text-xs font-semibold text-slate-600">
-                        {doc.prioritas}
-                      </td>
+                      <td className="whitespace-nowrap px-4 py-3 text-center text-xs font-semibold text-slate-600">{doc.prioritas}</td>
                       <td className="whitespace-nowrap px-4 py-3 text-xs text-slate-600">
                         <div>{doc.requester || "—"}</div>
-                        {doc.tgl_dibutuhkan && (
-                          <div className="text-[11px] text-slate-400">
-                            Butuh: {doc.tgl_dibutuhkan}
-                          </div>
-                        )}
+                        {doc.tgl_dibutuhkan && <div className="text-[11px] text-slate-400">Butuh: {doc.tgl_dibutuhkan}</div>}
                       </td>
                       <td className="whitespace-nowrap px-4 py-3 text-center">
                         <div className="flex flex-col items-center gap-1">
-                          <span
-                            className={`inline-flex rounded-full px-2.5 py-0.5 text-[10px] font-semibold ${statusBadge(
-                              doc.status_baku
-                            )}`}
-                          >
+                          <span className={`inline-flex rounded-full px-2.5 py-0.5 text-[10px] font-semibold ${statusBadge(doc.status_baku)}`}>
                             {doc.status_baku || "PENDING_REVIEW"}
                           </span>
-                          <span
-                            className={`inline-flex rounded-full px-2 py-0.5 text-[10px] font-medium ${fulfillment.className}`}
-                          >
+                          <span className={`inline-flex rounded-full px-2 py-0.5 text-[10px] font-medium ${fulfillment.className}`}>
                             {fulfillment.label}
                           </span>
                           {isBackfillDoc && (
@@ -1055,19 +892,11 @@ function MaterialRequestContent() {
                               BACKFILL
                             </span>
                           )}
-                          {doc.is_overdue && (
-                            <span className="text-[10px] font-semibold text-rose-600">
-                              OVERDUE
-                            </span>
-                          )}
+                          {doc.is_overdue && <span className="text-[10px] font-semibold text-rose-600">OVERDUE</span>}
                         </div>
                       </td>
                       <td className="px-4 py-3 font-mono text-xs text-slate-700">
-                        {noPoText || (
-                          <span className="font-sans text-slate-400">
-                            Belum ada PO
-                          </span>
-                        )}
+                        {noPoText || <span className="font-sans text-slate-400">Belum ada PO</span>}
                       </td>
                       <td className="whitespace-nowrap px-4 py-3 text-center">
                         <button
@@ -1094,43 +923,18 @@ function MaterialRequestContent() {
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 bg-slate-50/60 px-4 py-3 text-xs text-slate-600">
           <div className="flex items-center gap-2">
             <span>
-              Menampilkan{" "}
-              {pagedDocs.length === 0 ? 0 : (safePage - 1) * pageSize + 1}–
-              {(safePage - 1) * pageSize + pagedDocs.length} dari{" "}
-              {filteredDocs.length} dokumen MR
+              Menampilkan {pagedDocs.length === 0 ? 0 : (safePage - 1) * pageSize + 1}–{(safePage - 1) * pageSize + pagedDocs.length} dari {filteredDocs.length} dokumen MR
             </span>
-            <select
-              value={pageSize}
-              onChange={(e) => setPageSize(Number(e.target.value))}
-              className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs font-semibold text-slate-700"
-            >
+            <select value={pageSize} onChange={(e) => setPageSize(Number(e.target.value))} className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs font-semibold text-slate-700">
               {[20, 50, 100].map((n) => (
-                <option key={n} value={n}>
-                  {n} / halaman
-                </option>
+                <option key={n} value={n}>{n} / halaman</option>
               ))}
             </select>
           </div>
           <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              disabled={safePage <= 1}
-              onClick={() => setPage((p) => Math.max(1, p - 1))}
-              className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 font-semibold disabled:opacity-40"
-            >
-              Prev
-            </button>
-            <span className="px-2 font-semibold text-slate-800">
-              Halaman {safePage} dari {totalPages}
-            </span>
-            <button
-              type="button"
-              disabled={safePage >= totalPages}
-              onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-              className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 font-semibold disabled:opacity-40"
-            >
-              Next
-            </button>
+            <button type="button" disabled={safePage <= 1} onClick={() => setPage((p) => Math.max(1, p - 1))} className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 font-semibold disabled:opacity-40">Prev</button>
+            <span className="px-2 font-semibold text-slate-800">Halaman {safePage} dari {totalPages}</span>
+            <button type="button" disabled={safePage >= totalPages} onClick={() => setPage((p) => Math.min(totalPages, p + 1))} className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 font-semibold disabled:opacity-40">Next</button>
           </div>
         </div>
       </div>
@@ -1140,28 +944,14 @@ function MaterialRequestContent() {
           <div className="flex max-h-[85vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xl">
             <div className="flex items-center justify-between border-b border-slate-100 px-6 py-4">
               <div>
-                <h2 className="text-lg font-bold text-slate-900">
-                  Informasi Antrean PO
-                </h2>
-                <p className="text-xs text-slate-500">
-                  {poQueueItems.length} baris siap/sedang diproses ke PO (tanpa
-                  informasi harga).
-                </p>
+                <h2 className="text-lg font-bold text-slate-900">Informasi Antrean PO</h2>
+                <p className="text-xs text-slate-500">{poQueueItems.length} baris siap/sedang diproses ke PO (tanpa informasi harga).</p>
               </div>
-              <button
-                type="button"
-                onClick={() => setPoQueueOpen(false)}
-                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
-              >
-                <X className="h-5 w-5" />
-              </button>
+              <button type="button" onClick={() => setPoQueueOpen(false)} className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"><X className="h-5 w-5" /></button>
             </div>
-
             <div className="overflow-y-auto p-6">
               {poQueueItems.length === 0 ? (
-                <div className="rounded-xl border border-dashed border-slate-200 py-10 text-center text-sm text-slate-400">
-                  Tidak ada MR dalam antrean PO saat ini.
-                </div>
+                <div className="rounded-xl border border-dashed border-slate-200 py-10 text-center text-sm text-slate-400">Tidak ada MR dalam antrean PO saat ini.</div>
               ) : (
                 <div className="overflow-x-auto rounded-xl border border-slate-200">
                   <table className="w-full min-w-[720px] border-collapse text-left text-xs">
@@ -1171,9 +961,7 @@ function MaterialRequestContent() {
                         <th className="px-3.5 py-2.5">Proyek</th>
                         <th className="px-3.5 py-2.5">Item</th>
                         <th className="px-3.5 py-2.5 text-right">Qty MR</th>
-                        <th className="px-3.5 py-2.5 text-right">
-                          Sisa Belum PO/GR
-                        </th>
+                        <th className="px-3.5 py-2.5 text-right">Sisa Belum PO/GR</th>
                         <th className="px-3.5 py-2.5">No. PO</th>
                         <th className="px-3.5 py-2.5 text-center">Status</th>
                       </tr>
@@ -1187,54 +975,26 @@ function MaterialRequestContent() {
                           ? "Belum Ada PO"
                           : m.po_qty_unlinked
                             ? "PO Terbit (Qty Unlinked)"
-                            : qtyOrdered > 0 &&
-                                Number(m.qty_received ?? 0) === 0
-                              ? "PO Terbit (GR 0)"
+                            : qtyOrdered > 0 && Number(m.qty_received ?? 0) === 0
+                              ? "PO Terbit (GR Belum Terverifikasi)"
                               : "Parsial";
                         const queueBadge = !hasPo
                           ? "bg-amber-50 text-amber-800 ring-1 ring-amber-200"
                           : m.po_qty_unlinked
                             ? "bg-rose-50 text-rose-700 ring-1 ring-rose-200"
                             : "bg-indigo-50 text-indigo-700 ring-1 ring-indigo-200";
-
                         return (
-                          <tr
-                            key={`q-${m.rowNumber}-${m.mr_id}`}
-                            className="hover:bg-slate-50/70"
-                          >
-                            <td className="whitespace-nowrap px-3.5 py-2.5 font-mono font-semibold text-slate-900">
-                              {m.mr_id}
-                            </td>
+                          <tr key={`q-${m.rowNumber}-${m.mr_id}`} className="hover:bg-slate-50/70">
+                            <td className="whitespace-nowrap px-3.5 py-2.5 font-mono font-semibold text-slate-900">{m.mr_id}</td>
                             <td className="px-3.5 py-2.5 text-slate-700">
-                              <div className="font-semibold">
-                                {m.project_id}
-                              </div>
-                              {m.project_name && (
-                                <div className="text-[11px] text-slate-500">
-                                  {m.project_name}
-                                </div>
-                              )}
+                              <div className="font-semibold">{m.project_id}</div>
+                              {m.project_name && <div className="text-[11px] text-slate-500">{m.project_name}</div>}
                             </td>
-                            <td className="px-3.5 py-2.5 text-slate-900">
-                              {m.nama_item}
-                            </td>
-                            <td className="whitespace-nowrap px-3.5 py-2.5 text-right tabular-nums text-slate-700">
-                              {formatQty(m.qty)} {m.satuan.toUpperCase()}
-                            </td>
-                            <td className="whitespace-nowrap px-3.5 py-2.5 text-right font-semibold tabular-nums text-indigo-700">
-                              {formatQty(m.qty_outstanding ?? m.qty)}{" "}
-                              {m.satuan.toUpperCase()}
-                            </td>
-                            <td className="whitespace-nowrap px-3.5 py-2.5 font-mono text-slate-600">
-                              {noPo || "Belum terbit"}
-                            </td>
-                            <td className="whitespace-nowrap px-3.5 py-2.5 text-center">
-                              <span
-                                className={`inline-flex rounded-full px-2 py-0.5 text-[10px] font-semibold ${queueBadge}`}
-                              >
-                                {queueLabel}
-                              </span>
-                            </td>
+                            <td className="px-3.5 py-2.5 text-slate-900">{m.nama_item}</td>
+                            <td className="whitespace-nowrap px-3.5 py-2.5 text-right tabular-nums text-slate-700">{formatQty(m.qty)} {m.satuan.toUpperCase()}</td>
+                            <td className="whitespace-nowrap px-3.5 py-2.5 text-right font-semibold tabular-nums text-indigo-700">{formatQty(m.qty_outstanding ?? m.qty)} {m.satuan.toUpperCase()}</td>
+                            <td className="whitespace-nowrap px-3.5 py-2.5 font-mono text-slate-600">{noPo || "Belum terbit"}</td>
+                            <td className="whitespace-nowrap px-3.5 py-2.5 text-center"><span className={`inline-flex rounded-full px-2 py-0.5 text-[10px] font-semibold ${queueBadge}`}>{queueLabel}</span></td>
                           </tr>
                         );
                       })}
@@ -1243,19 +1003,9 @@ function MaterialRequestContent() {
                 </div>
               )}
             </div>
-
             <div className="flex items-center justify-between border-t border-slate-100 bg-slate-50/60 px-6 py-3 text-xs">
-              <span className="text-slate-500">
-                Mode informasi saja — penerbitan PO &amp; harga dikelola di modul
-                PO.
-              </span>
-              <button
-                type="button"
-                onClick={() => setPoQueueOpen(false)}
-                className="rounded-xl border border-slate-200 bg-white px-3.5 py-1.5 font-semibold text-slate-700 hover:bg-slate-50"
-              >
-                Tutup
-              </button>
+              <span className="text-slate-500">Mode informasi saja — penerbitan PO &amp; harga dikelola di modul PO.</span>
+              <button type="button" onClick={() => setPoQueueOpen(false)} className="rounded-xl border border-slate-200 bg-white px-3.5 py-1.5 font-semibold text-slate-700 hover:bg-slate-50">Tutup</button>
             </div>
           </div>
         </div>
@@ -1265,9 +1015,7 @@ function MaterialRequestContent() {
         <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/50 p-4 backdrop-blur-[1px]">
           <div className="my-6 w-full max-w-4xl">
             {formError && (
-              <div className="mb-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-2.5 text-xs font-medium text-rose-800">
-                {formError}
-              </div>
+              <div className="mb-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-2.5 text-xs font-medium text-rose-800">{formError}</div>
             )}
             <MrMultiItemForm
               projects={projectCatalog}
@@ -1300,71 +1048,34 @@ function MaterialRequestContent() {
             <div className="flex items-start justify-between gap-3 border-b border-slate-100 px-6 py-4">
               <div>
                 <div className="flex flex-wrap items-center gap-2">
-                  <h2 className="text-lg font-bold text-slate-900">
-                    {detailDoc.mr_id}
-                  </h2>
-                  <span
-                    className={`rounded-full px-2.5 py-0.5 text-[10px] font-semibold ${statusBadge(
-                      detailDoc.status_baku
-                    )}`}
-                  >
-                    {detailDoc.status_baku}
-                  </span>
-                  <span
-                    className={`rounded-full px-2.5 py-0.5 text-[10px] font-medium ${detailFulfillment.className}`}
-                  >
-                    {detailFulfillment.label}
-                  </span>
+                  <h2 className="text-lg font-bold text-slate-900">{detailDoc.mr_id}</h2>
+                  <span className={`rounded-full px-2.5 py-0.5 text-[10px] font-semibold ${statusBadge(detailDoc.status_baku)}`}>{detailDoc.status_baku}</span>
+                  <span className={`rounded-full px-2.5 py-0.5 text-[10px] font-medium ${detailFulfillment.className}`}>{detailFulfillment.label}</span>
                 </div>
                 <p className="mt-1 text-xs text-slate-500">
-                  {detailDoc.project_id}
-                  {detailDoc.project_name ? ` — ${detailDoc.project_name}` : ""}{" "}
-                  · {detailDoc.tanggal || "—"} · {detailDoc.items.length} item
+                  {detailDoc.project_id}{detailDoc.project_name ? ` — ${detailDoc.project_name}` : ""} · {detailDoc.tanggal || "—"} · {detailDoc.items.length} item
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={() => setDetailDoc(null)}
-                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
-              >
-                <X className="h-5 w-5" />
-              </button>
+              <button type="button" onClick={() => setDetailDoc(null)} className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"><X className="h-5 w-5" /></button>
             </div>
 
             <div className="space-y-5 overflow-y-auto px-6 py-4 text-xs">
               <div className="grid gap-2.5 sm:grid-cols-3">
                 {detailDoc.by_unit.map((u) => (
-                  <div
-                    key={u.unit}
-                    className="rounded-xl border border-slate-200 bg-slate-50 p-3"
-                  >
-                    <div className="text-[10px] font-semibold uppercase text-slate-500">
-                      Satuan {u.unit}
-                    </div>
+                  <div key={u.unit} className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+                    <div className="text-[10px] font-semibold uppercase text-slate-500">Satuan {u.unit}</div>
                     <div className="mt-1.5 grid grid-cols-3 gap-1 text-center">
                       <div>
-                        <div className="text-sm font-bold text-slate-900 tabular-nums">
-                          {formatQty(u.requested)}
-                        </div>
-                        <div className="text-[10px] text-slate-500">
-                          Diminta
-                        </div>
+                        <div className="text-sm font-bold text-slate-900 tabular-nums">{formatQty(u.requested)}</div>
+                        <div className="text-[10px] text-slate-500">Diminta</div>
                       </div>
                       <div>
-                        <div className="text-sm font-bold text-indigo-700 tabular-nums">
-                          {formatQty(u.ordered)}
-                        </div>
-                        <div className="text-[10px] text-slate-500">
-                          Dipesan
-                        </div>
+                        <div className="text-sm font-bold text-indigo-700 tabular-nums">{formatQty(u.ordered)}</div>
+                        <div className="text-[10px] text-slate-500">Dipesan</div>
                       </div>
                       <div>
-                        <div className="text-sm font-bold text-emerald-700 tabular-nums">
-                          {formatQty(u.received)}
-                        </div>
-                        <div className="text-[10px] text-slate-500">
-                          Diterima
-                        </div>
+                        <div className="text-sm font-bold text-emerald-700 tabular-nums">{formatQty(u.received)}</div>
+                        <div className="text-[10px] text-slate-500">Diterima</div>
                       </div>
                     </div>
                   </div>
@@ -1374,15 +1085,11 @@ function MaterialRequestContent() {
               <div className="grid grid-cols-2 gap-3 rounded-xl bg-slate-50 p-3.5">
                 <div>
                   <span className="text-slate-500">Requester:</span>{" "}
-                  <span className="font-medium text-slate-800">
-                    {detailDoc.requester || "—"}
-                  </span>
+                  <span className="font-medium text-slate-800">{detailDoc.requester || "—"}</span>
                 </div>
                 <div>
                   <span className="text-slate-500">No. PO:</span>{" "}
-                  <span className="font-mono text-slate-800">
-                    {detailDoc.no_po_list.join(", ") || "Belum ada PO"}
-                  </span>
+                  <span className="font-mono text-slate-800">{detailDoc.no_po_list.join(", ") || "Belum ada PO"}</span>
                 </div>
               </div>
 
@@ -1399,52 +1106,35 @@ function MaterialRequestContent() {
                   </thead>
                   <tbody className="divide-y divide-slate-100">
                     {detailDoc.items.map((it) => {
-                      const needBy =
-                        it.tgl_dibutuhkan || it.need_by_date || "—";
+                      const needBy = it.tgl_dibutuhkan || it.need_by_date || "—";
                       const req = Number(it.qty_requested ?? it.qty ?? 0) || 0;
                       const rec = Number(it.qty_received ?? 0) || 0;
-                      const pct =
-                        req > 0
-                          ? Math.min(100, Math.round((rec / req) * 100))
-                          : 0;
+                      const pct = req > 0 ? Math.min(100, Math.round((rec / req) * 100)) : 0;
                       return (
-                        <tr key={`${it.rowNumber}-${it.nama_item}`}>
+                        <tr key={`${it.rowNumber}-${it.mr_line_id || it.nama_item}`}>
                           <td className="px-3 py-2 font-medium text-slate-900">
                             <div>{it.nama_item}</div>
+                            {it.mr_line_id && (
+                              <div className="font-mono text-[10px] text-slate-400">{it.mr_line_id}</div>
+                            )}
                             <div className="mt-1 flex items-center gap-2">
                               <div className="h-1.5 w-20 overflow-hidden rounded-full bg-slate-100">
-                                <div
-                                  className="h-full bg-emerald-500"
-                                  style={{ width: `${pct}%` }}
-                                />
+                                <div className="h-full bg-emerald-500" style={{ width: `${pct}%` }} />
                               </div>
                               <span className="text-[10px] text-slate-500 tabular-nums">
-                                GR {pct}%
+                                {it.qty_received_verified === false ? "GR belum terverifikasi/baris" : `GR ${pct}%`}
                               </span>
                             </div>
                             {it.file_url && (
-                              <a
-                                href={it.file_url}
-                                target="_blank"
-                                rel="noreferrer"
-                                className="mt-0.5 inline-flex items-center gap-0.5 text-[10px] text-indigo-600 hover:underline"
-                              >
+                              <a href={it.file_url} target="_blank" rel="noreferrer" className="mt-0.5 inline-flex items-center gap-0.5 text-[10px] text-indigo-600 hover:underline">
                                 Lampiran <ExternalLink className="h-3 w-3" />
                               </a>
                             )}
                           </td>
-                          <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums">
-                            {formatQty(it.qty)} {it.satuan}
-                          </td>
-                          <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums text-slate-600">
-                            {it.qty_ordered ?? 0} / {it.qty_received ?? 0}
-                          </td>
-                          <td className="whitespace-nowrap px-3 py-2 text-center text-slate-700">
-                            {needBy}
-                          </td>
-                          <td className="px-3 py-2 text-slate-600">
-                            {it.catatan || "—"}
-                          </td>
+                          <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums">{formatQty(it.qty)} {it.satuan}</td>
+                          <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums text-slate-600">{it.qty_ordered ?? 0} / {it.qty_received ?? 0}</td>
+                          <td className="whitespace-nowrap px-3 py-2 text-center text-slate-700">{needBy}</td>
+                          <td className="px-3 py-2 text-slate-600">{it.catatan || "—"}</td>
                         </tr>
                       );
                     })}
@@ -1452,140 +1142,19 @@ function MaterialRequestContent() {
                 </table>
               </div>
 
-              <div className="rounded-xl border border-slate-200 p-4">
-                <h3 className="mb-3 text-xs font-bold uppercase tracking-wider text-slate-700">
-                  Riwayat Pemenuhan
-                </h3>
-                <ol className="space-y-2.5">
-                  <li className="flex items-start gap-2.5">
-                    <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-slate-900 text-[10px] font-bold text-white">
-                      1
-                    </span>
-                    <div>
-                      <div className="font-semibold text-slate-900">
-                        MR diajukan
-                      </div>
-                      <div className="text-slate-500">
-                        {detailDoc.items.length} baris item diminta oleh{" "}
-                        {detailDoc.requester || "requester"}
-                      </div>
-                    </div>
-                  </li>
-                  <li className="flex items-start gap-2.5">
-                    <span
-                      className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] font-bold ${
-                        [
-                          "APPROVED",
-                          "ORDERED",
-                          "PO_ISSUED",
-                          "PARTIALLY_ORDERED",
-                          "PARTIALLY_RECEIVED",
-                          "RECEIVED",
-                          "CLOSED",
-                        ].includes(detailDoc.status_baku)
-                          ? "bg-sky-600 text-white"
-                          : "bg-slate-200 text-slate-600"
-                      }`}
-                    >
-                      2
-                    </span>
-                    <div>
-                      <div className="font-semibold text-slate-900">
-                        {detailDoc.status_baku === "REJECTED"
-                          ? "MR ditolak"
-                          : "MR disetujui"}
-                      </div>
-                      <div className="text-slate-500">
-                        {detailDoc.status_baku === "REJECTED"
-                          ? "Permintaan dihentikan pada tahap review"
-                          : TAB_GROUPS.REVIEW.includes(detailDoc.status_baku)
-                            ? "Menunggu proses approval"
-                            : "Siap/sedang diproses Purchasing"}
-                      </div>
-                    </div>
-                  </li>
-                  <li className="flex items-start gap-2.5">
-                    <span
-                      className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] font-bold ${
-                        detailFulfillment.hasPo
-                          ? "bg-indigo-600 text-white"
-                          : "bg-slate-200 text-slate-600"
-                      }`}
-                    >
-                      3
-                    </span>
-                    <div>
-                      <div className="font-semibold text-slate-900">
-                        PO diterbitkan
-                      </div>
-                      <div className="text-slate-500">
-                        {detailFulfillment.hasPo
-                          ? `Ref: ${detailDoc.no_po_list.join(", ") || "PO tercatat"}`
-                          : "Belum ada PO terbit"}
-                      </div>
-                    </div>
-                  </li>
-                  <li className="flex items-start gap-2.5">
-                    <span
-                      className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] font-bold ${
-                        detailFulfillment.isComplete
-                          ? "bg-emerald-600 text-white"
-                          : detailFulfillment.hasGr
-                            ? "bg-amber-500 text-white"
-                            : "bg-slate-200 text-slate-600"
-                      }`}
-                    >
-                      4
-                    </span>
-                    <div>
-                      <div className="font-semibold text-slate-900">
-                        {detailFulfillment.label}
-                      </div>
-                      <div className="text-slate-500">
-                        {detailFulfillment.isComplete
-                          ? "Seluruh kuantitas telah diterima di GR"
-                          : detailFulfillment.hasGr
-                            ? "Sebagian barang sudah masuk GR, sisa masih ditunggu"
-                            : "GR belum tercatat"}
-                      </div>
-                    </div>
-                  </li>
-                </ol>
-              </div>
-
               {TAB_GROUPS.REVIEW.includes(detailDoc.status_baku) && (
                 <div className="space-y-3 border-t border-slate-100 pt-3">
                   <div>
-                    <label className="mb-1 block font-semibold text-slate-700">
-                      Nama Approver *
-                    </label>
-                    <input
-                      value={actor}
-                      onChange={(e) => setActor(e.target.value)}
-                      placeholder="Masukkan nama approver"
-                      className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none focus:border-indigo-500"
-                    />
+                    <label className="mb-1 block font-semibold text-slate-700">Nama Approver *</label>
+                    <input value={actor} onChange={(e) => setActor(e.target.value)} placeholder="Masukkan nama approver" className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none focus:border-indigo-500" />
                   </div>
                   <div>
-                    <label className="mb-1 block font-semibold text-slate-700">
-                      Catatan Review / Alasan Penolakan
-                    </label>
-                    <textarea
-                      rows={2}
-                      value={reviewNote}
-                      onChange={(e) => setReviewNote(e.target.value)}
-                      placeholder="Wajib diisi jika menolak MR"
-                      className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none focus:border-indigo-500"
-                    />
+                    <label className="mb-1 block font-semibold text-slate-700">Catatan Review / Alasan Penolakan</label>
+                    <textarea rows={2} value={reviewNote} onChange={(e) => setReviewNote(e.target.value)} placeholder="Wajib diisi jika menolak MR" className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none focus:border-indigo-500" />
                   </div>
                   {!safeStr(detailDoc.tgl_dibutuhkan).trim() && (
                     <label className="flex cursor-pointer items-center gap-2 text-amber-800">
-                      <input
-                        type="checkbox"
-                        checked={allowEmptyNeedBy}
-                        onChange={(e) => setAllowEmptyNeedBy(e.target.checked)}
-                        className="rounded border-amber-300"
-                      />
+                      <input type="checkbox" checked={allowEmptyNeedBy} onChange={(e) => setAllowEmptyNeedBy(e.target.checked)} className="rounded border-amber-300" />
                       Izinkan approval meski Tanggal Dibutuhkan kosong
                     </label>
                   )}
@@ -1594,30 +1163,14 @@ function MaterialRequestContent() {
             </div>
 
             <div className="flex flex-wrap items-center justify-end gap-2 border-t border-slate-100 bg-slate-50/60 px-6 py-3">
-              <button
-                type="button"
-                onClick={() => setDetailDoc(null)}
-                className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-              >
-                Tutup
-              </button>
+              <button type="button" onClick={() => setDetailDoc(null)} className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">Tutup</button>
               {TAB_GROUPS.REVIEW.includes(detailDoc.status_baku) && (
                 <>
-                  <button
-                    type="button"
-                    disabled={updatingStatus}
-                    onClick={() => void handleMrDecision("REJECTED")}
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-4 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-100 disabled:opacity-50"
-                  >
+                  <button type="button" disabled={updatingStatus} onClick={() => void handleMrDecision("REJECTED")} className="inline-flex items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-4 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-100 disabled:opacity-50">
                     <XCircle className="h-4 w-4" />
                     Tolak
                   </button>
-                  <button
-                    type="button"
-                    disabled={updatingStatus}
-                    onClick={() => void handleMrDecision("APPROVED")}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
-                  >
+                  <button type="button" disabled={updatingStatus} onClick={() => void handleMrDecision("APPROVED")} className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-50">
                     <CheckCircle2 className="h-4 w-4" />
                     Setujui MR
                   </button>
