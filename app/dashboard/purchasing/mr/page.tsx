@@ -162,15 +162,12 @@ function getFulfillmentInfo(doc: MrDocumentGroup): {
   isPartial: boolean;
 } {
   const hasPo =
-    doc.no_po_list.length > 0 ||
-    doc.by_unit.some((u) => u.ordered > 0);
+    doc.no_po_list.length > 0 || doc.by_unit.some((u) => u.ordered > 0);
   const hasGr = doc.by_unit.some((u) => u.received > 0);
 
   const allComplete =
     doc.by_unit.length > 0 &&
-    doc.by_unit.every(
-      (u) => u.requested > 0 && u.received >= u.requested
-    );
+    doc.by_unit.every((u) => u.requested > 0 && u.received >= u.requested);
 
   if (doc.status_baku === "RECEIVED" || allComplete) {
     return {
@@ -288,9 +285,9 @@ function MaterialRequestContent() {
     try {
       const [mrRes, itemsRes] = await Promise.all([
         fetch("/api/purchasing/mr", { cache: "no-store" }),
-        fetch("/api/purchasing/items?status=Active", { cache: "no-store" }).catch(
-          () => null
-        ),
+        fetch("/api/purchasing/items?status=Active", {
+          cache: "no-store",
+        }).catch(() => null),
       ]);
 
       const json = await mrRes.json().catch(() => null);
@@ -299,7 +296,9 @@ function MaterialRequestContent() {
       }
 
       const list: MrItem[] = Array.isArray(json?.items) ? json.items : [];
-      const projList: string[] = Array.isArray(json?.projects) ? json.projects : [];
+      const projList: string[] = Array.isArray(json?.projects)
+        ? json.projects
+        : [];
 
       setItems(list);
       setSummary((json?.summary as MrSummary | undefined) ?? null);
@@ -498,9 +497,12 @@ function MaterialRequestContent() {
     };
     for (const doc of mrDocuments) {
       if (TAB_GROUPS.REVIEW.includes(doc.status_baku)) counts.REVIEW++;
-      else if (TAB_GROUPS.READY_PO.includes(doc.status_baku)) counts.READY_PO++;
-      else if (TAB_GROUPS.IN_PROCESS.includes(doc.status_baku)) counts.IN_PROCESS++;
-      else if (TAB_GROUPS.HISTORY.includes(doc.status_baku)) counts.HISTORY++;
+      else if (TAB_GROUPS.READY_PO.includes(doc.status_baku))
+        counts.READY_PO++;
+      else if (TAB_GROUPS.IN_PROCESS.includes(doc.status_baku))
+        counts.IN_PROCESS++;
+      else if (TAB_GROUPS.HISTORY.includes(doc.status_baku))
+        counts.HISTORY++;
 
       if (doc.is_overdue) counts.OVERDUE++;
       if (doc.has_partial_item) counts.PARTIAL++;
@@ -540,7 +542,8 @@ function MaterialRequestContent() {
       ) {
         return false;
       }
-      if (projectFilter !== "ALL" && doc.project_id !== projectFilter) return false;
+      if (projectFilter !== "ALL" && doc.project_id !== projectFilter)
+        return false;
       if (requesterFilter !== "ALL" && doc.requester !== requesterFilter) {
         return false;
       }
@@ -610,7 +613,10 @@ function MaterialRequestContent() {
         { header: "Nama Item", value: (m) => m.nama_item },
         { header: "Qty", value: (m) => m.qty },
         { header: "Satuan", value: (m) => m.satuan },
-        { header: "Tgl Dibutuhkan", value: (m) => m.tgl_dibutuhkan || m.need_by_date || "" },
+        {
+          header: "Tgl Dibutuhkan",
+          value: (m) => m.tgl_dibutuhkan || m.need_by_date || "",
+        },
         { header: "Prioritas", value: (m) => m.prioritas },
         { header: "Status", value: (m) => m.status_baku || m.status },
         { header: "Requester", value: (m) => m.requester || "" },
@@ -686,7 +692,9 @@ function MaterialRequestContent() {
         });
         const json = await res.json().catch(() => ({}));
         if (!res.ok) {
-          throw new Error(safeStr(json?.error) || "Gagal memperbarui status MR.");
+          throw new Error(
+            safeStr(json?.error) || "Gagal memperbarui status MR."
+          );
         }
       }
       setDetailDoc(null);
@@ -694,7 +702,9 @@ function MaterialRequestContent() {
       setAllowEmptyNeedBy(false);
       await loadData();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Gagal memproses approval.");
+      setError(
+        err instanceof Error ? err.message : "Gagal memproses approval."
+      );
     } finally {
       setUpdatingStatus(false);
     }
@@ -736,8 +746,8 @@ function MaterialRequestContent() {
             Material Request (MR)
           </h1>
           <p className="text-sm text-slate-500">
-            {mrDocuments.length} dokumen MR · {items.length} baris item · MR Aktif:{" "}
-            {activeCount} · Riwayat: {tabCounts.HISTORY}
+            {mrDocuments.length} dokumen MR · {items.length} baris item · MR
+            Aktif: {activeCount} · Riwayat: {tabCounts.HISTORY}
           </p>
         </div>
 
@@ -776,7 +786,9 @@ function MaterialRequestContent() {
             disabled={loading}
             className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
           >
-            <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
+            <RefreshCw
+              className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`}
+            />
             Refresh
           </button>
           <button
@@ -804,11 +816,27 @@ function MaterialRequestContent() {
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
         {[
-          { label: "Total Dokumen MR", value: tabCounts.ALL, color: "text-slate-900" },
-          { label: "Perlu Review", value: tabCounts.REVIEW, color: "text-amber-700" },
+          {
+            label: "Total Dokumen MR",
+            value: tabCounts.ALL,
+            color: "text-slate-900",
+          },
+          {
+            label: "Perlu Review",
+            value: tabCounts.REVIEW,
+            color: "text-amber-700",
+          },
           { label: "Siap PO", value: tabCounts.READY_PO, color: "text-sky-700" },
-          { label: "Dalam Proses", value: tabCounts.IN_PROCESS, color: "text-indigo-700" },
-          { label: "Riwayat Selesai", value: tabCounts.HISTORY, color: "text-emerald-700" },
+          {
+            label: "Dalam Proses",
+            value: tabCounts.IN_PROCESS,
+            color: "text-indigo-700",
+          },
+          {
+            label: "Riwayat Selesai",
+            value: tabCounts.HISTORY,
+            color: "text-emerald-700",
+          },
         ].map((stat) => (
           <div
             key={stat.label}
@@ -923,7 +951,9 @@ function MaterialRequestContent() {
                 <th className="px-4 py-3">Ringkasan Item &amp; Satuan</th>
                 <th className="px-4 py-3 text-center">Prioritas</th>
                 <th className="px-4 py-3">Requester</th>
-                <th className="px-4 py-3 text-center">Approval &amp; Pemenuhan</th>
+                <th className="px-4 py-3 text-center">
+                  Approval &amp; Pemenuhan
+                </th>
                 <th className="px-4 py-3">No. PO</th>
                 <th className="px-4 py-3 text-center">Aksi</th>
               </tr>
@@ -931,13 +961,19 @@ function MaterialRequestContent() {
             <tbody className="divide-y divide-slate-100">
               {loading ? (
                 <tr>
-                  <td colSpan={9} className="px-5 py-10 text-center text-slate-400">
+                  <td
+                    colSpan={9}
+                    className="px-5 py-10 text-center text-slate-400"
+                  >
                     Memuat dokumen Material Request...
                   </td>
                 </tr>
               ) : pagedDocs.length === 0 ? (
                 <tr>
-                  <td colSpan={9} className="px-5 py-10 text-center text-slate-400">
+                  <td
+                    colSpan={9}
+                    className="px-5 py-10 text-center text-slate-400"
+                  >
                     Tidak ada dokumen MR yang cocok.
                   </td>
                 </tr>
@@ -948,6 +984,9 @@ function MaterialRequestContent() {
                   const canReview = TAB_GROUPS.REVIEW.includes(doc.status_baku);
                   const noPoText = doc.no_po_list.join(", ");
                   const fulfillment = getFulfillmentInfo(doc);
+                  const isBackfillDoc = doc.items.some(
+                    (i) => i.source_type === "BACKFILL"
+                  );
 
                   return (
                     <tr key={doc.mr_id} className="hover:bg-slate-50/70">
@@ -1011,6 +1050,11 @@ function MaterialRequestContent() {
                           >
                             {fulfillment.label}
                           </span>
+                          {isBackfillDoc && (
+                            <span className="inline-flex rounded-full bg-slate-100 px-2 py-0.5 text-[9px] font-semibold text-slate-600 ring-1 ring-slate-200">
+                              BACKFILL
+                            </span>
+                          )}
                           {doc.is_overdue && (
                             <span className="text-[10px] font-semibold text-rose-600">
                               OVERDUE
@@ -1143,7 +1187,8 @@ function MaterialRequestContent() {
                           ? "Belum Ada PO"
                           : m.po_qty_unlinked
                             ? "PO Terbit (Qty Unlinked)"
-                            : qtyOrdered > 0 && Number(m.qty_received ?? 0) === 0
+                            : qtyOrdered > 0 &&
+                                Number(m.qty_received ?? 0) === 0
                               ? "PO Terbit (GR 0)"
                               : "Parsial";
                         const queueBadge = !hasPo
@@ -1161,7 +1206,9 @@ function MaterialRequestContent() {
                               {m.mr_id}
                             </td>
                             <td className="px-3.5 py-2.5 text-slate-700">
-                              <div className="font-semibold">{m.project_id}</div>
+                              <div className="font-semibold">
+                                {m.project_id}
+                              </div>
                               {m.project_name && (
                                 <div className="text-[11px] text-slate-500">
                                   {m.project_name}
@@ -1271,8 +1318,8 @@ function MaterialRequestContent() {
                 </div>
                 <p className="mt-1 text-xs text-slate-500">
                   {detailDoc.project_id}
-                  {detailDoc.project_name ? ` — ${detailDoc.project_name}` : ""} ·{" "}
-                  {detailDoc.tanggal || "—"} · {detailDoc.items.length} item
+                  {detailDoc.project_name ? ` — ${detailDoc.project_name}` : ""}{" "}
+                  · {detailDoc.tanggal || "—"} · {detailDoc.items.length} item
                 </p>
               </div>
               <button
@@ -1299,19 +1346,25 @@ function MaterialRequestContent() {
                         <div className="text-sm font-bold text-slate-900 tabular-nums">
                           {formatQty(u.requested)}
                         </div>
-                        <div className="text-[10px] text-slate-500">Diminta</div>
+                        <div className="text-[10px] text-slate-500">
+                          Diminta
+                        </div>
                       </div>
                       <div>
                         <div className="text-sm font-bold text-indigo-700 tabular-nums">
                           {formatQty(u.ordered)}
                         </div>
-                        <div className="text-[10px] text-slate-500">Dipesan</div>
+                        <div className="text-[10px] text-slate-500">
+                          Dipesan
+                        </div>
                       </div>
                       <div>
                         <div className="text-sm font-bold text-emerald-700 tabular-nums">
                           {formatQty(u.received)}
                         </div>
-                        <div className="text-[10px] text-slate-500">Diterima</div>
+                        <div className="text-[10px] text-slate-500">
+                          Diterima
+                        </div>
                       </div>
                     </div>
                   </div>
