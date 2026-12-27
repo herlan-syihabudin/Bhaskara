@@ -342,26 +342,26 @@ function PurchaseOrderContent() {
   );
 
   const createLineFromMr = useCallback(
-    (mr?: MrOption): PoLineDraft => {
-      const qtyMr = mr?.qty_sisa ?? toNum(mr?.qty) || 1;
-      return {
-        id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-        mr_id: mr?.mr_id || "",
-        mrRowNumber: mr?.rowNumber,
-        kode_item: "",
-        nama_item: mr?.nama_item || "",
-        spesifikasi: "",
-        satuan: mr?.satuan || "UNIT",
-        qty_mr: qtyMr,
-        qty_sisa: qtyMr,
-        qty_po: String(qtyMr),
-        harga_satuan: "",
-        diskon_rp: "0",
-        tax_mode: kenaPpn ? "EXCLUDE_PPN" : "NON_PKP",
-      };
-    },
-    [kenaPpn]
-  );
+  (mr?: MrOption): PoLineDraft => {
+    const qtyMr = mr?.qty_sisa ?? (toNum(mr?.qty) || 1);
+    return {
+      id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      mr_id: mr?.mr_id || "",
+      mrRowNumber: mr?.rowNumber,
+      kode_item: "",
+      nama_item: mr?.nama_item || "",
+      spesifikasi: "",
+      satuan: mr?.satuan || "UNIT",
+      qty_mr: qtyMr,
+      qty_sisa: qtyMr,
+      qty_po: String(qtyMr),
+      harga_satuan: "",
+      diskon_rp: "0",
+      tax_mode: kenaPpn ? "EXCLUDE_PPN" : "NON_PKP",
+    };
+  },
+  [kenaPpn]
+);
 
   const openCreateModal = useCallback(
     (presetMr?: MrOption) => {
