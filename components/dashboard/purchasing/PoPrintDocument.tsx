@@ -263,33 +263,33 @@ export function PoPrintDocument(props: PoPrintProps) {
         </colgroup>
 
         <thead className="table-header-group">
-          <tr className="bg-slate-900 text-white">
-            <th className="border border-slate-900 px-1 py-1.5 text-center">
-              No
-            </th>
-            <th className="border border-slate-900 px-1.5 py-1.5 text-left">
-              Kode Item
-            </th>
-            <th className="border border-slate-900 px-1.5 py-1.5 text-left">
-              Uraian Barang / Spesifikasi
-            </th>
-            <th className="border border-slate-900 px-1 py-1.5 text-right">
-              Qty
-            </th>
-            <th className="border border-slate-900 px-1 py-1.5 text-center">
-              Sat
-            </th>
-            <th className="border border-slate-900 px-1.5 py-1.5 text-right">
-              Harga
-            </th>
-            <th className="border border-slate-900 px-1.5 py-1.5 text-right">
-              Diskon
-            </th>
-            <th className="border border-slate-900 px-1.5 py-1.5 text-right">
-              Subtotal
-            </th>
-          </tr>
-        </thead>
+  <tr className="bg-white text-slate-900">
+    <th className="border border-slate-900 px-1 py-1.5 text-center font-bold">
+      No
+    </th>
+    <th className="border border-slate-900 px-1.5 py-1.5 text-left font-bold">
+      Kode Item
+    </th>
+    <th className="border border-slate-900 px-1.5 py-1.5 text-left font-bold">
+      Uraian Barang / Spesifikasi
+    </th>
+    <th className="border border-slate-900 px-1 py-1.5 text-right font-bold">
+      Qty
+    </th>
+    <th className="border border-slate-900 px-1 py-1.5 text-center font-bold">
+      Sat
+    </th>
+    <th className="border border-slate-900 px-1.5 py-1.5 text-right font-bold">
+      Harga
+    </th>
+    <th className="border border-slate-900 px-1.5 py-1.5 text-right font-bold">
+      Diskon
+    </th>
+    <th className="border border-slate-900 px-1.5 py-1.5 text-right font-bold">
+      Subtotal
+    </th>
+  </tr>
+</thead>
 
         <tbody>
           {props.items.map((it, idx) => {
