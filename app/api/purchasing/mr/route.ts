@@ -247,7 +247,7 @@ export async function GET(req: NextRequest) {
       }))
       .filter((c) => c.kode_item && c.from_unit && c.to_unit);
 
-    // 3. PO & GR lookup
+    // 3. PO & GR lookup (dengan fallback nama item & deteksi po_qty_unlinked)
     const poByMr = new Map<string, { no_po_list: string[]; qty_ordered: number }>();
     for (let i = 1; i < poRows.length; i++) {
       const r = poRows[i] ?? [];
@@ -262,14 +262,21 @@ export async function GET(req: NextRequest) {
     }
 
     const orderedByMrItem = new Map<string, number>();
+    const orderedByMrName = new Map<string, number>();
     for (let i = 1; i < poItemRows.length; i++) {
       const r = poItemRows[i] ?? [];
       const mrId = normKey(r[2]);
       const kodeItem = normKey(r[3]);
+      const namaItemPo = normKey(r[4]);
       const qtyPo = toNum(r[8], 0);
-      if (mrId && kodeItem) {
+      if (!mrId) continue;
+      if (kodeItem) {
         const k = `${mrId}::${kodeItem}`;
         orderedByMrItem.set(k, (orderedByMrItem.get(k) ?? 0) + qtyPo);
+      }
+      if (namaItemPo) {
+        const kn = `${mrId}::${namaItemPo}`;
+        orderedByMrName.set(kn, (orderedByMrName.get(kn) ?? 0) + qtyPo);
       }
     }
 
@@ -323,14 +330,21 @@ export async function GET(req: NextRequest) {
       const poInfo = poByMr.get(mrKey);
       const logInfo = logByMr.get(mrKey);
 
-      const itemOrdered = kodeItem
+      const itemOrderedByCode = kodeItem
         ? orderedByMrItem.get(`${mrKey}::${normKey(kodeItem)}`)
         : undefined;
-      const qtyOrdered = itemOrdered ?? poInfo?.qty_ordered ?? 0;
+      const itemOrderedByName = namaItem
+        ? orderedByMrName.get(`${mrKey}::${normKey(namaItem)}`)
+        : undefined;
+
+      const qtyOrdered =
+        itemOrderedByCode ?? itemOrderedByName ?? poInfo?.qty_ordered ?? 0;
       const qtyReceived = logInfo?.qty_received ?? 0;
       const qtyOutstanding = Math.max(0, qtyNum - qtyReceived);
 
       const noPoCombined = poInfo?.no_po_list.join(", ") || logInfo?.no_po || "";
+      const hasPoRef = Boolean(noPoCombined);
+      const poQtyUnlinked = hasPoRef && qtyOrdered === 0 && qtyReceived === 0;
 
       let fulfillmentStatus: "OPEN" | "PARTIAL" | "COMPLETE" = "OPEN";
       let fulfillmentLabel = "Belum Dipesan";
@@ -347,6 +361,9 @@ export async function GET(req: NextRequest) {
       } else if (qtyOrdered >= qtyNum && qtyNum > 0) {
         fulfillmentStatus = "OPEN";
         fulfillmentLabel = "Dipesan · Menunggu GR";
+      } else if (hasPoRef) {
+        fulfillmentStatus = "OPEN";
+        fulfillmentLabel = "PO Terbit · Qty Belum Ter-link";
       }
 
       let effectiveStatus = canonicalStatus;
@@ -403,6 +420,7 @@ export async function GET(req: NextRequest) {
         qty_outstanding: qtyOutstanding,
         fulfillment_status: fulfillmentStatus,
         fulfillment_label: fulfillmentLabel,
+        po_qty_unlinked: poQtyUnlinked,
         satuan,
         prioritas,
         status: rawStatus,
@@ -424,7 +442,6 @@ export async function GET(req: NextRequest) {
       });
     }
 
-    // Sorting terbaru di atas
     allItems.sort((a, b) => {
       const ta = calcAgingHours(a.submitted_at || a.tanggal);
       const tb = calcAgingHours(b.submitted_at || b.tanggal);
@@ -433,7 +450,6 @@ export async function GET(req: NextRequest) {
       return b.mr_id.localeCompare(a.mr_id);
     });
 
-    // 5. Filter
     const items = allItems.filter((item) => {
       if (
         projectFilter &&
