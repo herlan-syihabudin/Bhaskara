@@ -1,8 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { useState } from "react";
+import { usePathname, useSearchParams } from "next/navigation";
+import { Suspense, useEffect, useState } from "react";
 import type { LucideIcon } from "lucide-react";
 import {
   ArrowLeftRight,
@@ -94,8 +94,10 @@ const EXACT_MATCH_ROUTES = new Set([
   "/dashboard/payroll",
 ]);
 
-function stripQuery(href: string) {
-  return href.split("?")[0];
+function parseHref(href: string) {
+  const [path, query = ""] = href.split("?");
+  const params = new URLSearchParams(query);
+  return { path, params };
 }
 
 function buildSections(pendingApprovalCount = 0): NavSection[] {
@@ -103,11 +105,7 @@ function buildSections(pendingApprovalCount = 0): NavSection[] {
     {
       title: "DIREKSI",
       items: [
-        {
-          href: "/dashboard",
-          label: "Owner Dashboard",
-          icon: LayoutDashboard,
-        },
+        { href: "/dashboard", label: "Owner Dashboard", icon: LayoutDashboard },
         {
           href: "/dashboard/approvals",
           label: "Antrean Approval",
@@ -127,11 +125,7 @@ function buildSections(pendingApprovalCount = 0): NavSection[] {
     {
       title: "BUSINESS DEVELOPMENT",
       items: [
-        {
-          href: "/dashboard/marketing",
-          label: "Marketing & CRM",
-          icon: Target,
-        },
+        { href: "/dashboard/marketing", label: "Marketing & CRM", icon: Target },
         {
           href: "/dashboard/marketing/tender",
           label: "Tender Management",
@@ -152,31 +146,19 @@ function buildSections(pendingApprovalCount = 0): NavSection[] {
           label: "Estimator (BOQ/RAB/RAP)",
           icon: Calculator,
         },
-        {
-          href: "/dashboard/engineering",
-          label: "Engineering",
-          icon: Compass,
-        },
+        { href: "/dashboard/engineering", label: "Engineering", icon: Compass },
       ],
     },
     {
       title: "PROJECT DELIVERY",
       items: [
-        {
-          href: "/dashboard/pm",
-          label: "Project Management",
-          icon: Briefcase,
-        },
+        { href: "/dashboard/pm", label: "Project Management", icon: Briefcase },
         {
           href: "/dashboard/site-operations",
           label: "Site Operations",
           icon: ClipboardList,
         },
-        {
-          href: "/dashboard/k3l",
-          label: "K3L & SMKK",
-          icon: HardHat,
-        },
+        { href: "/dashboard/k3l", label: "K3L & SMKK", icon: HardHat },
         {
           href: "/dashboard/documents",
           label: "Document Control",
@@ -263,11 +245,7 @@ function buildSections(pendingApprovalCount = 0): NavSection[] {
           icon: Warehouse,
           comingSoon: true,
         },
-        {
-          href: "/dashboard/logistik",
-          label: "Logistics",
-          icon: Truck,
-        },
+        { href: "/dashboard/logistik", label: "Logistics", icon: Truck },
       ],
     },
     {
@@ -325,11 +303,7 @@ function buildSections(pendingApprovalCount = 0): NavSection[] {
             },
           ],
         },
-        {
-          href: "/dashboard/tax",
-          label: "Tax",
-          icon: Receipt,
-        },
+        { href: "/dashboard/tax", label: "Tax", icon: Receipt },
       ],
     },
     {
@@ -394,11 +368,12 @@ function buildSections(pendingApprovalCount = 0): NavSection[] {
 
 function badgeClass(tone: NavLinkItem["badgeTone"] = "slate") {
   if (tone === "rose") return "bg-rose-50 text-rose-700 ring-1 ring-rose-200";
-  if (tone === "indigo") return "bg-indigo-50 text-indigo-700 ring-1 ring-indigo-200";
+  if (tone === "indigo")
+    return "bg-indigo-50 text-indigo-700 ring-1 ring-indigo-200";
   return "bg-slate-100 text-slate-600";
 }
 
-export default function Sidebar({
+function SidebarInner({
   collapsed = false,
   onToggleCollapse,
   mobileOpen = false,
@@ -406,16 +381,46 @@ export default function Sidebar({
   pendingApprovalCount = 0,
 }: SidebarProps) {
   const pathname = usePathname();
+  const searchParams = useSearchParams();
   const sections = buildSections(pendingApprovalCount);
 
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({});
 
   const isActive = (href?: string) => {
     if (!href) return false;
-    const target = stripQuery(href);
-    if (EXACT_MATCH_ROUTES.has(target)) return pathname === target;
-    return pathname === target || pathname.startsWith(`${target}/`);
+    const { path, params } = parseHref(href);
+    const pathMatches = EXACT_MATCH_ROUTES.has(path)
+      ? pathname === path
+      : pathname === path || pathname.startsWith(`${path}/`);
+
+    if (!pathMatches) return false;
+
+    const targetView = params.get("view");
+    if (targetView) {
+      return searchParams?.get("view") === targetView;
+    }
+    return true;
   };
+
+  useEffect(() => {
+    const activeGroupLabels: string[] = [];
+    for (const section of sections) {
+      for (const item of section.items) {
+        if ("children" in item && item.children.some((c) => isActive(c.href))) {
+          activeGroupLabels.push(item.label);
+        }
+      }
+    }
+    if (activeGroupLabels.length > 0) {
+      setOpenGroups((prev) => {
+        const next = { ...prev };
+        for (const label of activeGroupLabels) {
+          next[label] = true;
+        }
+        return next;
+      });
+    }
+  }, [pathname, searchParams]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const toggleGroup = (label: string, currentlyOpen: boolean) => {
     setOpenGroups((prev) => ({ ...prev, [label]: !currentlyOpen }));
@@ -499,7 +504,6 @@ export default function Sidebar({
 
               <div className="space-y-0.5">
                 {section.items.map((item) => {
-                  // Single link
                   if ("href" in item) {
                     const Icon = item.icon;
                     const active = isActive(item.href);
@@ -550,7 +554,6 @@ export default function Sidebar({
                     );
                   }
 
-                  // Collapsible group
                   const GroupIcon = item.icon;
                   const childActive = item.children.some((c) => isActive(c.href));
                   const isOpen = openGroups[item.label] ?? childActive;
@@ -560,6 +563,7 @@ export default function Sidebar({
                       <Link
                         key={item.label}
                         href={item.children[0].href}
+                        onClick={onCloseMobile}
                         title={item.label}
                         className={`flex items-center justify-center rounded-xl p-2.5 transition ${
                           childActive
@@ -654,7 +658,9 @@ export default function Sidebar({
         {/* FOOTER */}
         <div className="border-t border-slate-200 p-3">
           {mini ? (
-            <p className="text-center text-[10px] font-semibold text-slate-400">BB</p>
+            <p className="text-center text-[10px] font-semibold text-slate-400">
+              BB
+            </p>
           ) : (
             <div className="rounded-xl bg-slate-50 px-3 py-2.5 ring-1 ring-slate-200/70">
               <div className="flex items-center justify-between">
@@ -677,7 +683,6 @@ export default function Sidebar({
 
   return (
     <>
-      {/* Desktop Sidebar */}
       <aside
         className={`hidden shrink-0 border-r border-slate-200 transition-[width] duration-200 lg:sticky lg:top-0 lg:block lg:h-screen ${
           collapsed ? "lg:w-[76px]" : "lg:w-64"
@@ -686,7 +691,6 @@ export default function Sidebar({
         {navContent(false)}
       </aside>
 
-      {/* Mobile Drawer */}
       {mobileOpen && (
         <div className="fixed inset-0 z-50 lg:hidden">
           <div
@@ -699,5 +703,13 @@ export default function Sidebar({
         </div>
       )}
     </>
+  );
+}
+
+export default function Sidebar(props: SidebarProps) {
+  return (
+    <Suspense fallback={null}>
+      <SidebarInner {...props} />
+    </Suspense>
   );
 }
