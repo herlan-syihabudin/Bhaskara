@@ -1,4 +1,3 @@
-
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
@@ -187,18 +186,21 @@ function buildDefaultPoNumber(
 }
 
 function buildMrLines(mrRows: string[][]): MrLineRecord[] {
-  return mrRows.slice(1).map((r, idx) => ({
-    rowNumber: idx + 2,
-    mr_id: safeStr(r?.[0]),
-    mr_line_id: safeStr(r?.[15]),
-    project_id: safeStr(r?.[2]),
-    nama_item: safeStr(r?.[3]),
-    qty_mr: Math.max(0, toNum(r?.[4], 0)),
-    satuan: safeStr(r?.[5]),
-    status: normKey(r?.[7]),
-    kode_item: safeStr(r?.[14]),
-    spesifikasi: safeStr(r?.[16]),
-  })).filter((r) => r.mr_id && r.nama_item);
+  return mrRows
+    .slice(1)
+    .map((r, idx) => ({
+      rowNumber: idx + 2,
+      mr_id: safeStr(r?.[0]),
+      project_id: safeStr(r?.[2]),
+      nama_item: safeStr(r?.[3]),
+      qty_mr: Math.max(0, toNum(r?.[4], 0)),
+      satuan: safeStr(r?.[5]),
+      status: normKey(r?.[7]),
+      kode_item: safeStr(r?.[12]),
+      mr_line_id: safeStr(r?.[13]),
+      spesifikasi: safeStr(r?.[14]),
+    }))
+    .filter((r) => r.mr_id && r.nama_item);
 }
 
 function resolveMrLine(
@@ -232,8 +234,6 @@ function resolveMrLine(
     return matches.length === 1 ? matches[0] : null;
   }
 
-  // Legacy fallback: hanya boleh jika item dapat diidentifikasi
-  // secara unik di dalam MR tersebut.
   const matches = candidates.filter((line) => {
     if (requestedCode && normKey(line.kode_item) === requestedCode) {
       return true;
@@ -269,7 +269,7 @@ export async function GET() {
       poItemRows,
       projectRows,
     ] = await Promise.all([
-      readSheetValues(sheets, SHEET_ID, `${MR_TAB}!A1:Q3000`),
+      readSheetValues(sheets, SHEET_ID, `${MR_TAB}!A1:O3000`),
       readSheetValues(sheets, SHEET_ID, `${VENDOR_TAB}!A1:Q500`),
       readSheetValues(sheets, SHEET_ID, `${ITEM_TAB}!A1:R2000`, {
         allowMissingTab: true,
@@ -541,13 +541,12 @@ export async function GET() {
           projectNameMap.get(normKey(project_id)) || "";
 
         const nama_item = safeStr(r?.[3]);
-        const mr_line_id = safeStr(r?.[15]);
-        const spesifikasi = safeStr(r?.[16]);
-
         const kode_item =
-          safeStr(r?.[14]) ||
+          safeStr(r?.[12]) ||
           itemCodeByName.get(normItemText(nama_item)) ||
           "";
+        const mr_line_id = safeStr(r?.[13]);
+        const spesifikasi = safeStr(r?.[14]);
 
         const qty_mr = toNum(r?.[4], 0);
         const lineKey = mrLineKey(mr_id, mr_line_id);
@@ -621,19 +620,13 @@ export async function GET() {
 
     const summary = {
       mr_ready_po: approvedReadyMrCount,
-
-      po_draft: poRegister.filter(
-        (p) => p.status_po === "DRAFT"
-      ).length,
-
+      po_draft: poRegister.filter((p) => p.status_po === "DRAFT").length,
       po_pending_approval: poRegister.filter((p) =>
         ["PENDING_APPROVAL", "SUBMITTED"].includes(p.status_po)
       ).length,
-
       po_issued: poRegister.filter((p) =>
         issuedStatuses.includes(p.status_po)
       ).length,
-
       po_in_process: poRegister.filter((p) =>
         [
           "DRAFT",
@@ -645,19 +638,13 @@ export async function GET() {
           "PARTIALLY_RECEIVED",
         ].includes(p.status_po)
       ).length,
-
-      po_incomplete: poRegister.filter(
-        (p) => p.is_incomplete
-      ).length,
-
+      po_incomplete: poRegister.filter((p) => p.is_incomplete).length,
       total_po_value: poRegister
         .filter((p) => !isInactivePoStatus(p.status_po))
         .reduce((acc, p) => acc + (p.total_po || 0), 0),
-
       total_po_issued_value: poRegister
         .filter((p) => issuedStatuses.includes(p.status_po))
         .reduce((acc, p) => acc + (p.total_po || 0), 0),
-
       po_not_fully_received: poRegister.filter((p) =>
         [
           "ISSUED",
@@ -665,7 +652,6 @@ export async function GET() {
           "PARTIALLY_RECEIVED",
         ].includes(p.status_po)
       ).length,
-
       active_vendors: vendors.filter((v) =>
         canIssuePoFromVendor(v.status)
       ).length,
@@ -843,30 +829,14 @@ export async function POST(req: NextRequest) {
 
     const [mrRows, vendorRows, poRows, poItemRows] =
       await Promise.all([
-        readSheetValues(
-          sheets,
-          SHEET_ID,
-          `${MR_TAB}!A1:Q3000`
-        ),
-        readSheetValues(
-          sheets,
-          SHEET_ID,
-          `${VENDOR_TAB}!A1:Q500`
-        ),
-        readSheetValues(
-          sheets,
-          SHEET_ID,
-          `${PO_TAB}!A1:R2000`
-        ),
-        readSheetValues(
-          sheets,
-          SHEET_ID,
-          `${PO_ITEMS_TAB}!A1:N8000`,
-          { allowMissingTab: true }
-        ),
+        readSheetValues(sheets, SHEET_ID, `${MR_TAB}!A1:O3000`),
+        readSheetValues(sheets, SHEET_ID, `${VENDOR_TAB}!A1:Q500`),
+        readSheetValues(sheets, SHEET_ID, `${PO_TAB}!A1:R2000`),
+        readSheetValues(sheets, SHEET_ID, `${PO_ITEMS_TAB}!A1:N8000`, {
+          allowMissingTab: true,
+        }),
       ]);
 
-    // Idempotency: mencegah request yang sama membuat PO baru.
     if (requestId) {
       const marker = `[REQ:${requestId}]`;
 
@@ -891,9 +861,7 @@ export async function POST(req: NextRequest) {
 
     const vendorRow = vendorRows
       .slice(1)
-      .find(
-        (r) => normKey(r?.[0]) === normKey(vendor_id)
-      );
+      .find((r) => normKey(r?.[0]) === normKey(vendor_id));
 
     if (!vendorRow) {
       return NextResponse.json(
@@ -904,8 +872,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const vendorStatus =
-      safeStr(vendorRow?.[15]) || "ACTIVE";
+    const vendorStatus = safeStr(vendorRow?.[15]) || "ACTIVE";
 
     if (!canIssuePoFromVendor(vendorStatus)) {
       return NextResponse.json(
@@ -926,14 +893,8 @@ export async function POST(req: NextRequest) {
 
     for (let i = 0; i < rawItems.length; i++) {
       const item = rawItems[i];
-
       const itemMrId = safeStr(item.mr_id) || mr_id;
-
-      const mrLine = resolveMrLine(
-        item,
-        itemMrId,
-        mrLines
-      );
+      const mrLine = resolveMrLine(item, itemMrId, mrLines);
 
       if (!mrLine) {
         return NextResponse.json(
@@ -956,11 +917,9 @@ export async function POST(req: NextRequest) {
       }
 
       if (
-        ![
-          "APPROVED",
-          "ORDERED",
-          "PARTIALLY_ORDERED",
-        ].includes(mrLine.status)
+        !["APPROVED", "ORDERED", "PARTIALLY_ORDERED"].includes(
+          mrLine.status
+        )
       ) {
         return NextResponse.json(
           {
@@ -988,19 +947,12 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    // Baca status PO dari header sebagai dasar menghitung
-    // kuantitas yang telah dipesan sebelumnya.
     const poStatusByNumber = new Map<string, string>();
 
     for (const r of poRows.slice(1)) {
       const noPoKey = normKey(r?.[0]);
-
       if (!noPoKey) continue;
-
-      poStatusByNumber.set(
-        noPoKey,
-        normKey(r?.[14]) || "DRAFT"
-      );
+      poStatusByNumber.set(noPoKey, normKey(r?.[14]) || "DRAFT");
     }
 
     const existingOrderedByLine = new Map<string, number>();
@@ -1008,11 +960,9 @@ export async function POST(req: NextRequest) {
 
     for (const r of poItemRows.slice(1)) {
       const itemPoNumber = normKey(r?.[0]);
-
       if (!itemPoNumber) continue;
 
       const poStatus = poStatusByNumber.get(itemPoNumber) || "";
-
       if (isInactivePoStatus(poStatus)) continue;
 
       const itemMrId = safeStr(r?.[2]);
@@ -1031,23 +981,16 @@ export async function POST(req: NextRequest) {
           (existingOrderedByLine.get(lineKey) ?? 0) + qtyPo
         );
       } else {
-        const fallbackKey = mrItemKey(
-          itemMrId,
-          kodeItem,
-          namaItem
-        );
-
+        const fallbackKey = mrItemKey(itemMrId, kodeItem, namaItem);
         if (fallbackKey) {
           existingOrderedByFallback.set(
             fallbackKey,
-            (existingOrderedByFallback.get(fallbackKey) ?? 0) +
-              qtyPo
+            (existingOrderedByFallback.get(fallbackKey) ?? 0) + qtyPo
           );
         }
       }
     }
 
-    // Akumulasi kuantitas permintaan berdasarkan baris MR.
     const requestedQtyByLine = new Map<
       string,
       {
@@ -1057,10 +1000,7 @@ export async function POST(req: NextRequest) {
     >();
 
     for (const item of resolvedItems) {
-      const lineKey = mrLineKey(
-        item.mrLine.mr_id,
-        item.mrLine.mr_line_id
-      );
+      const lineKey = mrLineKey(item.mrLine.mr_id, item.mrLine.mr_line_id);
 
       if (!lineKey) {
         return NextResponse.json(
@@ -1079,38 +1019,30 @@ export async function POST(req: NextRequest) {
       };
 
       current.qty += item.qty_po;
-
       requestedQtyByLine.set(lineKey, current);
     }
 
-    const overOrderAuthorized =
-      body.overOrderAuthorized === true;
-
+    const overOrderAuthorized = body.overOrderAuthorized === true;
     const overOrderReason = safeStr(body.overOrderReason);
 
     for (const [lineKey, request] of requestedQtyByLine) {
       const mrQty = request.mrLine.qty_mr;
-
-      const alreadyOrdered =
-        (existingOrderedByLine.get(lineKey) ?? 0) +
-        (existingOrderedByFallback.get(
-          mrItemKey(
-            request.mrLine.mr_id,
-            request.mrLine.kode_item,
-            request.mrLine.nama_item
-          )
-        ) ?? 0);
-
-      const serverRemaining = Math.max(
-        0,
-        mrQty - alreadyOrdered
-      );
+      const orderedByLine = existingOrderedByLine.get(lineKey) ?? 0;
+      const orderedByFallback =
+        orderedByLine > 0
+          ? 0
+          : existingOrderedByFallback.get(
+              mrItemKey(
+                request.mrLine.mr_id,
+                request.mrLine.kode_item,
+                request.mrLine.nama_item
+              )
+            ) ?? 0;
+      const alreadyOrdered = orderedByLine + orderedByFallback;
+      const serverRemaining = Math.max(0, mrQty - alreadyOrdered);
 
       if (request.qty > serverRemaining + 1e-9) {
-        if (
-          !overOrderAuthorized ||
-          overOrderReason.length < 5
-        ) {
+        if (!overOrderAuthorized || overOrderReason.length < 5) {
           return NextResponse.json(
             {
               error:
@@ -1140,9 +1072,7 @@ export async function POST(req: NextRequest) {
 
     const duplicatePo = poRows
       .slice(1)
-      .some(
-        (r) => normKey(r?.[0]) === normKey(no_po)
-      );
+      .some((r) => normKey(r?.[0]) === normKey(no_po));
 
     if (duplicatePo) {
       return NextResponse.json(
@@ -1156,66 +1086,38 @@ export async function POST(req: NextRequest) {
     }
 
     const pr_id = safeStr(body.pr_id);
-
     const kode_item =
-      safeStr(body.kode_item) ||
-      safeStr(rawItems[0]?.kode_item);
-
+      safeStr(body.kode_item) || safeStr(rawItems[0]?.kode_item);
     const ongkir_input = roundRp(ongkirRaw);
 
-    const lineInputs = resolvedItems.map(
-      ({ payload: item, mrLine }) => {
-        const qty = toNum(item.qty_po, 0);
-        const price = toNum(item.harga_satuan, 0);
-        const discRp = roundRp(toNum(item.diskon_rp, 0));
+    const lineInputs = resolvedItems.map(({ payload: item, mrLine }) => {
+      const qty = toNum(item.qty_po, 0);
+      const price = toNum(item.harga_satuan, 0);
+      const discRp = roundRp(toNum(item.diskon_rp, 0));
+      const gross = Math.max(0, roundRp(qty * price));
+      const diskon_persen =
+        gross > 0 ? Math.min(100, (discRp / gross) * 100) : 0;
 
-        const gross = Math.max(
-          0,
-          roundRp(qty * price)
-        );
+      return {
+        mr_id: mrLine.mr_id,
+        item_code: safeStr(item.kode_item) || mrLine.kode_item,
+        nama_item: safeStr(item.nama_item) || mrLine.nama_item,
+        qty,
+        harga_satuan: price,
+        diskon_persen,
+        tax_mode: (item.tax_mode ?? "EXCLUDE_PPN") as TaxMode,
+        ppn_rate: EFFECTIVE_PPN_RATE,
+      };
+    });
 
-        const diskon_persen =
-          gross > 0
-            ? Math.min(100, (discRp / gross) * 100)
-            : 0;
-
-        return {
-          mr_id: mrLine.mr_id,
-          item_code:
-            safeStr(item.kode_item) || mrLine.kode_item,
-          nama_item:
-            safeStr(item.nama_item) || mrLine.nama_item,
-          qty,
-          harga_satuan: price,
-          diskon_persen,
-          tax_mode:
-            (item.tax_mode ?? "EXCLUDE_PPN") as TaxMode,
-          ppn_rate: EFFECTIVE_PPN_RATE,
-        };
-      }
-    );
-
-    const totalsCalc = calculatePoTotals(
-      lineInputs,
-      ongkir_input
-    );
-
-    const qty_po_total = lineInputs.reduce(
-      (acc, line) => acc + line.qty,
-      0
-    );
-
+    const totalsCalc = calculatePoTotals(lineInputs, ongkir_input);
+    const qty_po_total = lineInputs.reduce((acc, line) => acc + line.qty, 0);
     const avg_harga_satuan =
       qty_po_total > 0
-        ? roundRp(
-            totalsCalc.subtotal_kotor / qty_po_total
-          )
+        ? roundRp(totalsCalc.subtotal_kotor / qty_po_total)
         : 0;
 
-    const tgl_kirim_est = safeStr(
-      body.tgl_kirim_est ?? body.tgl_kirim
-    );
-
+    const tgl_kirim_est = safeStr(body.tgl_kirim_est ?? body.tgl_kirim);
     const file_url = safeStr(body.file_url);
     const created_at = new Date().toISOString();
 
@@ -1223,20 +1125,12 @@ export async function POST(req: NextRequest) {
       `[CREATED ${status_po} by ${actor} @ ${created_at.slice(0, 16)}]`,
     ];
 
-    if (requestId) {
-      auditParts.push(`[REQ:${requestId}]`);
-    }
-
+    if (requestId) auditParts.push(`[REQ:${requestId}]`);
     if (hasZeroPrice && allowZeroPrice) {
-      auditParts.push(
-        `[ZERO_PRICE_OVERRIDE: ${zeroPriceReason}]`
-      );
+      auditParts.push(`[ZERO_PRICE_OVERRIDE: ${zeroPriceReason}]`);
     }
-
     if (overOrderAuthorized && overOrderReason) {
-      auditParts.push(
-        `[OVER_ORDER_OVERRIDE: ${overOrderReason}]`
-      );
+      auditParts.push(`[OVER_ORDER_OVERRIDE: ${overOrderReason}]`);
     }
 
     const auditLog = auditParts.join(" ");
@@ -1262,7 +1156,6 @@ export async function POST(req: NextRequest) {
       auditLog,
     ];
 
-    // Tahap 1: Simpan header PO.
     await sheets.spreadsheets.values.append({
       spreadsheetId: SHEET_ID,
       range: `${PO_TAB}!A:R`,
@@ -1273,48 +1166,42 @@ export async function POST(req: NextRequest) {
       },
     });
 
-    // Tahap 2: Simpan detail PO sampai kolom N.
-    const itemRows = resolvedItems.map(
-      ({ payload: item, mrLine }, i) => [
-        no_po,
-        i + 1,
-        mrLine.mr_id,
-        safeStr(item.kode_item) || mrLine.kode_item,
-        safeStr(item.nama_item) || mrLine.nama_item,
-        safeStr(item.spesifikasi) || mrLine.spesifikasi,
-        safeStr(item.satuan) || mrLine.satuan,
-        mrLine.qty_mr,
-        toNum(item.qty_po, 0),
-        toNum(item.harga_satuan, 0),
-        roundRp(toNum(item.diskon_rp, 0)),
-        item.tax_mode ?? "EXCLUDE_PPN",
-        created_at,
-        mrLine.mr_line_id,
-      ]
-    );
+    const itemRows = resolvedItems.map(({ payload: item, mrLine }, i) => [
+      no_po,
+      i + 1,
+      mrLine.mr_id,
+      safeStr(item.kode_item) || mrLine.kode_item,
+      safeStr(item.nama_item) || mrLine.nama_item,
+      safeStr(item.spesifikasi) || mrLine.spesifikasi,
+      safeStr(item.satuan) || mrLine.satuan,
+      mrLine.qty_mr,
+      toNum(item.qty_po, 0),
+      toNum(item.harga_satuan, 0),
+      roundRp(toNum(item.diskon_rp, 0)),
+      item.tax_mode ?? "EXCLUDE_PPN",
+      created_at,
+      mrLine.mr_line_id,
+    ]);
 
     let itemsSaved = false;
 
     try {
-      const appendItemsRes =
-        await sheets.spreadsheets.values.append({
-          spreadsheetId: SHEET_ID,
-          range: `${PO_ITEMS_TAB}!A:N`,
-          valueInputOption: "USER_ENTERED",
-          insertDataOption: "INSERT_ROWS",
-          requestBody: {
-            values: itemRows,
-          },
-        });
+      const appendItemsRes = await sheets.spreadsheets.values.append({
+        spreadsheetId: SHEET_ID,
+        range: `${PO_ITEMS_TAB}!A:N`,
+        valueInputOption: "USER_ENTERED",
+        insertDataOption: "INSERT_ROWS",
+        requestBody: {
+          values: itemRows,
+        },
+      });
 
       itemsSaved =
-        (appendItemsRes.data.updates?.updatedRows ?? 0) ===
-        itemRows.length;
+        (appendItemsRes.data.updates?.updatedRows ?? 0) === itemRows.length;
     } catch (itemErr) {
       console.error("PO_ITEMS APPEND ERROR:", itemErr);
     }
 
-    // Tahap 3: Periksa kembali header PO.
     const latestPoRows = await readSheetValues(
       sheets,
       SHEET_ID,
@@ -1322,13 +1209,10 @@ export async function POST(req: NextRequest) {
     );
 
     const targetPoIdx = latestPoRows.findIndex(
-      (r, idx) =>
-        idx > 0 &&
-        normKey(r?.[0]) === normKey(no_po)
+      (r, idx) => idx > 0 && normKey(r?.[0]) === normKey(no_po)
     );
 
-    const targetPoRowNumber =
-      targetPoIdx >= 1 ? targetPoIdx + 1 : null;
+    const targetPoRowNumber = targetPoIdx >= 1 ? targetPoIdx + 1 : null;
 
     if (!itemsSaved) {
       if (targetPoRowNumber) {
@@ -1367,7 +1251,6 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // Tahap 4: Aktifkan status akhir sesuai permintaan.
     await sheets.spreadsheets.values.update({
       spreadsheetId: SHEET_ID,
       range: `${PO_TAB}!O${targetPoRowNumber}`,
