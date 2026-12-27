@@ -316,9 +316,30 @@ p {
    PRINT
 ================================ */
 @media print {
-  body {
-    color: #000;
-    background: #fff;
+  @page {
+    size: A4 portrait;
+    margin: 10mm;
+  }
+
+  aside,
+  header,
+  nav,
+  footer,
+  [data-sidebar],
+  [data-topbar],
+  .no-print {
+    display: none !important;
+  }
+
+  html,
+  body,
+  main {
+    width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    color: #000 !important;
+    background: #fff !important;
+    overflow: visible !important;
   }
 
   a {
@@ -327,9 +348,8 @@ p {
   }
 
   .btn-primary,
-  .btn-outline,
-  nav,
-  footer {
+  .btn-outline {
     display: none !important;
   }
 }
+
