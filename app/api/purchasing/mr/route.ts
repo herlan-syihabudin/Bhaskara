@@ -49,6 +49,16 @@ const DEFAULT_UNITS = [
   { unit_code: "titik", nama_satuan: "Titik", kelompok: "Pekerjaan", is_pupr_standard: false },
 ];
 
+const PATCH_FORBIDDEN_STATUSES = new Set([
+  "APPROVED",
+  "REJECTED",
+  "ORDERED",
+  "PARTIALLY_ORDERED",
+  "PARTIALLY_RECEIVED",
+  "RECEIVED",
+  "CLOSED",
+]);
+
 function safeStr(v: unknown): string {
   return typeof v === "string" ? v : v == null ? "" : String(v);
 }
@@ -163,15 +173,9 @@ function buildNextMrId(existingIds: string[], dateStr: string): string {
 
 function buildMrLineId(mrId: string, index: number): string {
   const safeId = mrId.trim().toUpperCase().replace(/[^A-Z0-9-]/g, "");
-  return `${safeId}-L${String(index + 1).padStart(3, "0")}`;
+  return `${safeId}-L${String(Math.max(1, index + 1)).padStart(3, "0")}`;
 }
 
-/**
- * Pembacaan Google Sheets:
- * - Tab transaksi wajib (optional: false): error akan dilempar ke handler 500
- *   agar kegagalan koneksi/izin tidak disamarkan sebagai data kosong.
- * - Tab master/opsional (optional: true): mencatat error ke log lalu mengembalikan [].
- */
 async function readSheetValues(
   sheets: ReturnType<typeof getSheets>,
   spreadsheetId: string,
@@ -200,10 +204,6 @@ async function readSheetValues(
     );
   }
 }
-
-// ============================================================
-// GET MATERIAL REQUEST
-// ============================================================
 
 export async function GET(req: NextRequest) {
   try {
@@ -237,12 +237,10 @@ export async function GET(req: NextRequest) {
       unitRows,
       convRows,
     ] = await Promise.all([
-      // Tab transaksi wajib: error akan diteruskan ke catch -> HTTP 500
       readSheetValues(sheets, SHEET_ID, `${TAB_MR}!A1:O3000`),
       readSheetValues(sheets, SHEET_ID, `${TAB_PO}!A1:R2000`),
       readSheetValues(sheets, SHEET_ID, `${TAB_PO_ITEMS}!A1:N8000`),
       readSheetValues(sheets, SHEET_ID, `${TAB_LOGISTIK}!A1:K2000`),
-      // Tab master opsional: boleh fallback tetapi kegagalan dicatat
       readSheetValues(sheets, SHEET_ID, `${TAB_PROJECTS}!A1:J500`, {
         optional: true,
       }),
@@ -341,11 +339,6 @@ export async function GET(req: NextRequest) {
       }))
       .filter((c) => c.kode_item && c.from_unit && c.to_unit);
 
-    // ========================================================
-    // PO LOOKUP
-    // PO_ITEMS N = mr_line_id
-    // ========================================================
-
     const poByMr = new Map<
       string,
       { no_po_list: string[]; qty_ordered: number }
@@ -423,13 +416,6 @@ export async function GET(req: NextRequest) {
       }
     }
 
-    // ========================================================
-    // LOGISTIK LOOKUP
-    // LOGISTIK belum memiliki mr_line_id.
-    // Data penerimaan hanya ditampilkan sebagai ringkasan MR,
-    // bukan dialokasikan ke masing-masing item.
-    // ========================================================
-
     const logByMr = new Map<
       string,
       { no_po: string; qty_received: number; status_terima: string }
@@ -452,13 +438,8 @@ export async function GET(req: NextRequest) {
       });
     }
 
-    // ========================================================
-    // BUILD MR ITEMS
-    // MATERIAL_REQUESTS A:O
-    // ========================================================
-
     const todayYmd = formatYmd();
-    const allItems: any[] = [];
+    const allItems: Array<Record<string, unknown>> = [];
 
     for (let i = 1; i < mrRows.length; i++) {
       const r = mrRows[i] ?? [];
@@ -482,7 +463,6 @@ export async function GET(req: NextRequest) {
       const fileUrl = safeStr(r[10]).trim();
       const catatan = safeStr(r[11]).trim();
 
-      // Struktur aktual A:O
       const kodeItem = safeStr(r[12]).trim(); // M
       const mrLineId = safeStr(r[13]).trim(); // N
       const spesifikasi = safeStr(r[14]).trim(); // O
@@ -509,8 +489,6 @@ export async function GET(req: NextRequest) {
         legacyOrderedByName ??
         0;
 
-      // LOGISTIK belum punya referensi baris item (mr_line_id).
-      // Jangan menganggap total penerimaan MR sebagai penerimaan item ini.
       const qtyReceived = 0;
       const qtyOutstanding = Math.max(0, qtyNum - qtyReceived);
 
@@ -612,13 +590,15 @@ export async function GET(req: NextRequest) {
     }
 
     allItems.sort((a, b) => {
-      const msA = parseDateMs(a.submitted_at || a.tanggal);
-      const msB = parseDateMs(b.submitted_at || b.tanggal);
+      const msA = parseDateMs(safeStr(a.submitted_at || a.tanggal));
+      const msB = parseDateMs(safeStr(b.submitted_at || b.tanggal));
 
       if (msB !== msA) return msB - msA;
-      if (b.rowNumber !== a.rowNumber) return b.rowNumber - a.rowNumber;
+      if (Number(b.rowNumber) !== Number(a.rowNumber)) {
+        return Number(b.rowNumber) - Number(a.rowNumber);
+      }
 
-      return b.mr_id.localeCompare(a.mr_id);
+      return safeStr(b.mr_id).localeCompare(safeStr(a.mr_id));
     });
 
     const items = allItems.filter((item) => {
@@ -646,7 +626,7 @@ export async function GET(req: NextRequest) {
 
       if (
         requesterFilter &&
-        !item.requester.toLowerCase().includes(requesterFilter)
+        !safeStr(item.requester).toLowerCase().includes(requesterFilter)
       ) {
         return false;
       }
@@ -658,7 +638,7 @@ export async function GET(req: NextRequest) {
       total: allItems.length,
       draft: allItems.filter((x) => x.status_baku === "DRAFT").length,
       pending_review: allItems.filter((x) =>
-        ["PENDING_REVIEW", "SUBMITTED"].includes(x.status_baku)
+        ["PENDING_REVIEW", "SUBMITTED"].includes(safeStr(x.status_baku))
       ).length,
       approved: allItems.filter((x) => x.status_baku === "APPROVED").length,
       po_issued: allItems.filter((x) =>
@@ -666,12 +646,12 @@ export async function GET(req: NextRequest) {
           "ORDERED",
           "PARTIALLY_ORDERED",
           "PARTIALLY_RECEIVED",
-        ].includes(x.status_baku)
+        ].includes(safeStr(x.status_baku))
       ).length,
       received: allItems.filter((x) => x.status_baku === "RECEIVED").length,
       rejected: allItems.filter((x) => x.status_baku === "REJECTED").length,
-      overdue: allItems.filter((x) => x.is_overdue).length,
-      stalled: allItems.filter((x) => x.is_stalled).length,
+      overdue: allItems.filter((x) => Boolean(x.is_overdue)).length,
+      stalled: allItems.filter((x) => Boolean(x.is_stalled)).length,
       partial: allItems.filter((x) => x.fulfillment_status === "PARTIAL").length,
     };
 
@@ -699,10 +679,6 @@ export async function GET(req: NextRequest) {
     );
   }
 }
-
-// ============================================================
-// POST MATERIAL REQUEST
-// ============================================================
 
 export async function POST(req: NextRequest) {
   try {
@@ -807,7 +783,6 @@ export async function POST(req: NextRequest) {
 
     const sheets = getSheets();
 
-    // Wajib: jika gagal baca MR, jangan lanjut membuat nomor MR duplikat
     const existingRows = await readSheetValues(
       sheets,
       SHEET_ID,
@@ -861,23 +836,22 @@ export async function POST(req: NextRequest) {
       if (isPendingMaster) noteParts.push("[PENDING_MASTER_ITEM]");
       if (requestId) noteParts.push(`[REQ:${requestId}]`);
 
-      // MATERIAL_REQUESTS A:O
       return [
-        mrId,                         // A mr_id
-        tanggal,                      // B tanggal
-        projectId,                    // C project_id
-        safeStr(it.nama_item).trim(), // D nama_item
-        qtyNum,                       // E qty
-        satuan,                       // F satuan
-        prioritas,                    // G prioritas
-        status,                       // H status
-        requester,                    // I requester
-        safeStr(it.tgl_dibutuhkan_item).trim() || tglDibutuhkan, // J
-        fileUrl,                      // K file_url
-        noteParts.join(" · "),        // L catatan
-        kodeItem,                     // M kode_item
-        mrLineId,                     // N mr_line_id
-        spesifikasi,                  // O spesifikasi
+        mrId,
+        tanggal,
+        projectId,
+        safeStr(it.nama_item).trim(),
+        qtyNum,
+        satuan,
+        prioritas,
+        status,
+        requester,
+        safeStr(it.tgl_dibutuhkan_item).trim() || tglDibutuhkan,
+        fileUrl,
+        noteParts.join(" · "),
+        kodeItem,
+        mrLineId,
+        spesifikasi,
       ];
     });
 
@@ -924,10 +898,6 @@ export async function POST(req: NextRequest) {
   }
 }
 
-// ============================================================
-// PATCH MATERIAL REQUEST
-// ============================================================
-
 export async function PATCH(req: NextRequest) {
   try {
     if (!SHEET_ID) {
@@ -947,7 +917,6 @@ export async function PATCH(req: NextRequest) {
       );
     }
 
-    // Validasi perubahan qty sebelum baca/tulis Google Sheets
     let validatedQty: number | undefined;
     if (body?.qty !== undefined) {
       const newQty = toNum(body.qty, NaN);
@@ -962,9 +931,18 @@ export async function PATCH(req: NextRequest) {
       validatedQty = newQty;
     }
 
+    const requestedStatus = body?.status ? normKey(body.status) : "";
+    if (requestedStatus && PATCH_FORBIDDEN_STATUSES.has(requestedStatus)) {
+      return NextResponse.json(
+        {
+          error: `Perubahan status MR ke ${requestedStatus} tidak diizinkan lewat PATCH. Gunakan endpoint /api/purchasing/mr/status.`,
+        },
+        { status: 409 }
+      );
+    }
+
     const sheets = getSheets();
 
-    // Wajib: jika gagal baca MR, lempar ke 500
     const mrRows = await readSheetValues(
       sheets,
       SHEET_ID,
@@ -997,9 +975,13 @@ export async function PATCH(req: NextRequest) {
     }
 
     const matchingIndices: number[] = [];
+    const mrLineSeqByIndex = new Map<number, number>();
+    let mrSeqCounter = 0;
 
     for (let i = 1; i < mrRows.length; i++) {
       if (normKey(mrRows[i]?.[0]) !== mrId) continue;
+
+      mrLineSeqByIndex.set(i, mrSeqCounter++);
 
       const currentLineId = normKey(mrRows[i]?.[13]);
 
@@ -1039,8 +1021,6 @@ export async function PATCH(req: NextRequest) {
       );
     }
 
-    const nextStatus = body?.status ? normKey(body.status) : "";
-
     for (const idx of matchingIndices) {
       const rowNumber = idx + 1;
       const cur = mrRows[idx] ?? [];
@@ -1049,7 +1029,20 @@ export async function PATCH(req: NextRequest) {
         safeStr(cur[7]) || "PENDING_REVIEW"
       );
 
-      const statusToSave = nextStatus || curStatus;
+      let statusToSave = curStatus;
+      if (requestedStatus) {
+        if (curStatus === "DRAFT" && requestedStatus === "PENDING_REVIEW") {
+          statusToSave = "PENDING_REVIEW";
+        } else if (requestedStatus !== curStatus) {
+          return NextResponse.json(
+            {
+              error: `Transisi status MR ${curStatus} -> ${requestedStatus} tidak diizinkan lewat PATCH.`,
+            },
+            { status: 409 }
+          );
+        }
+      }
+
       const revisionReason = safeStr(body?.revision_reason).trim();
 
       if (curStatus !== "DRAFT" && isFieldEditRequest) {
@@ -1086,56 +1079,44 @@ export async function PATCH(req: NextRequest) {
           ? `${baseNote} [REV ${formatYmd()} by ${actorName}: ${revisionReason}]`.trim()
           : baseNote;
 
-      const updated = [
-        safeStr(cur[0]).trim(), // A mr_id
+      const lineSeq = mrLineSeqByIndex.get(idx) ?? 0;
 
+      const updated = [
+        safeStr(cur[0]).trim(),
         body?.tanggal !== undefined
           ? safeStr(body.tanggal).trim()
-          : safeStr(cur[1]).trim(), // B tanggal
-
+          : safeStr(cur[1]).trim(),
         body?.project_id !== undefined
           ? safeStr(body.project_id).trim()
-          : safeStr(cur[2]).trim(), // C project_id
-
+          : safeStr(cur[2]).trim(),
         body?.nama_item !== undefined
           ? safeStr(body.nama_item).trim()
-          : safeStr(cur[3]).trim(), // D nama_item
-
-        validatedQty !== undefined ? validatedQty : toNum(cur[4], 0), // E qty
-
+          : safeStr(cur[3]).trim(),
+        validatedQty !== undefined ? validatedQty : toNum(cur[4], 0),
         body?.satuan !== undefined
           ? safeStr(body.satuan).trim().toUpperCase()
-          : safeStr(cur[5]).trim(), // F satuan
-
+          : safeStr(cur[5]).trim(),
         body?.prioritas !== undefined
           ? normKey(body.prioritas)
-          : safeStr(cur[6]).trim(), // G prioritas
-
-        statusToSave, // H status
-
+          : safeStr(cur[6]).trim(),
+        statusToSave,
         body?.requester !== undefined
           ? safeStr(body.requester).trim()
-          : safeStr(cur[8]).trim(), // I requester
-
+          : safeStr(cur[8]).trim(),
         body?.tgl_dibutuhkan !== undefined
           ? safeStr(body.tgl_dibutuhkan).trim()
-          : safeStr(cur[9]).trim(), // J tgl_dibutuhkan
-
+          : safeStr(cur[9]).trim(),
         body?.file_url !== undefined
           ? safeStr(body.file_url).trim()
-          : safeStr(cur[10]).trim(), // K file_url
-
-        finalNote, // L catatan
-
+          : safeStr(cur[10]).trim(),
+        finalNote,
         body?.kode_item !== undefined
           ? safeStr(body.kode_item).trim()
-          : safeStr(cur[12]).trim(), // M kode_item
-
-        safeStr(cur[13]).trim() || buildMrLineId(mrId, idx - 1), // N mr_line_id
-
+          : safeStr(cur[12]).trim(),
+        safeStr(cur[13]).trim() || buildMrLineId(mrId, lineSeq),
         body?.spesifikasi !== undefined
           ? safeStr(body.spesifikasi).trim()
-          : safeStr(cur[14]).trim(), // O spesifikasi
+          : safeStr(cur[14]).trim(),
       ];
 
       await sheets.spreadsheets.values.update({
@@ -1150,7 +1131,7 @@ export async function PATCH(req: NextRequest) {
       ok: true,
       mr_id: mrId,
       updated_rows: matchingIndices.length,
-      status: nextStatus || undefined,
+      status: requestedStatus || undefined,
     });
   } catch (err) {
     console.error("MR PATCH ERROR:", err);
