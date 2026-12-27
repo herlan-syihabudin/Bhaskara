@@ -16,11 +16,13 @@ type PoPrintProps = {
   noPo: string;
   tanggalPo: string;
   projectId: string;
+  projectName?: string;
   mrRef: string;
   statusPo: string;
   revisionNo?: number;
   vendorName: string;
   vendorId: string;
+  vendorAddress?: string;
   paymentTerms?: string;
   quotationNo?: string;
   deliveryAddress?: string;
@@ -38,10 +40,13 @@ type PoPrintProps = {
 
 export function PoPrintDocument(props: PoPrintProps) {
   const logoUrl = props.logoSrc || "/logo-bbm.png";
+  const projectLabel = props.projectName
+    ? `${props.projectId} — ${props.projectName}`
+    : props.projectId;
 
   return (
-    <div className="mx-auto hidden w-full max-w-[210mm] bg-white p-6 text-slate-900 print:static print:block print:w-full print:max-w-none print:p-0">
-      {/* Header Corporate (grid stabil untuk print) */}
+    <div className="mx-auto hidden w-full max-w-[210mm] bg-white p-6 text-slate-900 print:static print:block print:w-full print:max-w-none print:p-0 print:pb-12">
+      {/* Header Corporate (Logo + Identitas + Alamat Kantor Utama) */}
       <div className="grid grid-cols-[1fr_auto] items-start gap-4 border-b-2 border-slate-900 pb-3">
         <div className="grid grid-cols-[52px_1fr] items-start gap-3">
           <img
@@ -58,12 +63,6 @@ export function PoPrintDocument(props: PoPrintProps) {
             </p>
             <p className="text-[10px] text-slate-600">
               Jl. Raya Kedaung RT.002 RW.004, Kel. Cimuning, Kec. Mustika Jaya, Kota Bekasi
-            </p>
-            <p className="text-[10px] text-slate-600">
-              Telp: 021-38716066 · Website: www.bhaskara-buana.com
-            </p>
-            <p className="text-[10px] text-slate-600">
-              Email: adm.buanamulya@gmail.com / sales@bhaskarabuana.com
             </p>
           </div>
         </div>
@@ -93,6 +92,9 @@ export function PoPrintDocument(props: PoPrintProps) {
           </p>
           <p className="mt-1 font-semibold text-slate-900">{props.vendorName}</p>
           <p className="text-[10.5px] text-slate-600">Kode: {props.vendorId}</p>
+          <p className="mt-1 text-[10.5px] text-slate-700">
+            Alamat: {props.vendorAddress || "—"}
+          </p>
           <p className="mt-1.5 text-[10.5px] text-slate-600">
             Alamat Kirim: {props.deliveryAddress || "Sesuai Instruksi Proyek"}
           </p>
@@ -101,7 +103,7 @@ export function PoPrintDocument(props: PoPrintProps) {
         <div className="space-y-1 rounded border border-slate-300 p-2.5">
           {[
             ["Tanggal PO", props.tanggalPo, "font-medium"],
-            ["Proyek", props.projectId, "font-medium"],
+            ["Proyek", projectLabel, "font-medium"],
             ["Referensi MR", props.mrRef || "—", "font-mono"],
             ["Payment Terms", props.paymentTerms || "—", "font-medium"],
             ["Quotation No", props.quotationNo || "—", "font-medium"],
@@ -227,6 +229,11 @@ export function PoPrintDocument(props: PoPrintProps) {
             {props.vendorName}
           </div>
         </div>
+      </div>
+
+      {/* Footer Corporate (Kontak & Website) */}
+      <div className="mt-8 border-t border-slate-300 pt-2 text-center text-[9.5px] text-slate-600 print:fixed print:inset-x-0 print:bottom-0 print:mt-0 print:bg-white print:px-6 print:py-2">
+        Telp: 021-38716066 · www.bhaskara-buana.com · adm.buanamulya@gmail.com / sales@bhaskarabuana.com
       </div>
     </div>
   );
