@@ -1,9 +1,11 @@
 import { EFFECTIVE_PPN_RATE } from "@/lib/purchasing/itemMasterRules";
+import type { TaxMode } from "@/lib/purchasing/poMultiCalc";
 
-export type TaxMode = "EXCLUDE_PPN" | "INCLUDE_PPN" | "NON_PKP";
+export type { TaxMode };
 
-export interface PoLineInput {
+export interface PoPricingLineInput {
   mr_id?: string;
+  mr_line_id?: string;
   item_code?: string;
   nama_item: string;
   qty: number;
@@ -36,7 +38,7 @@ export function canIssuePoFromVendor(vendorStatus?: string): boolean {
   return s === "ACTIVE" || s === "VERIFIED" || s === "AKTIF";
 }
 
-export function calculatePoTotals(lines: PoLineInput[], ongkirInput = 0) {
+export function calculatePoTotals(lines: PoPricingLineInput[], ongkirInput = 0) {
   const ongkir = Math.max(0, roundRp(Number(ongkirInput) || 0));
 
   let subtotal_kotor = 0;
