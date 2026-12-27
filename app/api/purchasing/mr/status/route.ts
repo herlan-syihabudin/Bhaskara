@@ -13,11 +13,7 @@ const REVIEW_STATUSES = new Set([
 ]);
 
 function safeStr(v: unknown): string {
-  return typeof v === "string"
-    ? v.trim()
-    : v == null
-      ? ""
-      : String(v).trim();
+  return typeof v === "string" ? v.trim() : v == null ? "" : String(v).trim();
 }
 
 function normKey(v: unknown): string {
@@ -26,228 +22,128 @@ function normKey(v: unknown): string {
 
 function normStatus(raw: unknown): string {
   const status = normKey(raw);
-
-  if (
-    !status ||
-    status === "PENDING" ||
-    status === "PENDING REVIEW"
-  ) {
+  if (!status || status === "PENDING" || status === "PENDING REVIEW") {
     return "PENDING_REVIEW";
   }
-
   return status;
 }
 
 function formatStampWib(date = new Date()): string {
-  return date
-    .toLocaleString("sv-SE", { timeZone: "Asia/Jakarta" })
-    .slice(0, 16);
+  return date.toLocaleString("sv-SE", { timeZone: "Asia/Jakarta" }).slice(0, 16);
 }
 
 export async function POST(req: NextRequest) {
   try {
     if (!SHEET_ID) {
-      return NextResponse.json(
-        { error: "GS_SHEET_ID belum diatur." },
-        { status: 500 }
-      );
+      return NextResponse.json({ error: "GS_SHEET_ID belum diatur." }, { status: 500 });
     }
 
     const body = await req.json().catch(() => null);
-
     if (!body || typeof body !== "object") {
-      return NextResponse.json(
-        { error: "Payload request tidak valid." },
-        { status: 400 }
-      );
+      return NextResponse.json({ error: "Payload request tidak valid." }, { status: 400 });
     }
 
     const rowNumberRaw = Number(body.rowNumber);
     const rowNumber =
-      Number.isInteger(rowNumberRaw) && rowNumberRaw >= 2
-        ? rowNumberRaw
-        : null;
+      Number.isInteger(rowNumberRaw) && rowNumberRaw >= 2 ? rowNumberRaw : null;
 
     const mrId = safeStr(body.mr_id);
     const mrLineId = safeStr(body.mr_line_id);
     const action = normKey(body.action);
     const note = safeStr(body.note);
     const actor = safeStr(body.actor);
-    const expectedStatus = body.expectedStatus
-      ? normStatus(body.expectedStatus)
-      : "";
+    const expectedStatus = body.expectedStatus ? normStatus(body.expectedStatus) : "";
     const allowEmptyNeedBy = body.allowEmptyNeedBy === true;
 
     if (!["APPROVED", "REJECTED", "PENDING", "SUBMIT"].includes(action)) {
-      return NextResponse.json(
-        { error: "Action status tidak valid." },
-        { status: 400 }
-      );
+      return NextResponse.json({ error: "Action status tidak valid." }, { status: 400 });
     }
-
     if (!actor) {
-      return NextResponse.json(
-        { error: "Nama approver wajib diisi." },
-        { status: 400 }
-      );
+      return NextResponse.json({ error: "Nama approver wajib diisi." }, { status: 400 });
     }
-
     if (!mrId && !mrLineId && rowNumber === null) {
       return NextResponse.json(
-        {
-          error:
-            "Identitas MR wajib dikirim melalui mr_id, mr_line_id, atau rowNumber.",
-        },
+        { error: "Identitas MR wajib dikirim melalui mr_id, mr_line_id, atau rowNumber." },
         { status: 400 }
       );
     }
-
     if (action === "REJECTED" && note.length < 5) {
-      return NextResponse.json(
-        { error: "Alasan penolakan wajib diisi minimal 5 karakter." },
-        { status: 400 }
-      );
+      return NextResponse.json({ error: "Alasan penolakan wajib diisi minimal 5 karakter." }, { status: 400 });
     }
-
     if (allowEmptyNeedBy && note.length < 5) {
       return NextResponse.json(
-        {
-          error:
-            "Alasan pengecualian need-by wajib diisi minimal 5 karakter.",
-        },
+        { error: "Alasan pengecualian need-by wajib diisi minimal 5 karakter." },
         { status: 400 }
       );
     }
 
     const sheets = getSheets();
-
     const res = await sheets.spreadsheets.values.get({
       spreadsheetId: SHEET_ID,
       range: `${TAB_MR}!A1:O3000`,
     });
 
     const rows = res.data.values ?? [];
-
     if (rows.length <= 1) {
-      return NextResponse.json(
-        { error: "Data MATERIAL_REQUESTS kosong." },
-        { status: 404 }
-      );
+      return NextResponse.json({ error: "Data MATERIAL_REQUESTS kosong." }, { status: 404 });
     }
 
     let targetIndex = -1;
-
     if (rowNumber !== null) {
       targetIndex = rowNumber - 1;
-
       if (targetIndex >= rows.length) {
-        return NextResponse.json(
-          { error: "Nomor baris MR tidak ditemukan." },
-          { status: 404 }
-        );
+        return NextResponse.json({ error: "Nomor baris MR tidak ditemukan." }, { status: 404 });
       }
     } else if (mrLineId) {
       const matches: number[] = [];
-
       rows.forEach((row, index) => {
-        if (
-          index > 0 &&
-          normKey(row?.[13]) === normKey(mrLineId)
-        ) {
-          matches.push(index);
-        }
+        if (index > 0 && normKey(row?.[13]) === normKey(mrLineId)) matches.push(index);
       });
-
       if (matches.length === 0) {
-        return NextResponse.json(
-          { error: `MR Line ID ${mrLineId} tidak ditemukan.` },
-          { status: 404 }
-        );
+        return NextResponse.json({ error: `MR Line ID ${mrLineId} tidak ditemukan.` }, { status: 404 });
       }
-
       if (matches.length > 1) {
-        return NextResponse.json(
-          { error: "MR Line ID ditemukan lebih dari satu kali." },
-          { status: 409 }
-        );
+        return NextResponse.json({ error: "MR Line ID ditemukan lebih dari satu kali." }, { status: 409 });
       }
-
       targetIndex = matches[0];
     } else {
       const matches: number[] = [];
-
       rows.forEach((row, index) => {
-        if (
-          index > 0 &&
-          normKey(row?.[0]) === normKey(mrId)
-        ) {
-          matches.push(index);
-        }
+        if (index > 0 && normKey(row?.[0]) === normKey(mrId)) matches.push(index);
       });
-
       if (matches.length === 0) {
-        return NextResponse.json(
-          { error: `MR ${mrId} tidak ditemukan.` },
-          { status: 404 }
-        );
+        return NextResponse.json({ error: `MR ${mrId} tidak ditemukan.` }, { status: 404 });
       }
-
       if (matches.length > 1) {
         return NextResponse.json(
-          {
-            error:
-              "MR memiliki beberapa baris item. Kirim rowNumber atau mr_line_id agar approval tidak salah sasaran.",
-          },
+          { error: "MR memiliki beberapa baris item. Kirim rowNumber atau mr_line_id agar approval tidak salah sasaran." },
           { status: 400 }
         );
       }
-
       targetIndex = matches[0];
     }
 
     const targetRow = targetIndex + 1;
     const existing = rows[targetIndex] ?? [];
-
     const existingMrId = safeStr(existing[0]);
     const kodeItem = safeStr(existing[12]);
     const existingLineId = safeStr(existing[13]);
     const spesifikasi = safeStr(existing[14]);
 
     if (!existingMrId) {
-      return NextResponse.json(
-        { error: "Baris MR tidak memiliki mr_id yang valid." },
-        { status: 400 }
-      );
+      return NextResponse.json({ error: "Baris MR tidak memiliki mr_id yang valid." }, { status: 400 });
     }
-
     if (mrId && normKey(existingMrId) !== normKey(mrId)) {
-      return NextResponse.json(
-        { error: "MR ID tidak cocok dengan data baris." },
-        { status: 409 }
-      );
+      return NextResponse.json({ error: "MR ID tidak cocok dengan data baris." }, { status: 409 });
     }
-
-    if (
-      mrLineId &&
-      normKey(existingLineId) !== normKey(mrLineId)
-    ) {
-      return NextResponse.json(
-        { error: "MR Line ID tidak cocok dengan data baris." },
-        { status: 409 }
-      );
+    if (mrLineId && normKey(existingLineId) !== normKey(mrLineId)) {
+      return NextResponse.json({ error: "MR Line ID tidak cocok dengan data baris." }, { status: 409 });
     }
 
     const currentStatus = normStatus(existing[7]);
-
-    if (
-      expectedStatus &&
-      currentStatus !== expectedStatus
-    ) {
+    if (expectedStatus && currentStatus !== expectedStatus) {
       return NextResponse.json(
-        {
-          error: `Status MR sudah berubah menjadi ${currentStatus}. Silakan refresh data.`,
-          currentStatus,
-        },
+        { error: `Status MR sudah berubah menjadi ${currentStatus}. Silakan refresh data.`, currentStatus },
         { status: 409 }
       );
     }
@@ -255,76 +151,42 @@ export async function POST(req: NextRequest) {
     if (action === "SUBMIT") {
       if (currentStatus !== "DRAFT") {
         return NextResponse.json(
-          {
-            error: `Hanya MR berstatus DRAFT yang dapat di-submit (saat ini ${currentStatus}).`,
-            currentStatus,
-          },
+          { error: `Hanya MR berstatus DRAFT yang dapat di-submit (saat ini ${currentStatus}).`, currentStatus },
           { status: 409 }
         );
       }
     } else if (!REVIEW_STATUSES.has(currentStatus)) {
       return NextResponse.json(
-        {
-          error: `MR sudah berstatus ${currentStatus} dan tidak bisa diproses ulang.`,
-          currentStatus,
-        },
+        { error: `MR sudah berstatus ${currentStatus} dan tidak bisa diproses ulang.`, currentStatus },
         { status: 409 }
       );
     }
 
     const needByDate = safeStr(existing[9]);
-
-    if (
-      action === "APPROVED" &&
-      !needByDate &&
-      !(allowEmptyNeedBy && note.length >= 5)
-    ) {
+    if (action === "APPROVED" && !needByDate && !(allowEmptyNeedBy && note.length >= 5)) {
       return NextResponse.json(
-        {
-          error:
-            "Tanggal dibutuhkan (Need-by Date) kosong. Isi tanggal atau aktifkan pengecualian beserta alasan minimal 5 karakter.",
-        },
+        { error: "Tanggal dibutuhkan (Need-by Date) kosong. Isi tanggal atau aktifkan pengecualian beserta alasan minimal 5 karakter." },
         { status: 400 }
       );
     }
 
     const nextStatus =
-      action === "SUBMIT" || action === "PENDING"
-        ? "PENDING_REVIEW"
-        : action;
-
+      action === "SUBMIT" || action === "PENDING" ? "PENDING_REVIEW" : action;
     const stamp = formatStampWib();
     const oldCatatan = safeStr(existing[11]);
-
     const exceptionTag =
-      action === "APPROVED" &&
-      !needByDate &&
-      allowEmptyNeedBy
-        ? " | NEED_BY_EXCEPTION"
-        : "";
-
+      action === "APPROVED" && !needByDate && allowEmptyNeedBy ? " | NEED_BY_EXCEPTION" : "";
     const auditEntry =
-      `[${currentStatus}->${nextStatus} by ${actor} @ ${stamp} WIB` +
-      `${exceptionTag}` +
-      `${note ? `: ${note}` : ""}]`;
-
-    const nextCatatan = oldCatatan
-      ? `${oldCatatan} | ${auditEntry}`
-      : auditEntry;
+      `[${currentStatus}->${nextStatus} by ${actor} @ ${stamp} WIB${exceptionTag}${note ? `: ${note}` : ""}]`;
+    const nextCatatan = oldCatatan ? `${oldCatatan} | ${auditEntry}` : auditEntry;
 
     await sheets.spreadsheets.values.batchUpdate({
       spreadsheetId: SHEET_ID,
       requestBody: {
         valueInputOption: "USER_ENTERED",
         data: [
-          {
-            range: `${TAB_MR}!H${targetRow}`,
-            values: [[nextStatus]],
-          },
-          {
-            range: `${TAB_MR}!L${targetRow}`,
-            values: [[nextCatatan]],
-          },
+          { range: `${TAB_MR}!H${targetRow}`, values: [[nextStatus]] },
+          { range: `${TAB_MR}!L${targetRow}`, values: [[nextCatatan]] },
         ],
       },
     });
@@ -344,14 +206,8 @@ export async function POST(req: NextRequest) {
     });
   } catch (err) {
     console.error("MR STATUS POST ERROR:", err);
-
     return NextResponse.json(
-      {
-        error:
-          err instanceof Error
-            ? err.message
-            : "Gagal memperbarui status Material Request.",
-      },
+      { error: err instanceof Error ? err.message : "Gagal memperbarui status Material Request." },
       { status: 500 }
     );
   }
