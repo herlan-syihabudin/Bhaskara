@@ -149,7 +149,6 @@ export async function GET() {
       }))
       .filter((v) => v.vendor_id && v.nama_vendor);
 
-    // Relasi LOGISTIK strictly by no_po (hindari salah pasangan saat 1 MR punya banyak PO)
     const logsByNoPo = new Map<
       string,
       Array<{
@@ -178,7 +177,6 @@ export async function GET() {
       logsByNoPo.set(noPoKey, list);
     }
 
-    // Baca PO_ITEMS sebagai sumber detail multi-item
     const poItemsByNoPo = new Map<string, PoItemRecord[]>();
     const orderedQtyByMrItem = new Map<string, number>();
     const orderedQtyByMr = new Map<string, number>();
@@ -187,7 +185,6 @@ export async function GET() {
       const no_po = safeStr(r?.[0]).trim();
       const noPoKey = normKey(no_po);
       const mr_id = safeStr(r?.[2]).trim();
-      const mrKey = normKey(mr_id);
       const kode_item = safeStr(r?.[3]).trim();
       const nama_item = safeStr(r?.[4]).trim();
       const qty_po = toNum(r?.[8], 0);
@@ -233,29 +230,39 @@ export async function GET() {
           status_po === "INCOMPLETE_ITEMS" ||
           (status_po !== "DRAFT" && items.length === 0 && total_po === 0);
 
-        if (!["CANCELLED", "REJECTED", "INCOMPLETE_ITEMS"].includes(status_po)) {
+        if (
+          !["CANCELLED", "REJECTED", "INCOMPLETE_ITEMS"].includes(status_po)
+        ) {
           if (items.length > 0) {
             for (const it of items) {
               const mk = normKey(it.mr_id) || normKey(mr_id);
               if (!mk) continue;
-              orderedQtyByMr.set(mk, (orderedQtyByMr.get(mk) ?? 0) + it.qty_po);
-              const itemKey = normKey(it.kode_item) || normItemText(it.nama_item);
+              orderedQtyByMr.set(
+                mk,
+                (orderedQtyByMr.get(mk) ?? 0) + it.qty_po
+              );
+              const itemKey =
+                normKey(it.kode_item) || normItemText(it.nama_item);
               if (itemKey) {
                 const k = `${mk}::${itemKey}`;
-                orderedQtyByMrItem.set(k, (orderedQtyByMrItem.get(k) ?? 0) + it.qty_po);
+                orderedQtyByMrItem.set(
+                  k,
+                  (orderedQtyByMrItem.get(k) ?? 0) + it.qty_po
+                );
               }
             }
           } else if (normKey(mr_id)) {
             const mk = normKey(mr_id);
-            orderedQtyByMr.set(mk, (orderedQtyByMr.get(mk) ?? 0) + toNum(r?.[6], 0));
+            orderedQtyByMr.set(
+              mk,
+              (orderedQtyByMr.get(mk) ?? 0) + toNum(r?.[6], 0)
+            );
           }
         }
 
         const revision_no =
-          Math.max(
-            0,
-            (safeStr(r?.[17]).match(/\[REV#(\d+)/g) ?? []).length
-          ) || 0;
+          Math.max(0, (safeStr(r?.[17]).match(/\[REV#(\d+)/g) ?? []).length) ||
+          0;
 
         return {
           rowNumber: idx + 2,
@@ -287,7 +294,6 @@ export async function GET() {
       })
       .filter((p) => p.no_po || p.mr_id);
 
-    // Relasi 1 MR -> banyak PO
     const posByMr = new Map<string, Array<(typeof poRegister)[number]>>();
     for (const p of poRegister) {
       const mk = normKey(p.mr_id);
@@ -308,12 +314,16 @@ export async function GET() {
         const linkedPos = posByMr.get(mk) ?? [];
         const itemKey = normKey(kode_item) || normItemText(nama_item);
         const qty_ordered =
-          (itemKey ? orderedQtyByMrItem.get(`${mk}::${itemKey}`) : undefined) ??
+          (itemKey
+            ? orderedQtyByMrItem.get(`${mk}::${itemKey}`)
+            : undefined) ??
           orderedQtyByMr.get(mk) ??
           0;
         const qty_sisa = Math.max(0, qty_mr - qty_ordered);
         const firstPo = linkedPos[0];
-        const firstLog = firstPo ? logsByNoPo.get(normKey(firstPo.no_po))?.[0] : undefined;
+        const firstLog = firstPo
+          ? logsByNoPo.get(normKey(firstPo.no_po))?.[0]
+          : undefined;
 
         return {
           rowNumber: idx + 2,
@@ -334,7 +344,10 @@ export async function GET() {
             status_po: p.status_po,
             qty_po: p.qty_po,
           })),
-          linked_no_po: linkedPos.map((p) => p.no_po).filter(Boolean).join(", "),
+          linked_no_po: linkedPos
+            .map((p) => p.no_po)
+            .filter(Boolean)
+            .join(", "),
           linked_vendor_id: firstPo?.vendor_id || "",
           linked_log_id: firstLog?.log_id || "",
           status_terima: firstLog?.status_terima || "",
@@ -361,7 +374,8 @@ export async function GET() {
       po_pending_approval: poRegister.filter((p) =>
         ["PENDING_APPROVAL", "SUBMITTED"].includes(p.status_po)
       ).length,
-      po_issued: poRegister.filter((p) => issuedStatuses.includes(p.status_po)).length,
+      po_issued: poRegister.filter((p) => issuedStatuses.includes(p.status_po))
+        .length,
       po_in_process: poRegister.filter((p) =>
         [
           "DRAFT",
@@ -386,7 +400,8 @@ export async function GET() {
       po_not_fully_received: poRegister.filter((p) =>
         ["ISSUED", "ACKNOWLEDGED", "PARTIALLY_RECEIVED"].includes(p.status_po)
       ).length,
-      active_vendors: vendors.filter((v) => canIssuePoFromVendor(v.status)).length,
+      active_vendors: vendors.filter((v) => canIssuePoFromVendor(v.status))
+        .length,
     };
 
     return NextResponse.json({
@@ -416,7 +431,10 @@ export async function POST(req: NextRequest) {
 
     const body = await req.json().catch(() => null);
     if (!body || typeof body !== "object") {
-      return NextResponse.json({ error: "Payload JSON tidak valid." }, { status: 400 });
+      return NextResponse.json(
+        { error: "Payload JSON tidak valid." },
+        { status: 400 }
+      );
     }
 
     const mr_id = safeStr(body.mr_id).trim();
@@ -432,10 +450,10 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // Status awal dikunci oleh server (tidak boleh langsung ISSUED dari client)
     const requestedAction = normKey(body.action || body.status_po || "DRAFT");
     const status_po =
-      requestedAction === "SUBMIT_APPROVAL" || requestedAction === "PENDING_APPROVAL"
+      requestedAction === "SUBMIT_APPROVAL" ||
+      requestedAction === "PENDING_APPROVAL"
         ? "PENDING_APPROVAL"
         : "DRAFT";
 
@@ -474,7 +492,9 @@ export async function POST(req: NextRequest) {
       }
       if (price < 0 || disc < 0) {
         return NextResponse.json(
-          { error: `Item #${i + 1}: Harga satuan dan diskon tidak boleh negatif.` },
+          {
+            error: `Item #${i + 1}: Harga satuan dan diskon tidak boleh negatif.`,
+          },
           { status: 400 }
         );
       }
@@ -513,7 +533,6 @@ export async function POST(req: NextRequest) {
       }),
     ]);
 
-    // Idempotency check
     if (requestId) {
       const marker = `[REQ:${requestId}]`;
       const dupIdx = poRows
@@ -533,7 +552,6 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    // Validasi vendor
     const vendorRow = vendorRows
       .slice(1)
       .find((r) => normKey(r?.[0]) === normKey(vendor_id));
@@ -553,12 +571,14 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // Validasi semua MR yang direferensikan di server + hitung sisa MR sebenarnya
     const mrQtyMap = new Map<string, { qty: number; status: string }>();
     for (const r of mrRows.slice(1)) {
       const idKey = normKey(r?.[0]);
       if (!idKey) continue;
-      const cur = mrQtyMap.get(idKey) ?? { qty: 0, status: normKey(r?.[7]) };
+      const cur = mrQtyMap.get(idKey) ?? {
+        qty: 0,
+        status: normKey(r?.[7]),
+      };
       cur.qty += toNum(r?.[4], 0);
       cur.status = normKey(r?.[7]) || cur.status;
       mrQtyMap.set(idKey, cur);
@@ -576,7 +596,10 @@ export async function POST(req: NextRequest) {
       }
       const mk = normKey(r?.[2]);
       if (!mk) continue;
-      existingOrderedByMr.set(mk, (existingOrderedByMr.get(mk) ?? 0) + toNum(r?.[8], 0));
+      existingOrderedByMr.set(
+        mk,
+        (existingOrderedByMr.get(mk) ?? 0) + toNum(r?.[8], 0)
+      );
     }
 
     const requestedQtyByMr = new Map<string, number>();
@@ -589,7 +612,9 @@ export async function POST(req: NextRequest) {
           { status: 400 }
         );
       }
-      if (!["APPROVED", "ORDERED", "PARTIALLY_ORDERED"].includes(mrInfo.status)) {
+      if (
+        !["APPROVED", "ORDERED", "PARTIALLY_ORDERED"].includes(mrInfo.status)
+      ) {
         return NextResponse.json(
           {
             error: `MR ${mk} berstatus ${mrInfo.status}. Hanya MR APPROVED yang boleh dibuatkan PO.`,
@@ -597,7 +622,10 @@ export async function POST(req: NextRequest) {
           { status: 400 }
         );
       }
-      requestedQtyByMr.set(mk, (requestedQtyByMr.get(mk) ?? 0) + toNum(it.qty_po, 0));
+      requestedQtyByMr.set(
+        mk,
+        (requestedQtyByMr.get(mk) ?? 0) + toNum(it.qty_po, 0)
+      );
     }
 
     const overOrderAuthorized = Boolean(body.overOrderAuthorized);
@@ -625,7 +653,8 @@ export async function POST(req: NextRequest) {
       .filter(Boolean);
 
     const no_po =
-      safeStr(body.no_po).trim() || buildDefaultPoNumber(project_id, existingPoNos);
+      safeStr(body.no_po).trim() ||
+      buildDefaultPoNumber(project_id, existingPoNos);
 
     const duplicatePo = poRows
       .slice(1)
@@ -649,7 +678,8 @@ export async function POST(req: NextRequest) {
       const price = Math.max(0, toNum(item.harga_satuan, 0));
       const discRp = Math.max(0, roundRp(toNum(item.diskon_rp, 0)));
       const gross = Math.max(0, roundRp(qty * price));
-      const diskon_persen = gross > 0 ? Math.min(100, (discRp / gross) * 100) : 0;
+      const diskon_persen =
+        gross > 0 ? Math.min(100, (discRp / gross) * 100) : 0;
 
       return {
         mr_id: safeStr(item.mr_id).trim() || mr_id,
@@ -666,9 +696,13 @@ export async function POST(req: NextRequest) {
     const totalsCalc = calculatePoTotals(lineInputs, ongkir_input);
     const qty_po_total = lineInputs.reduce((acc, l) => acc + l.qty, 0);
     const avg_harga_satuan =
-      qty_po_total > 0 ? roundRp(totalsCalc.subtotal_kotor / qty_po_total) : 0;
+      qty_po_total > 0
+        ? roundRp(totalsCalc.subtotal_kotor / qty_po_total)
+        : 0;
 
-    const tgl_kirim_est = safeStr(body.tgl_kirim_est ?? body.tgl_kirim).trim();
+    const tgl_kirim_est = safeStr(
+      body.tgl_kirim_est ?? body.tgl_kirim
+    ).trim();
     const file_url = safeStr(body.file_url).trim();
     const created_at = new Date().toISOString();
 
@@ -684,6 +718,7 @@ export async function POST(req: NextRequest) {
     }
     const auditLog = auditParts.join(" ");
 
+    // Pakai grand_total dari calculatePoTotals (DPP + PPN + Ongkir)
     const poRowValues = [
       no_po,
       pr_id,
@@ -697,7 +732,7 @@ export async function POST(req: NextRequest) {
       totalsCalc.dpp,
       totalsCalc.ppn,
       totalsCalc.ongkir,
-      totalsCalc.total_po,
+      totalsCalc.grand_total,
       tgl_kirim_est,
       "PROCESSING",
       file_url,
@@ -738,12 +773,17 @@ export async function POST(req: NextRequest) {
         insertDataOption: "INSERT_ROWS",
         requestBody: { values: itemRows },
       });
-      itemsSaved = (appendItemsRes.data.updates?.updatedRows ?? 0) === itemRows.length;
+      itemsSaved =
+        (appendItemsRes.data.updates?.updatedRows ?? 0) === itemRows.length;
     } catch (itemErr) {
       console.error("PO_ITEMS APPEND ERROR:", itemErr);
     }
 
-    const latestPoRows = await readSheetValues(sheets, SHEET_ID, `${PO_TAB}!A1:R2000`);
+    const latestPoRows = await readSheetValues(
+      sheets,
+      SHEET_ID,
+      `${PO_TAB}!A1:R2000`
+    );
     const targetPoIdx = latestPoRows.findIndex(
       (r, idx) => idx > 0 && normKey(r?.[0]) === normKey(no_po)
     );
@@ -791,7 +831,7 @@ export async function POST(req: NextRequest) {
           dpp: totalsCalc.dpp,
           ppn_11: totalsCalc.ppn,
           ongkir: totalsCalc.ongkir,
-          total_po: totalsCalc.total_po,
+          total_po: totalsCalc.grand_total,
         },
       },
       { status: 201 }
