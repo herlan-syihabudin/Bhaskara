@@ -134,8 +134,8 @@ export function PoPrintDocument(props: PoPrintProps) {
 
   return (
     <div className="mx-auto hidden w-full max-w-[210mm] bg-white p-4 text-slate-900 print:static print:block print:w-full print:max-w-none print:p-0">
-      {/* Header Corporate */}
-      <div className="grid grid-cols-[1fr_auto] items-start gap-3 border-b-2 border-slate-900 pb-2">
+      {/* Header Corporate (konsisten di halaman pertama) */}
+      <div className="grid grid-cols-[1fr_auto] items-start gap-3 border-b-2 border-slate-900 pb-2.5">
         <div className="grid grid-cols-[44px_1fr] items-start gap-2.5">
           <img
             src={logoUrl}
@@ -179,7 +179,7 @@ export function PoPrintDocument(props: PoPrintProps) {
       </div>
 
       {/* Metadata Vendor & Pengiriman */}
-      <div className="mt-2 grid grid-cols-2 gap-2.5 text-[10px]">
+      <div className="mt-2.5 grid grid-cols-2 gap-2.5 text-[10px]">
         <div className="rounded border border-slate-300 p-2 leading-snug">
           <p className="text-[8.5px] font-bold uppercase text-slate-500">
             Kepada Supplier / Vendor
@@ -211,11 +211,11 @@ export function PoPrintDocument(props: PoPrintProps) {
         </div>
       </div>
 
-      {/* Tabel Multi-Item */}
-      <table className="mt-2.5 w-full table-fixed border-collapse text-[9.5px]">
+      {/* Tabel Multi-Item (header otomatis berulang di halaman berikutnya) */}
+      <table className="mt-3 w-full table-fixed border-collapse text-[9.5px]">
         <colgroup>
           <col className="w-6" />
-          <col className="w-[102px]" />
+          <col className="w-[88px]" />
           <col />
           <col className="w-11" />
           <col className="w-10" />
@@ -223,18 +223,18 @@ export function PoPrintDocument(props: PoPrintProps) {
           <col className="w-[68px]" />
           <col className="w-[88px]" />
         </colgroup>
-        <thead>
+        <thead className="table-header-group">
           <tr className="bg-slate-900 text-white">
-            <th className="border border-slate-900 px-1 py-1 text-center">No</th>
-            <th className="border border-slate-900 px-1.5 py-1 text-left">MR Ref</th>
-            <th className="border border-slate-900 px-1.5 py-1 text-left">
+            <th className="border border-slate-900 px-1 py-1.5 text-center">No</th>
+            <th className="border border-slate-900 px-1.5 py-1.5 text-left">Kode Item</th>
+            <th className="border border-slate-900 px-1.5 py-1.5 text-left">
               Uraian Barang / Spesifikasi
             </th>
-            <th className="border border-slate-900 px-1 py-1 text-right">Qty</th>
-            <th className="border border-slate-900 px-1 py-1 text-center">Sat</th>
-            <th className="border border-slate-900 px-1.5 py-1 text-right">Harga</th>
-            <th className="border border-slate-900 px-1.5 py-1 text-right">Diskon</th>
-            <th className="border border-slate-900 px-1.5 py-1 text-right">Subtotal</th>
+            <th className="border border-slate-900 px-1 py-1.5 text-right">Qty</th>
+            <th className="border border-slate-900 px-1 py-1.5 text-center">Sat</th>
+            <th className="border border-slate-900 px-1.5 py-1.5 text-right">Harga</th>
+            <th className="border border-slate-900 px-1.5 py-1.5 text-right">Diskon</th>
+            <th className="border border-slate-900 px-1.5 py-1.5 text-right">Subtotal</th>
           </tr>
         </thead>
         <tbody>
@@ -244,13 +244,13 @@ export function PoPrintDocument(props: PoPrintProps) {
             const sub = Math.max(0, gross - disc);
             return (
               <tr key={idx} className="break-inside-avoid">
-                <td className="border border-slate-300 px-1 py-1 text-center">
+                <td className="border border-slate-300 px-1 py-1.5 text-center">
                   {it.line_no ?? idx + 1}
                 </td>
-                <td className="whitespace-nowrap border border-slate-300 px-1.5 py-1 font-mono text-[9px]">
-                  {it.mr_id || "—"}
+                <td className="whitespace-nowrap border border-slate-300 px-1.5 py-1.5 font-mono text-[9px]">
+                  {it.kode_item || "—"}
                 </td>
-                <td className="border border-slate-300 px-1.5 py-1">
+                <td className="border border-slate-300 px-1.5 py-1.5">
                   <div className="font-medium leading-tight">{it.nama_item}</div>
                   {it.spesifikasi && (
                     <div className="text-[8.5px] leading-tight text-slate-500">
@@ -258,19 +258,19 @@ export function PoPrintDocument(props: PoPrintProps) {
                     </div>
                   )}
                 </td>
-                <td className="whitespace-nowrap border border-slate-300 px-1 py-1 text-right tabular-nums">
+                <td className="whitespace-nowrap border border-slate-300 px-1 py-1.5 text-right tabular-nums">
                   {it.qty_po}
                 </td>
-                <td className="whitespace-nowrap border border-slate-300 px-1 py-1 text-center">
+                <td className="whitespace-nowrap border border-slate-300 px-1 py-1.5 text-center">
                   {it.satuan || "UNIT"}
                 </td>
-                <td className="whitespace-nowrap border border-slate-300 px-1.5 py-1 text-right tabular-nums">
+                <td className="whitespace-nowrap border border-slate-300 px-1.5 py-1.5 text-right tabular-nums">
                   {props.fmtRupiah(it.harga_satuan)}
                 </td>
-                <td className="whitespace-nowrap border border-slate-300 px-1.5 py-1 text-right tabular-nums">
+                <td className="whitespace-nowrap border border-slate-300 px-1.5 py-1.5 text-right tabular-nums">
                   {props.fmtRupiah(disc)}
                 </td>
-                <td className="whitespace-nowrap border border-slate-300 px-1.5 py-1 text-right font-medium tabular-nums">
+                <td className="whitespace-nowrap border border-slate-300 px-1.5 py-1.5 text-right font-medium tabular-nums">
                   {props.fmtRupiah(sub)}
                 </td>
               </tr>
@@ -279,74 +279,73 @@ export function PoPrintDocument(props: PoPrintProps) {
         </tbody>
       </table>
 
-      {/* Ringkasan Nilai + Terbilang */}
-      <div className="mt-2 flex flex-col items-end gap-1.5 break-inside-avoid">
-        <div className="w-60 space-y-0.5 text-[10px]">
-          <div className="flex justify-between">
-            <span className="text-slate-600">Diskon</span>
-            <span className="tabular-nums">{props.fmtRupiah(props.diskon)}</span>
+      {/* Ringkasan Nilai + Terbilang + Notes + Tanda Tangan (tetap bersama di akhir) */}
+      <div className="mt-3 break-inside-avoid">
+        <div className="flex flex-col items-end gap-2">
+          <div className="w-64 space-y-0.5 text-[10px]">
+            <div className="flex justify-between">
+              <span className="text-slate-600">Diskon</span>
+              <span className="tabular-nums">{props.fmtRupiah(props.diskon)}</span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-slate-600">DPP</span>
+              <span className="tabular-nums">{props.fmtRupiah(props.dpp)}</span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-slate-600">PPN</span>
+              <span className="tabular-nums">{props.fmtRupiah(props.ppn)}</span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-slate-600">Ongkir</span>
+              <span className="tabular-nums">{props.fmtRupiah(props.ongkir)}</span>
+            </div>
+            <div className="flex justify-between border-t border-slate-900 pt-1 text-[11px] font-bold">
+              <span>Grand Total</span>
+              <span className="tabular-nums">{props.fmtRupiah(props.grandTotal)}</span>
+            </div>
           </div>
-          <div className="flex justify-between">
-            <span className="text-slate-600">DPP</span>
-            <span className="tabular-nums">{props.fmtRupiah(props.dpp)}</span>
-          </div>
-          <div className="flex justify-between">
-            <span className="text-slate-600">PPN</span>
-            <span className="tabular-nums">{props.fmtRupiah(props.ppn)}</span>
-          </div>
-          <div className="flex justify-between">
-            <span className="text-slate-600">Ongkir</span>
-            <span className="tabular-nums">{props.fmtRupiah(props.ongkir)}</span>
-          </div>
-          <div className="flex justify-between border-t border-slate-900 pt-1 text-[11px] font-bold">
-            <span>Grand Total</span>
-            <span className="tabular-nums">{props.fmtRupiah(props.grandTotal)}</span>
+
+          <div className="w-full rounded border border-slate-300 bg-slate-50 px-2.5 py-1.5 text-[9.5px]">
+            <span className="font-semibold text-slate-700">Terbilang: </span>
+            <span className="italic text-slate-900">{terbilangText}</span>
           </div>
         </div>
 
-        <div className="w-full rounded border border-slate-300 bg-slate-50 px-2.5 py-1 text-[9.5px]">
-          <span className="font-semibold text-slate-700">Terbilang: </span>
-          <span className="italic text-slate-900">{terbilangText}</span>
+        <div className="mt-3 rounded border border-slate-300 px-2.5 py-1.5 text-[7.5px] leading-[1.3] text-slate-700">
+          <p className="mb-0.5 text-[8px] font-bold uppercase tracking-wide text-slate-900">
+            Catatan &amp; Ketentuan (Notes)
+          </p>
+          <ul className="list-disc space-y-[1px] pl-3.5">
+            {PO_NOTES.map((note, idx) => (
+              <li key={idx}>{note}</li>
+            ))}
+          </ul>
         </div>
-      </div>
 
-      {/* Catatan / Terms & Conditions (padat 1 halaman) */}
-      <div className="mt-2 rounded border border-slate-300 px-2 py-1.5 text-[7.5px] leading-[1.25] text-slate-700 break-inside-avoid">
-        <p className="mb-0.5 text-[8px] font-bold uppercase tracking-wide text-slate-900">
-          Catatan &amp; Ketentuan (Notes)
-        </p>
-        <ul className="list-disc space-y-[1px] pl-3.5">
-          {PO_NOTES.map((note, idx) => (
-            <li key={idx}>{note}</li>
-          ))}
-        </ul>
-      </div>
-
-      {/* Blok Tanda Tangan */}
-      <div className="mt-3 grid grid-cols-3 gap-5 text-center text-[10px] break-inside-avoid">
-        <div>
-          <p className="text-slate-500">Disiapkan Oleh,</p>
-          <div className="mt-9 border-t border-slate-400 pt-0.5 font-medium">
-            {props.preparedBy || "Purchasing"}
+        <div className="mt-5 grid grid-cols-3 gap-6 text-center text-[10px]">
+          <div>
+            <p className="text-slate-500">Disiapkan Oleh,</p>
+            <div className="mt-12 border-t border-slate-400 pt-1 font-medium">
+              {props.preparedBy || "Purchasing"}
+            </div>
+          </div>
+          <div>
+            <p className="text-slate-500">Disetujui Oleh,</p>
+            <div className="mt-12 border-t border-slate-400 pt-1 font-medium">
+              Management / Approval
+            </div>
+          </div>
+          <div>
+            <p className="text-slate-500">Konfirmasi Supplier,</p>
+            <div className="mt-12 border-t border-slate-400 pt-1 font-medium">
+              {props.vendorName}
+            </div>
           </div>
         </div>
-        <div>
-          <p className="text-slate-500">Disetujui Oleh,</p>
-          <div className="mt-9 border-t border-slate-400 pt-0.5 font-medium">
-            Management / Approval
-          </div>
-        </div>
-        <div>
-          <p className="text-slate-500">Konfirmasi Supplier,</p>
-          <div className="mt-9 border-t border-slate-400 pt-0.5 font-medium">
-            {props.vendorName}
-          </div>
-        </div>
-      </div>
 
-      {/* Footer Corporate */}
-      <div className="mt-2.5 border-t border-slate-300 pt-1 text-center text-[8.5px] text-slate-600">
-        Telp: 021-38716066 · www.bhaskara-buana.com · adm.buanamulya@gmail.com / sales@bhaskarabuana.com
+        <div className="mt-4 border-t border-slate-300 pt-1.5 text-center text-[8.5px] text-slate-600">
+          Telp: 021-38716066 · www.bhaskara-buana.com · adm.buanamulya@gmail.com / sales@bhaskarabuana.com
+        </div>
       </div>
     </div>
   );
