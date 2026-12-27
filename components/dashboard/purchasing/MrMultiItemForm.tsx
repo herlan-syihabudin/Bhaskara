@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Copy, Plus, Save, Send, Sparkles, Trash2 } from "lucide-react";
 
 export type ProjectOption = {
@@ -57,7 +57,17 @@ function makeRowId(): string {
   return `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
 }
 
-function emptyItem(defaultDate = "", defaultUnit = "bh"): MrDraftItem {
+function normalizeUnitCode(raw: string, fallback = "BH"): string {
+  const s = (raw || "").trim().toUpperCase();
+  return s || fallback.toUpperCase();
+}
+
+function parsePositiveQty(raw: string): number {
+  const n = Number(String(raw ?? "").trim().replace(",", "."));
+  return Number.isFinite(n) && n > 0 ? n : 0;
+}
+
+function emptyItem(defaultDate = "", defaultUnit = "BH"): MrDraftItem {
   return {
     id: makeRowId(),
     kode_item: "",
@@ -66,7 +76,7 @@ function emptyItem(defaultDate = "", defaultUnit = "bh"): MrDraftItem {
     kategori: "",
     jenis_item: "MATERIAL",
     qty_mr: "1",
-    satuan: defaultUnit,
+    satuan: normalizeUnitCode(defaultUnit, "BH"),
     tgl_dibutuhkan_item: defaultDate,
     catatan_item: "",
     request_new_item: false,
@@ -111,7 +121,7 @@ export function MrMultiItemForm({
   onCancel,
 }: Props) {
   const today = getTodayJakarta();
-  const fallbackUnit = units[0]?.unit_code || "bh";
+  const fallbackUnit = normalizeUnitCode(units[0]?.unit_code || "BH", "BH");
 
   const [projectId, setProjectId] = useState(initialDuplicate?.project_id || "");
   const [projectFilter, setProjectFilter] = useState("");
@@ -137,8 +147,8 @@ export function MrMultiItemForm({
         spesifikasi: it.spesifikasi || "",
         kategori: it.kategori || "",
         jenis_item: it.jenis_item || "MATERIAL",
-        qty_mr: String(it.qty_mr || 1),
-        satuan: it.satuan || fallbackUnit,
+        qty_mr: String(it.qty_mr > 0 ? it.qty_mr : 1),
+        satuan: normalizeUnitCode(it.satuan || fallbackUnit, fallbackUnit),
         tgl_dibutuhkan_item: it.tgl_dibutuhkan_item || "",
         catatan_item: it.catatan_item || "",
         request_new_item: !it.kode_item,
@@ -150,6 +160,12 @@ export function MrMultiItemForm({
   const [submitting, setSubmitting] = useState<"DRAFT" | "SUBMIT" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (defaultRequester && !requester.trim()) {
+      setRequester(defaultRequester);
+    }
+  }, [defaultRequester, requester]);
 
   const filteredProjects = useMemo(() => {
     const q = projectFilter.trim().toLowerCase();
@@ -165,6 +181,15 @@ export function MrMultiItemForm({
     setItems((prev) =>
       prev.map((it) => (it.id === id ? { ...it, ...patch } : it))
     );
+  }
+
+  function removeItem(id: string) {
+    setItems((prev) => prev.filter((x) => x.id !== id));
+    setItemFilters((prev) => {
+      const next = { ...prev };
+      delete next[id];
+      return next;
+    });
   }
 
   function duplicateItem(id: string) {
@@ -186,7 +211,10 @@ export function MrMultiItemForm({
   }
 
   function selectCatalogItem(rowId: string, cat: CatalogItemOption) {
-    const defaultSatuan = cat.satuan_pembelian || cat.satuan_utama || fallbackUnit;
+    const defaultSatuan = normalizeUnitCode(
+      cat.satuan_pembelian || cat.satuan_utama || fallbackUnit,
+      fallbackUnit
+    );
     updateItem(rowId, {
       kode_item: cat.kode_item,
       nama_item: cat.nama_item,
@@ -203,30 +231,46 @@ export function MrMultiItemForm({
     const convUnits = new Set<string>();
     for (const c of conversions) {
       if (c.kode_item.toUpperCase() === kodeItem.toUpperCase()) {
-        convUnits.add(c.from_unit.toLowerCase());
-        convUnits.add(c.to_unit.toLowerCase());
+        convUnits.add(c.from_unit.toUpperCase());
+        convUnits.add(c.to_unit.toUpperCase());
       }
     }
     const cat = catalog.find(
       (x) => x.kode_item.toUpperCase() === kodeItem.toUpperCase()
     );
-    if (cat?.satuan_utama) convUnits.add(cat.satuan_utama.toLowerCase());
-    if (cat?.satuan_pembelian) convUnits.add(cat.satuan_pembelian.toLowerCase());
+    if (cat?.satuan_utama) convUnits.add(cat.satuan_utama.toUpperCase());
+    if (cat?.satuan_pembelian) convUnits.add(cat.satuan_pembelian.toUpperCase());
 
     if (convUnits.size === 0) return units;
-    const matched = units.filter((u) => convUnits.has(u.unit_code.toLowerCase()));
+    const matched = units.filter((u) => convUnits.has(u.unit_code.toUpperCase()));
     return matched.length > 0 ? matched : units;
   }
 
   function getConversionHint(kodeItem: string, satuan: string): string | null {
     if (!kodeItem || !satuan) return null;
-    const match = conversions.find(
+    const code = kodeItem.toUpperCase();
+    const unit = satuan.toUpperCase();
+
+    const forward = conversions.find(
       (c) =>
-        c.kode_item.toUpperCase() === kodeItem.toUpperCase() &&
-        c.from_unit.toLowerCase() === satuan.toLowerCase()
+        c.kode_item.toUpperCase() === code &&
+        c.from_unit.toUpperCase() === unit
     );
-    if (!match) return null;
-    return `1 ${match.from_unit} = ${match.factor} ${match.to_unit}`;
+    if (forward) {
+      return `1 ${forward.from_unit.toUpperCase()} = ${forward.factor} ${forward.to_unit.toUpperCase()}`;
+    }
+
+    const reverse = conversions.find(
+      (c) =>
+        c.kode_item.toUpperCase() === code &&
+        c.to_unit.toUpperCase() === unit &&
+        c.factor > 0
+    );
+    if (reverse) {
+      const inv = Number((1 / reverse.factor).toFixed(4));
+      return `1 ${reverse.to_unit.toUpperCase()} ≈ ${inv} ${reverse.from_unit.toUpperCase()}`;
+    }
+    return null;
   }
 
   async function handleSave(action: "DRAFT" | "SUBMIT") {
@@ -244,7 +288,10 @@ export function MrMultiItemForm({
     if (
       action === "SUBMIT" &&
       items.some(
-        (i) => !i.nama_item.trim() || Number(i.qty_mr) <= 0 || !i.satuan
+        (i) =>
+          !i.nama_item.trim() ||
+          parsePositiveQty(i.qty_mr) <= 0 ||
+          !i.satuan.trim()
       )
     ) {
       setError("Pastikan setiap item memiliki nama, qty > 0, dan satuan baku.");
@@ -280,8 +327,8 @@ export function MrMultiItemForm({
               spesifikasi: it.spesifikasi.trim(),
               kategori: it.kategori.trim(),
               jenis_item: it.jenis_item,
-              qty_mr: Number(it.qty_mr) || 0,
-              satuan: it.satuan,
+              qty_mr: parsePositiveQty(it.qty_mr),
+              satuan: normalizeUnitCode(it.satuan, fallbackUnit),
               tgl_dibutuhkan_item: it.tgl_dibutuhkan_item || tglDibutuhkan,
               catatan_item: it.catatan_item.trim(),
               request_new_item: isNew,
@@ -348,7 +395,7 @@ export function MrMultiItemForm({
       )}
 
       <div className="grid gap-4 md:grid-cols-3">
-        <div className="md:col-span-2 space-y-1.5">
+        <div className="space-y-1.5 md:col-span-2">
           <div className="flex items-center justify-between gap-2">
             <label className="text-xs font-semibold text-slate-700">
               Nama Proyek *
@@ -467,6 +514,9 @@ export function MrMultiItemForm({
                   (c.brand || "").toLowerCase().includes(itemQuery)
               )
             : catalog;
+          const pickedCatalog = catalog.find(
+            (c) => c.kode_item.toUpperCase() === it.kode_item.toUpperCase()
+          );
           const unitChoices = allowedUnitsForItem(it.kode_item);
           const convHint = getConversionHint(it.kode_item, it.satuan);
 
@@ -476,7 +526,7 @@ export function MrMultiItemForm({
               className="space-y-3 rounded-2xl border border-slate-200 bg-slate-50/40 p-4"
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <span className="rounded-lg bg-slate-900 px-2 py-0.5 font-mono text-[11px] font-bold text-white">
                     Item {String(idx + 1).padStart(2, "0")}
                   </span>
@@ -487,6 +537,11 @@ export function MrMultiItemForm({
                   ) : (
                     <span className="rounded-lg bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800 ring-1 ring-amber-200">
                       PENDING_MASTER_ITEM
+                    </span>
+                  )}
+                  {pickedCatalog && pickedCatalog.is_po_ready === false && (
+                    <span className="rounded-lg bg-rose-50 px-2 py-0.5 text-[10px] font-semibold text-rose-700 ring-1 ring-rose-200">
+                      Belum Siap PO
                     </span>
                   )}
                 </div>
@@ -520,9 +575,7 @@ export function MrMultiItemForm({
                   {items.length > 1 && (
                     <button
                       type="button"
-                      onClick={() =>
-                        setItems((prev) => prev.filter((x) => x.id !== it.id))
-                      }
+                      onClick={() => removeItem(it.id)}
                       className="inline-flex items-center gap-1 text-xs font-medium text-rose-600 hover:underline"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
@@ -533,7 +586,7 @@ export function MrMultiItemForm({
               </div>
 
               <div className="grid gap-3 md:grid-cols-12">
-                <div className="md:col-span-5 space-y-1">
+                <div className="space-y-1 md:col-span-5">
                   <div className="flex items-center justify-between gap-2">
                     <label className="text-[11px] font-semibold text-slate-700">
                       {it.request_new_item ? "Nama Item Baru *" : "Master Item *"}
@@ -626,18 +679,23 @@ export function MrMultiItemForm({
                     Satuan Izin *
                   </label>
                   <select
-                    value={it.satuan}
+                    value={normalizeUnitCode(it.satuan, fallbackUnit)}
                     onChange={(e) =>
-                      updateItem(it.id, { satuan: e.target.value })
+                      updateItem(it.id, {
+                        satuan: normalizeUnitCode(e.target.value, fallbackUnit),
+                      })
                     }
                     className="w-full rounded-xl border border-slate-200 bg-white px-2.5 py-2 text-xs text-slate-900 focus:border-slate-900 focus:outline-none"
                   >
-                    {unitChoices.map((u) => (
-                      <option key={u.unit_code} value={u.unit_code}>
-                        {u.unit_code} — {u.nama_satuan}
-                        {u.is_pupr_standard ? " (PUPR)" : ""}
-                      </option>
-                    ))}
+                    {unitChoices.map((u) => {
+                      const code = normalizeUnitCode(u.unit_code, fallbackUnit);
+                      return (
+                        <option key={code} value={code}>
+                          {code} — {u.nama_satuan}
+                          {u.is_pupr_standard ? " (PUPR)" : ""}
+                        </option>
+                      );
+                    })}
                   </select>
                   {convHint && (
                     <p className="mt-1 text-[10px] text-slate-500">{convHint}</p>
@@ -715,7 +773,7 @@ export function MrMultiItemForm({
         <button
           type="button"
           disabled={submitting !== null}
-          onClick={() => handleSave("DRAFT")}
+          onClick={() => void handleSave("DRAFT")}
           className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-50"
         >
           <Save className="h-3.5 w-3.5" />
@@ -724,7 +782,7 @@ export function MrMultiItemForm({
         <button
           type="button"
           disabled={submitting !== null}
-          onClick={() => handleSave("SUBMIT")}
+          onClick={() => void handleSave("SUBMIT")}
           className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
         >
           <Send className="h-3.5 w-3.5" />
