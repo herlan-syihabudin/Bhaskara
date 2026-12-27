@@ -76,10 +76,7 @@ function normKey(v: unknown): string {
 }
 
 function normItemText(v: unknown): string {
-  return safeStr(v)
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, " ")
-    .trim();
+  return safeStr(v).toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 }
 
 function formatYmd(date = new Date()): string {
@@ -205,7 +202,6 @@ export async function GET(req: NextRequest) {
     const projectFilter = normKey(
       searchParams.get("project_id") || searchParams.get("projectId") || ""
     );
-
     const statusFilter = normKey(searchParams.get("status") || "");
     const mrIdFilter = normKey(searchParams.get("mr_id") || "");
     const requesterFilter = safeStr(searchParams.get("requester"))
@@ -224,7 +220,7 @@ export async function GET(req: NextRequest) {
       unitRows,
       convRows,
     ] = await Promise.all([
-      safeGetValues(sheets, SHEET_ID, `${TAB_MR}!A1:Q3000`),
+      safeGetValues(sheets, SHEET_ID, `${TAB_MR}!A1:O3000`),
       safeGetValues(sheets, SHEET_ID, `${TAB_PO}!A1:R2000`),
       safeGetValues(sheets, SHEET_ID, `${TAB_PO_ITEMS}!A1:N8000`),
       safeGetValues(sheets, SHEET_ID, `${TAB_LOGISTIK}!A1:K2000`),
@@ -260,7 +256,6 @@ export async function GET(req: NextRequest) {
 
       if (code) {
         projectSet.add(code);
-
         if (name) projectNames[code] = name;
 
         projectCatalog.push({
@@ -332,15 +327,11 @@ export async function GET(req: NextRequest) {
 
     for (let i = 1; i < poRows.length; i++) {
       const r = poRows[i] ?? [];
-
       const noPo = safeStr(r[0]).trim();
       const mrIdKey = normKey(r[2]);
       const statusPo = normKey(r[14]);
 
-      if (noPo) {
-        poStatusByNo.set(normKey(noPo), statusPo);
-      }
-
+      if (noPo) poStatusByNo.set(normKey(noPo), statusPo);
       if (!mrIdKey) continue;
 
       const cur = poByMr.get(mrIdKey) ?? {
@@ -378,7 +369,6 @@ export async function GET(req: NextRequest) {
       if (!mrId || qtyPo <= 0) continue;
 
       const poStatus = poStatusByNo.get(noPo) || "";
-
       if (inactivePoStatuses.has(poStatus)) continue;
 
       if (mrLineId) {
@@ -389,7 +379,6 @@ export async function GET(req: NextRequest) {
       } else {
         if (kodeItem) {
           const key = `${mrId}::${kodeItem}`;
-
           orderedByMrItem.set(
             key,
             (orderedByMrItem.get(key) ?? 0) + qtyPo
@@ -398,7 +387,6 @@ export async function GET(req: NextRequest) {
 
         if (namaItemNorm) {
           const key = `${mrId}::${namaItemNorm}`;
-
           orderedByMrName.set(
             key,
             (orderedByMrName.get(key) ?? 0) + qtyPo
@@ -409,6 +397,9 @@ export async function GET(req: NextRequest) {
 
     // ========================================================
     // LOGISTIK LOOKUP
+    // LOGISTIK belum memiliki mr_line_id.
+    // Data penerimaan hanya ditampilkan sebagai ringkasan MR,
+    // bukan dialokasikan ke masing-masing item.
     // ========================================================
 
     const logByMr = new Map<
@@ -416,18 +407,13 @@ export async function GET(req: NextRequest) {
       { no_po: string; qty_received: number; status_terima: string }
     >();
 
-    const receivedByMrItem = new Map<string, number>();
-
     for (let i = 1; i < logRows.length; i++) {
       const r = logRows[i] ?? [];
-
       const mrIdKey = normKey(r[1]);
       if (!mrIdKey) continue;
 
       const prev = logByMr.get(mrIdKey);
-
       const noPo = safeStr(r[3]).trim();
-      const itemNameNorm = normItemText(r[5] || r[4]);
       const qtyTerima = toNum(r[8], 0);
       const statusTerima = safeStr(r[9]).trim();
 
@@ -436,19 +422,11 @@ export async function GET(req: NextRequest) {
         qty_received: (prev?.qty_received ?? 0) + qtyTerima,
         status_terima: statusTerima || prev?.status_terima || "",
       });
-
-      if (itemNameNorm) {
-        const rk = `${mrIdKey}::${itemNameNorm}`;
-
-        receivedByMrItem.set(
-          rk,
-          (receivedByMrItem.get(rk) ?? 0) + qtyTerima
-        );
-      }
     }
 
     // ========================================================
     // BUILD MR ITEMS
+    // MATERIAL_REQUESTS A:O
     // ========================================================
 
     const todayYmd = formatYmd();
@@ -463,7 +441,6 @@ export async function GET(req: NextRequest) {
       const namaItem = safeStr(r[3]).trim();
 
       if (!mrId && !projectId && !namaItem) continue;
-
       if (projectId) projectSet.add(projectId);
 
       const mrKey = normKey(mrId);
@@ -476,11 +453,11 @@ export async function GET(req: NextRequest) {
       const tglDibutuhkan = safeStr(r[9]).trim();
       const fileUrl = safeStr(r[10]).trim();
       const catatan = safeStr(r[11]).trim();
-      const approverId = safeStr(r[12]).trim();
-      const submittedAt = safeStr(r[13]).trim();
-      const kodeItem = safeStr(r[14]).trim();
-      const mrLineId = safeStr(r[15]).trim();
-      const spesifikasi = safeStr(r[16]).trim();
+
+      // Struktur aktual A:O
+      const kodeItem = safeStr(r[12]).trim(); // M
+      const mrLineId = safeStr(r[13]).trim(); // N
+      const spesifikasi = safeStr(r[14]).trim(); // O
 
       const poInfo = poByMr.get(mrKey);
       const logInfo = logByMr.get(mrKey);
@@ -504,11 +481,9 @@ export async function GET(req: NextRequest) {
         legacyOrderedByName ??
         0;
 
-      const itemReceivedByName = itemNorm
-        ? receivedByMrItem.get(`${mrKey}::${itemNorm}`)
-        : undefined;
-
-      const qtyReceived = itemReceivedByName ?? logInfo?.qty_received ?? 0;
+      // LOGISTIK belum punya referensi baris item.
+      // Jangan menganggap total penerimaan MR sebagai penerimaan item ini.
+      const qtyReceived = 0;
       const qtyOutstanding = Math.max(0, qtyNum - qtyReceived);
 
       const noPoCombined =
@@ -516,21 +491,12 @@ export async function GET(req: NextRequest) {
 
       const hasPoRef = Boolean(noPoCombined);
       const poQtyUnlinked =
-        hasPoRef && qtyOrdered === 0 && qtyReceived === 0;
+        hasPoRef && qtyOrdered === 0;
 
       let fulfillmentStatus: "OPEN" | "PARTIAL" | "COMPLETE" = "OPEN";
       let fulfillmentLabel = "Belum Dipesan";
 
-      if (
-        (qtyNum > 0 && qtyReceived >= qtyNum) ||
-        canonicalStatus === "RECEIVED"
-      ) {
-        fulfillmentStatus = "COMPLETE";
-        fulfillmentLabel = "Diterima Lengkap";
-      } else if (qtyReceived > 0 && qtyReceived < qtyNum) {
-        fulfillmentStatus = "PARTIAL";
-        fulfillmentLabel = "Parsial · Menunggu GR";
-      } else if (qtyOrdered > 0 && qtyOrdered < qtyNum) {
+      if (qtyOrdered > 0 && qtyOrdered < qtyNum) {
         fulfillmentStatus = "PARTIAL";
         fulfillmentLabel = "Parsial · Sebagian PO";
       } else if (qtyOrdered >= qtyNum && qtyNum > 0) {
@@ -550,17 +516,9 @@ export async function GET(req: NextRequest) {
         canonicalStatus === "ORDERED"
       ) {
         effectiveStatus = "PARTIALLY_ORDERED";
-      } else if (
-        qtyNum > 0 &&
-        qtyReceived > 0 &&
-        qtyReceived < qtyNum &&
-        canonicalStatus !== "RECEIVED"
-      ) {
-        effectiveStatus = "PARTIALLY_RECEIVED";
       }
 
-      const agingRef = submittedAt || tanggal;
-
+      const agingRef = tanggal;
       const agingHours =
         effectiveStatus === "DRAFT" ? null : calcAgingHours(agingRef);
 
@@ -586,9 +544,7 @@ export async function GET(req: NextRequest) {
 
       const isBackfill =
         catatan.toLowerCase().includes("backfill") ||
-        (canonicalStatus === "RECEIVED" &&
-          qtyOrdered === 0 &&
-          qtyReceived > 0);
+        (canonicalStatus === "RECEIVED" && qtyOrdered === 0);
 
       allItems.push({
         rowNumber: i + 1,
@@ -613,9 +569,9 @@ export async function GET(req: NextRequest) {
         status: rawStatus,
         status_baku: effectiveStatus,
         requester,
-        approver: approverId || "Approver belum ditetapkan",
-        approver_id: approverId,
-        submitted_at: submittedAt,
+        approver: "Approver belum ditetapkan",
+        approver_id: "",
+        submitted_at: tanggal,
         tgl_dibutuhkan: tglDibutuhkan,
         aging_hours: agingHours,
         aging_label: formatAgingLabel(agingHours),
@@ -651,7 +607,6 @@ export async function GET(req: NextRequest) {
       if (statusFilter && statusFilter !== "ALL") {
         const matchRaw = normKey(item.status) === statusFilter;
         const matchBaku = normKey(item.status_baku) === statusFilter;
-
         const matchPendingAlias =
           statusFilter === "PENDING" &&
           item.status_baku === "PENDING_REVIEW";
@@ -751,7 +706,6 @@ export async function POST(req: NextRequest) {
     const tglDibutuhkan = safeStr(body.tgl_dibutuhkan).trim();
     const fileUrl = safeStr(body.file_url).trim();
     const catatan = safeStr(body.catatan).trim();
-    const approverId = safeStr(body.approver_id).trim();
 
     const action = normKey(body.action || "SUBMIT");
     const isDraft = action === "DRAFT";
@@ -830,7 +784,7 @@ export async function POST(req: NextRequest) {
     const existingRows = await safeGetValues(
       sheets,
       SHEET_ID,
-      `${TAB_MR}!A2:Q3000`
+      `${TAB_MR}!A2:O3000`
     );
 
     if (requestId) {
@@ -866,7 +820,6 @@ export async function POST(req: NextRequest) {
       );
 
     const status = isDraft ? "DRAFT" : "PENDING_REVIEW";
-    const submittedAt = isDraft ? "" : new Date().toISOString();
 
     const rowsToAppend = rawItems.map((it, index) => {
       const qtyNum = toNum(it.qty_mr ?? it.qty, 0);
@@ -876,7 +829,6 @@ export async function POST(req: NextRequest) {
       const itemNote = safeStr(it.catatan_item).trim();
 
       const isPendingMaster = Boolean(it.request_new_item || !kodeItem);
-
       const mrLineId = buildMrLineId(mrId, index);
 
       const noteParts = [catatan, itemNote].filter(Boolean);
@@ -884,6 +836,7 @@ export async function POST(req: NextRequest) {
       if (isPendingMaster) noteParts.push("[PENDING_MASTER_ITEM]");
       if (requestId) noteParts.push(`[REQ:${requestId}]`);
 
+      // MATERIAL_REQUESTS A:O
       return [
         mrId,                         // A mr_id
         tanggal,                      // B tanggal
@@ -897,17 +850,15 @@ export async function POST(req: NextRequest) {
         safeStr(it.tgl_dibutuhkan_item).trim() || tglDibutuhkan, // J
         fileUrl,                      // K file_url
         noteParts.join(" · "),        // L catatan
-        approverId,                   // M approver_id
-        submittedAt,                  // N submitted_at
-        kodeItem,                     // O kode_item
-        mrLineId,                     // P mr_line_id
-        spesifikasi,                  // Q spesifikasi
+        kodeItem,                     // M kode_item
+        mrLineId,                     // N mr_line_id
+        spesifikasi,                  // O spesifikasi
       ];
     });
 
     await sheets.spreadsheets.values.append({
       spreadsheetId: SHEET_ID,
-      range: `${TAB_MR}!A:Q`,
+      range: `${TAB_MR}!A:O`,
       valueInputOption: "USER_ENTERED",
       insertDataOption: "INSERT_ROWS",
       requestBody: { values: rowsToAppend },
@@ -921,7 +872,7 @@ export async function POST(req: NextRequest) {
         items_count: rowsToAppend.length,
         item: {
           mr_id: mrId,
-          mr_line_id: rowsToAppend[0][15],
+          mr_line_id: rowsToAppend[0][13],
           tanggal,
           project_id: projectId,
           nama_item: safeStr(rawItems[0].nama_item).trim(),
@@ -980,7 +931,7 @@ export async function PATCH(req: NextRequest) {
     const mrRows = await safeGetValues(
       sheets,
       SHEET_ID,
-      `${TAB_MR}!A1:Q3000`
+      `${TAB_MR}!A1:O3000`
     );
 
     const targetRow = Number(body?.rowNumber);
@@ -1013,7 +964,7 @@ export async function PATCH(req: NextRequest) {
     for (let i = 1; i < mrRows.length; i++) {
       if (normKey(mrRows[i]?.[0]) !== mrId) continue;
 
-      const currentLineId = normKey(mrRows[i]?.[15]);
+      const currentLineId = normKey(mrRows[i]?.[13]);
 
       const matchRow =
         Number.isInteger(targetRow) &&
@@ -1041,10 +992,7 @@ export async function PATCH(req: NextRequest) {
       );
     }
 
-    if (
-      isFieldEditRequest &&
-      matchingIndices.length !== 1
-    ) {
+    if (isFieldEditRequest && matchingIndices.length !== 1) {
       return NextResponse.json(
         {
           error:
@@ -1056,11 +1004,6 @@ export async function PATCH(req: NextRequest) {
 
     const nextStatus = body?.status ? normKey(body.status) : "";
 
-    const nextApprover =
-      body?.approver_id !== undefined
-        ? safeStr(body.approver_id).trim()
-        : undefined;
-
     for (const idx of matchingIndices) {
       const rowNumber = idx + 1;
       const cur = mrRows[idx] ?? [];
@@ -1070,11 +1013,6 @@ export async function PATCH(req: NextRequest) {
       );
 
       const statusToSave = nextStatus || curStatus;
-
-      const submittedAtToSave =
-        safeStr(cur[13]).trim() ||
-        (statusToSave !== "DRAFT" ? new Date().toISOString() : "");
-
       const revisionReason = safeStr(body?.revision_reason).trim();
 
       if (curStatus !== "DRAFT" && isFieldEditRequest) {
@@ -1087,9 +1025,7 @@ export async function PATCH(req: NextRequest) {
           );
         }
 
-        if (
-          ["ORDERED", "RECEIVED", "CLOSED"].includes(curStatus)
-        ) {
+        if (["ORDERED", "RECEIVED", "CLOSED"].includes(curStatus)) {
           return NextResponse.json(
             {
               error: `MR ${mrId} sudah ${curStatus}; perubahan qty/item harus lewat revisi PO/addendum.`,
@@ -1132,7 +1068,7 @@ export async function PATCH(req: NextRequest) {
 
         body?.qty !== undefined
           ? toNum(body.qty, toNum(cur[4], 0))
-          : safeStr(cur[4]).trim(), // E qty
+          : toNum(cur[4], 0), // E qty
 
         body?.satuan !== undefined
           ? safeStr(body.satuan).trim().toUpperCase()
@@ -1158,26 +1094,20 @@ export async function PATCH(req: NextRequest) {
 
         finalNote, // L catatan
 
-        nextApprover !== undefined
-          ? nextApprover
-          : safeStr(cur[12]).trim(), // M approver_id
-
-        submittedAtToSave, // N submitted_at
-
         body?.kode_item !== undefined
           ? safeStr(body.kode_item).trim()
-          : safeStr(cur[14]).trim(), // O kode_item
+          : safeStr(cur[12]).trim(), // M kode_item
 
-        safeStr(cur[15]).trim() || buildMrLineId(mrId, idx), // P mr_line_id
+        safeStr(cur[13]).trim() || buildMrLineId(mrId, idx - 1), // N mr_line_id
 
         body?.spesifikasi !== undefined
           ? safeStr(body.spesifikasi).trim()
-          : safeStr(cur[16]).trim(), // Q spesifikasi
+          : safeStr(cur[14]).trim(), // O spesifikasi
       ];
 
       await sheets.spreadsheets.values.update({
         spreadsheetId: SHEET_ID,
-        range: `${TAB_MR}!A${rowNumber}:Q${rowNumber}`,
+        range: `${TAB_MR}!A${rowNumber}:O${rowNumber}`,
         valueInputOption: "USER_ENTERED",
         requestBody: { values: [updated] },
       });
