@@ -34,6 +34,7 @@ type PoItemRecord = {
   no_po: string;
   line_no: number;
   mr_id: string;
+  mr_line_id?: string;
   kode_item: string;
   nama_item: string;
   spesifikasi: string;
@@ -49,10 +50,12 @@ type PoItemRecord = {
 type MrOption = {
   rowNumber: number;
   mr_id: string;
+  mr_line_id: string;
   tanggal: string;
   project_id: string;
   nama_proyek?: string;
   nama_item: string;
+  spesifikasi?: string;
   kode_item?: string;
   qty: string;
   qty_mr?: number;
@@ -247,19 +250,22 @@ function isGrValidForStatus(statusPo: string): boolean {
 }
 
 function mrToLineInput(mr: MrOption, idx = 0): PoLineInput {
-  const qtyMr =
+  const qtySisa =
     typeof mr.qty_sisa === "number" ? mr.qty_sisa : toNum(mr.qty) || 1;
+  const qtyMr =
+    typeof mr.qty_mr === "number" ? mr.qty_mr : toNum(mr.qty) || qtySisa;
   return {
     id: `${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 7)}`,
     mr_id: mr.mr_id,
+    mr_line_id: safeStr(mr.mr_line_id).trim(),
     mrRowNumber: mr.rowNumber,
     kode_item: safeStr(mr.kode_item).trim(),
     nama_item: mr.nama_item || "",
-    spesifikasi: "",
+    spesifikasi: safeStr(mr.spesifikasi).trim(),
     satuan: mr.satuan || "UNIT",
     qty_mr: qtyMr,
-    qty_sisa: qtyMr,
-    qty_po: qtyMr,
+    qty_sisa: qtySisa,
+    qty_po: qtySisa,
     harga_satuan: 0,
     diskon_rp: 0,
     tax_mode: "EXCLUDE_PPN" as TaxMode,
@@ -348,7 +354,9 @@ function PurchaseOrderContent() {
         const st = safeStr(m.status_mr).trim().toUpperCase();
         const sisa =
           typeof m.qty_sisa === "number" ? m.qty_sisa : toNum(m.qty);
-        return st === "APPROVED" && sisa > 0;
+        return (
+          ["APPROVED", "PARTIALLY_ORDERED"].includes(st) && sisa > 0
+        );
       }),
     [mrItems]
   );
@@ -377,7 +385,7 @@ function PurchaseOrderContent() {
       mrItems.filter(
         (m) =>
           !m.linked_no_po &&
-          !["APPROVED", "REJECTED", "CANCELLED"].includes(
+          !["APPROVED", "PARTIALLY_ORDERED", "ORDERED", "REJECTED", "CANCELLED"].includes(
             safeStr(m.status_mr).trim().toUpperCase()
           )
       ),
@@ -419,7 +427,7 @@ function PurchaseOrderContent() {
   );
 
   const mrKeyOf = useCallback(
-    (m: MrOption) => `${m.rowNumber}::${m.mr_id}`,
+    (m: MrOption) => `${m.rowNumber}::${m.mr_id}::${m.mr_line_id || ""}`,
     []
   );
 
@@ -474,12 +482,7 @@ function PurchaseOrderContent() {
       vendorId: first.linked_vendor_id || vendors[0]?.vendor_id || "",
       initialLines: selectedMrObjects.map((mr, i) => mrToLineInput(mr, i)),
     });
-  }, [
-    hasMixedProjectSelection,
-    selectedMrObjects,
-    selectedProjects,
-    vendors,
-  ]);
+  }, [hasMixedProjectSelection, selectedMrObjects, selectedProjects, vendors]);
 
   useEffect(() => {
     if (loading || deepLinkHandledRef.current) return;
@@ -577,6 +580,12 @@ function PurchaseOrderContent() {
       if (!res.ok) {
         throw new Error(safeStr(json?.error) || "Gagal mengubah status PO.");
       }
+      if (json?.partial_sync) {
+        setError(
+          safeStr(json?.warning) ||
+            "Status PO berubah, namun sinkronisasi MR/LOGISTIK belum lengkap."
+        );
+      }
       await loadData();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Gagal mengubah status PO.");
@@ -671,9 +680,7 @@ function PurchaseOrderContent() {
     }
   }
 
-  const detailVendor = detailPo
-    ? vendorMap.get(detailPo.vendor_id)
-    : undefined;
+  const detailVendor = detailPo ? vendorMap.get(detailPo.vendor_id) : undefined;
 
   return (
     <>
@@ -834,8 +841,7 @@ function PurchaseOrderContent() {
               {selectedMrObjects.length > 0 && (
                 <p className="text-xs text-slate-600">
                   Dipilih: <strong>{selectedMrObjects.length} baris</strong> ·
-                  Proyek:{" "}
-                  <strong>{selectedProjects.join(", ") || "—"}</strong>
+                  Proyek: <strong>{selectedProjects.join(", ") || "—"}</strong>
                   {hasMixedProjectSelection && (
                     <span className="ml-2 font-semibold text-rose-700">
                       (Beda proyek tidak bisa digabung)
@@ -1200,15 +1206,39 @@ function PurchaseOrderContent() {
                               </>
                             )}
                             {st === "APPROVED" && (
+                              <>
+                                <button
+                                  type="button"
+                                  disabled={busy}
+                                  onClick={() =>
+                                    void handlePoStatusAction(p, "ISSUED")
+                                  }
+                                  className="rounded-lg bg-slate-900 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
+                                >
+                                  Issue PO
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={busy}
+                                  onClick={() =>
+                                    void handlePoStatusAction(p, "CANCELLED")
+                                  }
+                                  className="rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-100 disabled:opacity-50"
+                                >
+                                  Cancel
+                                </button>
+                              </>
+                            )}
+                            {st === "ISSUED" && (
                               <button
                                 type="button"
                                 disabled={busy}
                                 onClick={() =>
-                                  void handlePoStatusAction(p, "ISSUED")
+                                  void handlePoStatusAction(p, "CANCELLED")
                                 }
-                                className="rounded-lg bg-slate-900 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
+                                className="rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-100 disabled:opacity-50"
                               >
-                                Issue PO
+                                Cancel
                               </button>
                             )}
                             {p.file_url && /^https?:\/\//i.test(p.file_url) && (
@@ -1404,7 +1434,8 @@ function PurchaseOrderContent() {
                               {it.line_no}. {it.nama_item || it.kode_item}
                             </p>
                             <p className="text-[11px] text-slate-500">
-                              MR: {it.mr_id || "—"} · {it.satuan || "UNIT"} ·{" "}
+                              MR: {it.mr_id || "—"} · Line:{" "}
+                              {it.mr_line_id || "—"} · {it.satuan || "UNIT"} ·{" "}
                               {formatRupiah(it.harga_satuan)}
                             </p>
                           </div>
@@ -1473,9 +1504,7 @@ function PurchaseOrderContent() {
         <PoMultiMrModal
           key={`${multiModal.mainMrId}-${multiModal.projectId}-${multiModal.initialLines.length}`}
           open={multiModal.open}
-          onClose={() =>
-            setMultiModal((prev) => ({ ...prev, open: false }))
-          }
+          onClose={() => setMultiModal((prev) => ({ ...prev, open: false }))}
           projectId={multiModal.projectId}
           mainMrId={multiModal.mainMrId}
           mrGroups={approvedMrGroups}
