@@ -281,6 +281,8 @@ function PurchaseOrderContent() {
   const [deliveryAddress, setDeliveryAddress] = useState("");
   const [preparedBy, setPreparedBy] = useState("");
 
+  const [selectedMrKeys, setSelectedMrKeys] = useState<string[]>([]);
+
   const loadData = useCallback(async () => {
     setLoading(true);
     setError(null);
@@ -318,16 +320,37 @@ function PurchaseOrderContent() {
     return map;
   }, [vendors]);
 
-  const openMrList = useMemo(
+  // Semua baris MR APPROVED yang masih punya sisa qty
+  const approvedMrLines = useMemo(
     () =>
       mrItems.filter((m) => {
         const st = safeStr(m.status_mr).trim().toUpperCase();
         const sisa =
           typeof m.qty_sisa === "number" ? m.qty_sisa : toNum(m.qty);
-        return st === "APPROVED" && (!m.linked_no_po || sisa > 0);
+        return st === "APPROVED" && sisa > 0;
       }),
     [mrItems]
   );
+
+  const openMrList = approvedMrLines;
+
+  // Daftar unik MR ID (untuk dropdown MR Utama)
+  const approvedMrGroups = useMemo(() => {
+    const map = new Map<string, MrOption[]>();
+    for (const row of approvedMrLines) {
+      const key = row.mr_id.trim().toUpperCase();
+      if (!key) continue;
+      const arr = map.get(key) ?? [];
+      arr.push(row);
+      map.set(key, arr);
+    }
+    return Array.from(map.entries()).map(([mr_id, rows]) => ({
+      mr_id,
+      project_id: rows[0]?.project_id || "",
+      rows,
+      totalItems: rows.length,
+    }));
+  }, [approvedMrLines]);
 
   const pendingMrList = useMemo(
     () =>
@@ -342,33 +365,53 @@ function PurchaseOrderContent() {
   );
 
   const createLineFromMr = useCallback(
-  (mr?: MrOption): PoLineDraft => {
-    const qtyMr = mr?.qty_sisa ?? (toNum(mr?.qty) || 1);
-    return {
-      id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-      mr_id: mr?.mr_id || "",
-      mrRowNumber: mr?.rowNumber,
-      kode_item: "",
-      nama_item: mr?.nama_item || "",
-      spesifikasi: "",
-      satuan: mr?.satuan || "UNIT",
-      qty_mr: qtyMr,
-      qty_sisa: qtyMr,
-      qty_po: String(qtyMr),
-      harga_satuan: "",
-      diskon_rp: "0",
-      tax_mode: kenaPpn ? "EXCLUDE_PPN" : "NON_PKP",
-    };
-  },
-  [kenaPpn]
-);
+    (mr?: MrOption): PoLineDraft => {
+      const qtyMr = mr?.qty_sisa ?? toNum(mr?.qty) || 1;
+      return {
+        id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        mr_id: mr?.mr_id || "",
+        mrRowNumber: mr?.rowNumber,
+        kode_item: "",
+        nama_item: mr?.nama_item || "",
+        spesifikasi: "",
+        satuan: mr?.satuan || "UNIT",
+        qty_mr: qtyMr,
+        qty_sisa: qtyMr,
+        qty_po: String(qtyMr),
+        harga_satuan: "",
+        diskon_rp: "0",
+        tax_mode: kenaPpn ? "EXCLUDE_PPN" : "NON_PKP",
+      };
+    },
+    [kenaPpn]
+  );
+
+  const buildLinesFromMrId = useCallback(
+    (mrId: string, projectId?: string): PoLineDraft[] => {
+      const targetKey = mrId.trim().toUpperCase();
+      const rows = approvedMrLines.filter(
+        (m) =>
+          m.mr_id.trim().toUpperCase() === targetKey &&
+          (!projectId || m.project_id === projectId)
+      );
+      return rows.map((mr) => createLineFromMr(mr));
+    },
+    [approvedMrLines, createLineFromMr]
+  );
 
   const openCreateModal = useCallback(
     (presetMr?: MrOption) => {
-      const targetMr = presetMr ?? openMrList[0];
+      const firstGroup = approvedMrGroups[0];
+      const mainMrId = presetMr?.mr_id || firstGroup?.mr_id || "";
+      const mainProjectId =
+        presetMr?.project_id || firstGroup?.project_id || "";
+      const initialLines = mainMrId
+        ? buildLinesFromMrId(mainMrId, mainProjectId)
+        : [];
+
       setFormError(null);
-      setSelectedMrRow(targetMr ? String(targetMr.rowNumber) : "");
-      setVendorId(targetMr?.linked_vendor_id || vendors[0]?.vendor_id || "");
+      setSelectedMrRow(mainMrId);
+      setVendorId(presetMr?.linked_vendor_id || vendors[0]?.vendor_id || "");
       setNoPo("");
       setPrId("");
       setKodeItem("");
@@ -382,11 +425,129 @@ function PurchaseOrderContent() {
       setPreparedBy("");
       setOverOrderAuthorized(false);
       setOverOrderReason("");
-      setPoLines([createLineFromMr(targetMr)]);
+      setPoLines(initialLines);
       setModalOpen(true);
     },
-    [createLineFromMr, openMrList, vendors]
+    [approvedMrGroups, buildLinesFromMrId, vendors]
   );
+
+  // Ganti/muat ulang semua baris dari MR utama
+  function handleSelectMainMr(mrId: string) {
+    setSelectedMrRow(mrId);
+    const group = approvedMrGroups.find((g) => g.mr_id === mrId);
+    if (!group) {
+      setPoLines([]);
+      return;
+    }
+    setPoLines(buildLinesFromMrId(group.mr_id, group.project_id));
+  }
+
+  // Gabungkan semua item dari MR lain dalam proyek yang sama ke PO ini
+  function handleMergeMrIntoPo(mrIdToAdd: string) {
+    const group = approvedMrGroups.find((g) => g.mr_id === mrIdToAdd);
+    if (!group) return;
+
+    const mainProj =
+      mrItems.find((m) => m.mr_id === selectedMrRow)?.project_id || "";
+
+    if (mainProj && group.project_id !== mainProj) {
+      setFormError(
+        `MR ${group.mr_id} beda proyek (${group.project_id} vs ${mainProj}). 1 PO hanya untuk 1 proyek.`
+      );
+      return;
+    }
+
+    setFormError(null);
+    setPoLines((prev) => {
+      const existingKeys = new Set(
+        prev.map((l) => `${l.mrRowNumber ?? ""}::${l.mr_id}::${l.nama_item}`)
+      );
+      const additions = group.rows
+        .filter(
+          (r) =>
+            !existingKeys.has(`${r.rowNumber}::${r.mr_id}::${r.nama_item}`)
+        )
+        .map((r) => createLineFromMr(r));
+      return [...prev, ...additions];
+    });
+  }
+
+  const mrKeyOf = useCallback(
+    (m: MrOption) => `${m.rowNumber}::${m.mr_id}`,
+    []
+  );
+
+  const selectedMrObjects = useMemo(() => {
+    const set = new Set(selectedMrKeys);
+    return mrItems.filter((m) => set.has(mrKeyOf(m)));
+  }, [mrItems, mrKeyOf, selectedMrKeys]);
+
+  const selectedProjects = useMemo(
+    () =>
+      Array.from(
+        new Set(selectedMrObjects.map((m) => m.project_id).filter(Boolean))
+      ),
+    [selectedMrObjects]
+  );
+
+  const hasMixedProjectSelection = selectedProjects.length > 1;
+
+  function toggleMrCheckbox(m: MrOption) {
+    const key = mrKeyOf(m);
+    setSelectedMrKeys((prev) =>
+      prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key]
+    );
+  }
+
+  function toggleSelectAllProjectMr(rows: MrOption[]) {
+    const keys = rows.map(mrKeyOf);
+    const allSelected =
+      keys.length > 0 && keys.every((k) => selectedMrKeys.includes(k));
+    setSelectedMrKeys((prev) =>
+      allSelected
+        ? prev.filter((k) => !keys.includes(k))
+        : Array.from(new Set([...prev, ...keys]))
+    );
+  }
+
+  const openCombinedPoModal = useCallback(() => {
+    if (selectedMrObjects.length === 0) return;
+    if (hasMixedProjectSelection) {
+      setError(
+        `Gabungan PO hanya untuk 1 proyek. Terdeteksi: ${selectedProjects.join(", ")}.`
+      );
+      return;
+    }
+
+    const first = selectedMrObjects[0];
+    const lines = selectedMrObjects.map((mr) => createLineFromMr(mr));
+
+    setError(null);
+    setFormError(null);
+    setSelectedMrRow(first.mr_id);
+    setVendorId(first.linked_vendor_id || vendors[0]?.vendor_id || "");
+    setNoPo("");
+    setPrId("");
+    setKodeItem("");
+    setOngkir("0");
+    setKenaPpn(true);
+    setTglKirimEst("");
+    setFileUrl("");
+    setPaymentTerms("NET 30");
+    setQuotationNo("");
+    setDeliveryAddress("");
+    setPreparedBy("");
+    setOverOrderAuthorized(false);
+    setOverOrderReason("");
+    setPoLines(lines);
+    setModalOpen(true);
+  }, [
+    createLineFromMr,
+    hasMixedProjectSelection,
+    selectedMrObjects,
+    selectedProjects,
+    vendors,
+  ]);
 
   useEffect(() => {
     if (loading || deepLinkHandledRef.current) return;
@@ -498,15 +659,9 @@ function PurchaseOrderContent() {
     };
   }, [poLines, ongkir]);
 
-  function handleSelectMr(rowVal: string) {
-    setSelectedMrRow(rowVal);
-    const mr = openMrList.find((m) => String(m.rowNumber) === rowVal);
-    setPoLines([createLineFromMr(mr)]);
-  }
-
   async function submitPo(targetStatus: "DRAFT" | "PENDING_APPROVAL") {
     const mr = mrItems.find((m) => String(m.rowNumber) === selectedMrRow);
-    if (!mr) {
+    if (!mr && poLines.length === 0) {
       setFormError("Pilih Material Request (MR) utama terlebih dahulu.");
       return;
     }
@@ -532,6 +687,14 @@ function PurchaseOrderContent() {
       setFormError(
         "Qty PO melebihi sisa MR. Centang otorisasi khusus dan isi alasannya."
       );
+      return;
+    }
+
+    const mainMr =
+      mr ?? mrItems.find((m) => m.mr_id === poLines[0]?.mr_id) ?? null;
+
+    if (!mainMr) {
+      setFormError("MR utama tidak ditemukan.");
       return;
     }
 
@@ -566,10 +729,10 @@ function PurchaseOrderContent() {
           request_id: requestId,
           action:
             targetStatus === "PENDING_APPROVAL" ? "SUBMIT_APPROVAL" : "DRAFT",
-          mrRowNumber: mr.rowNumber,
-          mr_id: mr.mr_id,
+          mrRowNumber: mainMr.rowNumber,
+          mr_id: mainMr.mr_id,
           pr_id: prId.trim(),
-          project_id: mr.project_id,
+          project_id: mainMr.project_id,
           vendor_id: vendorId,
           kode_item: kodeItem.trim() || firstItem?.kode_item || "",
           no_po: noPo.trim(),
@@ -595,6 +758,7 @@ function PurchaseOrderContent() {
         throw new Error(safeStr(json?.error) || "Gagal menerbitkan PO.");
       }
       setModalOpen(false);
+      setSelectedMrKeys([]);
       await loadData();
     } catch (err) {
       setFormError(err instanceof Error ? err.message : "Gagal menyimpan PO.");
@@ -812,7 +976,7 @@ function PurchaseOrderContent() {
         <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
           <p className="text-[11px] font-medium text-slate-500">MR Siap PO</p>
           <p className="mt-1 text-2xl font-bold text-amber-700">
-            {summary?.mr_ready_po ?? openMrList.length}
+            {summary?.mr_ready_po ?? approvedMrGroups.length}
           </p>
         </div>
         <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
@@ -864,19 +1028,72 @@ function PurchaseOrderContent() {
       )}
 
       <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-        <div className="border-b border-slate-200 bg-slate-50 px-5 py-3">
-          <h2 className="text-sm font-semibold text-slate-900">
-            Antrean MR Siap Terbit PO ({openMrList.length})
-          </h2>
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50 px-5 py-3">
+          <div>
+            <h2 className="text-sm font-semibold text-slate-900">
+              Antrean MR Siap Terbit PO ({openMrList.length})
+            </h2>
+            {selectedMrObjects.length > 0 && (
+              <p className="text-xs text-slate-600">
+                Dipilih: <strong>{selectedMrObjects.length} baris</strong> ·
+                Proyek:{" "}
+                <strong>{selectedProjects.join(", ") || "—"}</strong>
+                {hasMixedProjectSelection && (
+                  <span className="ml-2 font-semibold text-rose-700">
+                    (Beda proyek tidak bisa digabung)
+                  </span>
+                )}
+              </p>
+            )}
+          </div>
+
+          <div className="flex items-center gap-2">
+            {selectedMrObjects.length > 0 && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setSelectedMrKeys([])}
+                  className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-100"
+                >
+                  Reset
+                </button>
+                <button
+                  type="button"
+                  disabled={hasMixedProjectSelection}
+                  onClick={openCombinedPoModal}
+                  className="rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  Buat PO Gabungan ({selectedMrObjects.length})
+                </button>
+              </>
+            )}
+          </div>
         </div>
+
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[760px] border-collapse text-left text-sm">
+          <table className="w-full min-w-[820px] border-collapse text-left text-sm">
             <thead>
               <tr className="border-b border-slate-200 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                <th className="w-10 px-3 py-2.5 text-center">
+                  <input
+                    type="checkbox"
+                    aria-label="Pilih semua MR siap PO"
+                    checked={
+                      openMrList.length > 0 &&
+                      openMrList
+                        .slice(0, 25)
+                        .every((m) => selectedMrKeys.includes(mrKeyOf(m)))
+                    }
+                    onChange={() =>
+                      toggleSelectAllProjectMr(openMrList.slice(0, 25))
+                    }
+                    className="h-4 w-4 rounded border-slate-300"
+                  />
+                </th>
                 <th className="px-4 py-2.5">MR ID</th>
                 <th className="px-4 py-2.5">Proyek</th>
                 <th className="px-4 py-2.5">Item</th>
-                <th className="px-4 py-2.5 text-right">Qty</th>
+                <th className="px-4 py-2.5 text-right">Qty Sisa</th>
                 <th className="px-4 py-2.5 text-center">Status MR</th>
                 <th className="px-4 py-2.5 text-right">Aksi</th>
               </tr>
@@ -884,45 +1101,64 @@ function PurchaseOrderContent() {
             <tbody className="divide-y divide-slate-100">
               {loading ? (
                 <tr>
-                  <td colSpan={6} className="px-4 py-8 text-center text-slate-400">
+                  <td colSpan={7} className="px-4 py-8 text-center text-slate-400">
                     Memuat antrean MR...
                   </td>
                 </tr>
               ) : openMrList.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="px-4 py-6 text-center text-slate-400">
+                  <td colSpan={7} className="px-4 py-6 text-center text-slate-400">
                     Semua MR approved sudah terikat ke PO.
                   </td>
                 </tr>
               ) : (
-                openMrList.slice(0, 15).map((m) => (
-                  <tr key={m.rowNumber} className="hover:bg-slate-50/70">
-                    <td className="whitespace-nowrap px-4 py-2.5 font-mono text-xs font-semibold text-slate-900">
-                      {m.mr_id}
-                    </td>
-                    <td className="whitespace-nowrap px-4 py-2.5 text-xs font-medium text-slate-700">
-                      {m.project_id}
-                    </td>
-                    <td className="px-4 py-2.5 text-slate-800">
-                      {m.nama_item || "—"}
-                    </td>
-                    <td className="whitespace-nowrap px-4 py-2.5 text-right tabular-nums text-xs text-slate-700">
-                      {m.qty} {m.satuan}
-                    </td>
-                    <td className="whitespace-nowrap px-4 py-2.5 text-center text-xs font-semibold text-emerald-700">
-                      {m.status_mr}
-                    </td>
-                    <td className="whitespace-nowrap px-4 py-2.5 text-right">
-                      <button
-                        type="button"
-                        onClick={() => openCreateModal(m)}
-                        className="rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800"
-                      >
-                        Terbitkan PO
-                      </button>
-                    </td>
-                  </tr>
-                ))
+                openMrList.slice(0, 25).map((m) => {
+                  const checked = selectedMrKeys.includes(mrKeyOf(m));
+                  const sisaDisplay =
+                    typeof m.qty_sisa === "number" ? m.qty_sisa : m.qty;
+                  return (
+                    <tr
+                      key={mrKeyOf(m)}
+                      className={
+                        checked ? "bg-indigo-50/40" : "hover:bg-slate-50/70"
+                      }
+                    >
+                      <td className="px-3 py-2.5 text-center">
+                        <input
+                          type="checkbox"
+                          aria-label={`Pilih ${m.mr_id} ${m.nama_item}`}
+                          checked={checked}
+                          onChange={() => toggleMrCheckbox(m)}
+                          className="h-4 w-4 rounded border-slate-300"
+                        />
+                      </td>
+                      <td className="whitespace-nowrap px-4 py-2.5 font-mono text-xs font-semibold text-slate-900">
+                        {m.mr_id}
+                      </td>
+                      <td className="whitespace-nowrap px-4 py-2.5 text-xs font-medium text-slate-700">
+                        {m.project_id}
+                      </td>
+                      <td className="px-4 py-2.5 text-slate-800">
+                        {m.nama_item || "—"}
+                      </td>
+                      <td className="whitespace-nowrap px-4 py-2.5 text-right tabular-nums text-xs text-slate-700">
+                        {sisaDisplay} {m.satuan}
+                      </td>
+                      <td className="whitespace-nowrap px-4 py-2.5 text-center text-xs font-semibold text-emerald-700">
+                        {m.status_mr}
+                      </td>
+                      <td className="whitespace-nowrap px-4 py-2.5 text-right">
+                        <button
+                          type="button"
+                          onClick={() => openCreateModal(m)}
+                          className="rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800"
+                        >
+                          Terbitkan PO
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })
               )}
             </tbody>
           </table>
@@ -1000,7 +1236,9 @@ function PurchaseOrderContent() {
             >
               <option value="ALL">Semua Status</option>
               <option value="DRAFT">DRAFT</option>
-              <option value="PENDING_APPROVAL">PENDING_APPROVAL / SUBMITTED</option>
+              <option value="PENDING_APPROVAL">
+                PENDING_APPROVAL / SUBMITTED
+              </option>
               <option value="APPROVED">APPROVED</option>
               <option value="ISSUED">ISSUED</option>
               <option value="PARTIALLY_RECEIVED">PARTIALLY_RECEIVED</option>
@@ -1045,7 +1283,8 @@ function PurchaseOrderContent() {
                 filteredPo.map((p) => {
                   const vendor = vendorMap.get(p.vendor_id);
                   const st = safeStr(p.status_po).trim().toUpperCase();
-                  const showGr = Boolean(p.status_terima) && isGrValidForStatus(st);
+                  const showGr =
+                    Boolean(p.status_terima) && isGrValidForStatus(st);
                   const busy = updatingPo === p.no_po;
 
                   return (
@@ -1117,14 +1356,18 @@ function PurchaseOrderContent() {
                               type="button"
                               disabled={busy}
                               onClick={() =>
-                                void handlePoStatusAction(p, "PENDING_APPROVAL")
+                                void handlePoStatusAction(
+                                  p,
+                                  "PENDING_APPROVAL"
+                                )
                               }
                               className="rounded-lg bg-indigo-600 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
                             >
                               Submit
                             </button>
                           )}
-                          {(st === "PENDING_APPROVAL" || st === "SUBMITTED") && (
+                          {(st === "PENDING_APPROVAL" ||
+                            st === "SUBMITTED") && (
                             <>
                               <button
                                 type="button"
@@ -1302,7 +1545,9 @@ function PurchaseOrderContent() {
                 <h3 className="font-semibold text-slate-900">Rincian Nilai</h3>
                 <div className="flex justify-between text-slate-600">
                   <span>Diskon</span>
-                  <span className="font-mono">{formatRupiah(detailPo.diskon)}</span>
+                  <span className="font-mono">
+                    {formatRupiah(detailPo.diskon)}
+                  </span>
                 </div>
                 <div className="flex justify-between text-slate-600">
                   <span>DPP</span>
@@ -1310,11 +1555,15 @@ function PurchaseOrderContent() {
                 </div>
                 <div className="flex justify-between text-slate-600">
                   <span>PPN</span>
-                  <span className="font-mono">{formatRupiah(detailPo.ppn_11)}</span>
+                  <span className="font-mono">
+                    {formatRupiah(detailPo.ppn_11)}
+                  </span>
                 </div>
                 <div className="flex justify-between text-slate-600">
                   <span>Ongkir</span>
-                  <span className="font-mono">{formatRupiah(detailPo.ongkir)}</span>
+                  <span className="font-mono">
+                    {formatRupiah(detailPo.ongkir)}
+                  </span>
                 </div>
                 <div className="flex justify-between border-t border-slate-200 pt-2 text-sm font-bold text-slate-900">
                   <span>Total PO</span>
@@ -1441,17 +1690,20 @@ function PurchaseOrderContent() {
                 </span>
                 <select
                   value={selectedMrRow}
-                  onChange={(e) => handleSelectMr(e.target.value)}
+                  onChange={(e) => handleSelectMainMr(e.target.value)}
                   className="mt-1 h-10 w-full rounded-xl border border-slate-200 bg-white px-3"
                 >
                   <option value="">-- Pilih MR Approved --</option>
-                  {openMrList.map((m) => (
-                    <option key={m.rowNumber} value={String(m.rowNumber)}>
-                      {m.mr_id} · {m.project_id} · {m.nama_item} ({m.qty}{" "}
-                      {m.satuan})
+                  {approvedMrGroups.map((g) => (
+                    <option key={g.mr_id} value={g.mr_id}>
+                      {g.mr_id} · {g.project_id} · {g.totalItems} item
                     </option>
                   ))}
                 </select>
+                <p className="mt-1 text-[11px] text-slate-500">
+                  Memilih MR utama otomatis memuat semua item MR tersebut ke
+                  daftar PO.
+                </p>
               </label>
 
               <div className="grid gap-3 sm:grid-cols-2">
@@ -1514,6 +1766,38 @@ function PurchaseOrderContent() {
                 </label>
               </div>
 
+              {/* Gabung MR lain dalam proyek yang sama */}
+              <div className="rounded-xl border border-indigo-200 bg-indigo-50/50 p-3">
+                <p className="text-xs font-semibold text-indigo-900">
+                  Gabung MR Lain (Proyek Sama)
+                </p>
+                <p className="mt-0.5 text-[11px] text-indigo-700">
+                  Pilih MR lain di proyek yang sama untuk digabungkan ke PO ini.
+                </p>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  {approvedMrGroups
+                    .filter((g) => {
+                      const mainProj =
+                        mrItems.find((m) => m.mr_id === selectedMrRow)
+                          ?.project_id || "";
+                      return (
+                        g.mr_id !== selectedMrRow &&
+                        (!mainProj || g.project_id === mainProj)
+                      );
+                    })
+                    .map((g) => (
+                      <button
+                        key={g.mr_id}
+                        type="button"
+                        onClick={() => handleMergeMrIntoPo(g.mr_id)}
+                        className="rounded-lg border border-indigo-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-100"
+                      >
+                        + {g.mr_id} ({g.totalItems} item)
+                      </button>
+                    ))}
+                </div>
+              </div>
+
               <div className="space-y-3 rounded-2xl border border-slate-200 bg-slate-50/70 p-4">
                 <div className="flex items-center justify-between gap-2">
                   <div>
@@ -1532,7 +1816,7 @@ function PurchaseOrderContent() {
                     className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-100"
                   >
                     <Plus className="h-3.5 w-3.5" />
-                    Tambah Item
+                    + Baris Manual
                   </button>
                 </div>
 
