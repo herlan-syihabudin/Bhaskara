@@ -2181,21 +2181,25 @@ function PurchaseOrderContent() {
         </div>
       )}
     </section>
+    
     {detailPo && (
   <PoPrintDocument
     noPo={detailPo.no_po}
     tanggalPo={formatDateWib(detailPo.created_at)}
     projectId={detailPo.project_id}
     projectName={
-      projectMap.get(detailPo.project_id)?.nama_proyek ??
-      projectMap.get(detailPo.project_id)?.project_name ??
-      detailPo.nama_proyek ??
-      ""
+      safeStr(
+        (detailPo as unknown as Record<string, unknown>).nama_proyek ??
+          (detailPo as unknown as Record<string, unknown>).project_name ??
+          ""
+      )
     }
     mrRef={
       detailPo.items && detailPo.items.length > 0
         ? Array.from(
-            new Set(detailPo.items.map((it) => it.mr_id).filter(Boolean))
+            new Set(
+              detailPo.items.map((it) => it.mr_id).filter(Boolean)
+            )
           ).join(", ") || detailPo.mr_id
         : detailPo.mr_id
     }
@@ -2206,9 +2210,10 @@ function PurchaseOrderContent() {
     }
     vendorId={detailPo.vendor_id}
     vendorAddress={
-      vendorMap.get(detailPo.vendor_id)?.alamat ??
-      vendorMap.get(detailPo.vendor_id)?.alamat_vendor ??
-      ""
+      safeStr(
+        (vendorMap.get(detailPo.vendor_id) as unknown as Record<string, unknown> | undefined)
+          ?.alamat ?? ""
+      )
     }
     paymentTerms={detailPo.payment_terms}
     quotationNo={detailPo.quotation_no}
@@ -2220,15 +2225,18 @@ function PurchaseOrderContent() {
         ? detailPo.items.map((it) => ({
             ...it,
             kode_item:
-              it.kode_item || it.item_code || it.kode_barang || it.sku || "",
+              it.kode_item ||
+              safeStr((it as unknown as Record<string, unknown>).item_code) ||
+              safeStr((it as unknown as Record<string, unknown>).kode_barang) ||
+              "",
           }))
         : [
             {
               line_no: 1,
               mr_id: detailPo.mr_id,
               kode_item: detailPo.kode_item || "",
-              nama_item: detailPo.nama_item || detailPo.kode_item || detailPo.mr_id,
-              satuan: detailPo.satuan || "UNIT",
+              nama_item: detailPo.kode_item || detailPo.mr_id,
+              satuan: "UNIT",
               qty_po: detailPo.qty_po,
               harga_satuan: detailPo.harga_satuan,
               diskon_rp: detailPo.diskon,
