@@ -5,6 +5,7 @@ export type TaxMode = "EXCLUDE_PPN" | "INCLUDE_PPN" | "NON_PKP";
 export type PoLineInput = {
   id: string;
   mr_id: string;
+  mr_line_id: string;
   mrRowNumber?: number;
   kode_item: string;
   nama_item: string;
@@ -27,10 +28,13 @@ export function calcPoMulti(lines: PoLineInput[], ongkirRaw: number) {
   let hasOverOrder = false;
 
   const computedLines = lines.map((line) => {
-    const qty = Math.max(0, line.qty_po);
-    const price = Math.max(0, line.harga_satuan);
+    const qty = Math.max(0, Number(line.qty_po) || 0);
+    const price = Math.max(0, Number(line.harga_satuan) || 0);
     const gross = Math.round(qty * price);
-    const disc = Math.max(0, Math.min(Math.round(line.diskon_rp), gross));
+    const disc = Math.max(
+      0,
+      Math.min(Math.round(Number(line.diskon_rp) || 0), gross)
+    );
     const afterDisc = Math.max(0, gross - disc);
 
     let dpp = afterDisc;
@@ -62,7 +66,7 @@ export function calcPoMulti(lines: PoLineInput[], ongkirRaw: number) {
     };
   });
 
-  const ongkir = Math.max(0, Math.round(ongkirRaw));
+  const ongkir = Math.max(0, Math.round(Number(ongkirRaw) || 0));
   return {
     lines: computedLines,
     subtotal,
