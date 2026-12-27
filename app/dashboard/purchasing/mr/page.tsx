@@ -51,6 +51,8 @@ type MrItem = {
   qty_received?: number;
   qty_outstanding?: number;
   fulfillment_status?: "OPEN" | "PARTIAL" | "COMPLETE";
+  fulfillment_label?: string;
+  po_qty_unlinked?: boolean;
   status_baku?: string;
   aging_hours?: number | null;
   aging_label?: string;
@@ -378,7 +380,6 @@ function MaterialRequestContent() {
     }
   }, [searchParams]);
 
-  // 1 baris = 1 dokumen MR, agregasi kuantitas per satuan (tidak mencampur beda satuan)
   const mrDocuments = useMemo<MrDocumentGroup[]>(() => {
     const map = new Map<
       string,
@@ -801,7 +802,6 @@ function MaterialRequestContent() {
         </div>
       )}
 
-      {/* KPI Dokumen MR */}
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
         {[
           { label: "Total Dokumen MR", value: tabCounts.ALL, color: "text-slate-900" },
@@ -822,7 +822,6 @@ function MaterialRequestContent() {
         ))}
       </div>
 
-      {/* Tab & Quick View Sejajar (Exclusive) */}
       <div className="flex flex-wrap items-center gap-2">
         {viewButtons.map((t) => {
           const active = activeView === t.key;
@@ -862,7 +861,6 @@ function MaterialRequestContent() {
         })}
       </div>
 
-      {/* Filter Bar */}
       <div className="grid gap-3 rounded-2xl border border-slate-200 bg-white p-4 md:grid-cols-6">
         <div className="relative md:col-span-2">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
@@ -914,7 +912,6 @@ function MaterialRequestContent() {
         />
       </div>
 
-      {/* Tabel Utama: 1 Baris = 1 Dokumen MR */}
       <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
         <div className="overflow-x-auto">
           <table className="w-full min-w-[1120px] border-collapse text-left text-sm">
@@ -1050,7 +1047,6 @@ function MaterialRequestContent() {
           </table>
         </div>
 
-        {/* Pagination 20 / 50 / 100 */}
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 bg-slate-50/60 px-4 py-3 text-xs text-slate-600">
           <div className="flex items-center gap-2">
             <span>
@@ -1095,7 +1091,6 @@ function MaterialRequestContent() {
         </div>
       </div>
 
-      {/* Popup Informasi Antrean PO (Tanpa Harga) */}
       {poQueueOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-[1px]">
           <div className="flex max-h-[85vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xl">
@@ -1140,45 +1135,62 @@ function MaterialRequestContent() {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
-                      {poQueueItems.map((m) => (
-                        <tr
-                          key={`q-${m.rowNumber}-${m.mr_id}`}
-                          className="hover:bg-slate-50/70"
-                        >
-                          <td className="whitespace-nowrap px-3.5 py-2.5 font-mono font-semibold text-slate-900">
-                            {m.mr_id}
-                          </td>
-                          <td className="px-3.5 py-2.5 text-slate-700">
-                            <div className="font-semibold">{m.project_id}</div>
-                            {m.project_name && (
-                              <div className="text-[11px] text-slate-500">
-                                {m.project_name}
-                              </div>
-                            )}
-                          </td>
-                          <td className="px-3.5 py-2.5 text-slate-900">
-                            {m.nama_item}
-                          </td>
-                          <td className="whitespace-nowrap px-3.5 py-2.5 text-right tabular-nums text-slate-700">
-                            {formatQty(m.qty)} {m.satuan}
-                          </td>
-                          <td className="whitespace-nowrap px-3.5 py-2.5 text-right font-semibold tabular-nums text-indigo-700">
-                            {formatQty(m.qty_outstanding ?? m.qty)} {m.satuan}
-                          </td>
-                          <td className="whitespace-nowrap px-3.5 py-2.5 font-mono text-slate-600">
-                            {safeStr(m.no_po).trim() || "Belum terbit"}
-                          </td>
-                          <td className="whitespace-nowrap px-3.5 py-2.5 text-center">
-                            <span
-                              className={`inline-flex rounded-full px-2 py-0.5 text-[10px] font-semibold ${statusBadge(
-                                m.status_baku || m.status
-                              )}`}
-                            >
-                              {m.status_baku || m.status}
-                            </span>
-                          </td>
-                        </tr>
-                      ))}
+                      {poQueueItems.map((m) => {
+                        const noPo = safeStr(m.no_po).trim();
+                        const hasPo = Boolean(noPo);
+                        const qtyOrdered = Number(m.qty_ordered ?? 0);
+                        const queueLabel = !hasPo
+                          ? "Belum Ada PO"
+                          : m.po_qty_unlinked
+                            ? "PO Terbit (Qty Unlinked)"
+                            : qtyOrdered > 0 && Number(m.qty_received ?? 0) === 0
+                              ? "PO Terbit (GR 0)"
+                              : "Parsial";
+                        const queueBadge = !hasPo
+                          ? "bg-amber-50 text-amber-800 ring-1 ring-amber-200"
+                          : m.po_qty_unlinked
+                            ? "bg-rose-50 text-rose-700 ring-1 ring-rose-200"
+                            : "bg-indigo-50 text-indigo-700 ring-1 ring-indigo-200";
+
+                        return (
+                          <tr
+                            key={`q-${m.rowNumber}-${m.mr_id}`}
+                            className="hover:bg-slate-50/70"
+                          >
+                            <td className="whitespace-nowrap px-3.5 py-2.5 font-mono font-semibold text-slate-900">
+                              {m.mr_id}
+                            </td>
+                            <td className="px-3.5 py-2.5 text-slate-700">
+                              <div className="font-semibold">{m.project_id}</div>
+                              {m.project_name && (
+                                <div className="text-[11px] text-slate-500">
+                                  {m.project_name}
+                                </div>
+                              )}
+                            </td>
+                            <td className="px-3.5 py-2.5 text-slate-900">
+                              {m.nama_item}
+                            </td>
+                            <td className="whitespace-nowrap px-3.5 py-2.5 text-right tabular-nums text-slate-700">
+                              {formatQty(m.qty)} {m.satuan.toUpperCase()}
+                            </td>
+                            <td className="whitespace-nowrap px-3.5 py-2.5 text-right font-semibold tabular-nums text-indigo-700">
+                              {formatQty(m.qty_outstanding ?? m.qty)}{" "}
+                              {m.satuan.toUpperCase()}
+                            </td>
+                            <td className="whitespace-nowrap px-3.5 py-2.5 font-mono text-slate-600">
+                              {noPo || "Belum terbit"}
+                            </td>
+                            <td className="whitespace-nowrap px-3.5 py-2.5 text-center">
+                              <span
+                                className={`inline-flex rounded-full px-2 py-0.5 text-[10px] font-semibold ${queueBadge}`}
+                              >
+                                {queueLabel}
+                              </span>
+                            </td>
+                          </tr>
+                        );
+                      })}
                     </tbody>
                   </table>
                 </div>
@@ -1202,7 +1214,6 @@ function MaterialRequestContent() {
         </div>
       )}
 
-      {/* Modal Ajukan MR (Multi-Item) */}
       {modalOpen && (
         <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/50 p-4 backdrop-blur-[1px]">
           <div className="my-6 w-full max-w-4xl">
@@ -1236,7 +1247,6 @@ function MaterialRequestContent() {
         </div>
       )}
 
-      {/* Modal Detail, Fulfillment Tracking & Review Dokumen MR */}
       {detailDoc && detailFulfillment && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
           <div className="flex max-h-[90vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xl">
@@ -1275,7 +1285,6 @@ function MaterialRequestContent() {
             </div>
 
             <div className="space-y-5 overflow-y-auto px-6 py-4 text-xs">
-              {/* Ringkasan Kuantitas per Satuan */}
               <div className="grid gap-2.5 sm:grid-cols-3">
                 {detailDoc.by_unit.map((u) => (
                   <div
@@ -1309,7 +1318,6 @@ function MaterialRequestContent() {
                 ))}
               </div>
 
-              {/* Metadata Dokumen */}
               <div className="grid grid-cols-2 gap-3 rounded-xl bg-slate-50 p-3.5">
                 <div>
                   <span className="text-slate-500">Requester:</span>{" "}
@@ -1325,7 +1333,6 @@ function MaterialRequestContent() {
                 </div>
               </div>
 
-              {/* Tabel Item + Tanggal Kebutuhan per Item + Progres */}
               <div className="overflow-x-auto rounded-xl border border-slate-200">
                 <table className="w-full min-w-[640px] border-collapse text-left">
                   <thead>
@@ -1392,7 +1399,6 @@ function MaterialRequestContent() {
                 </table>
               </div>
 
-              {/* Riwayat Pemenuhan (Timeline 1-4) */}
               <div className="rounded-xl border border-slate-200 p-4">
                 <h3 className="mb-3 text-xs font-bold uppercase tracking-wider text-slate-700">
                   Riwayat Pemenuhan
