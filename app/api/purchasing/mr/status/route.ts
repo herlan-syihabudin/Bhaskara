@@ -1,4 +1,3 @@
-
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
@@ -74,10 +73,12 @@ export async function POST(req: NextRequest) {
     const action = normKey(body.action);
     const note = safeStr(body.note);
     const actor = safeStr(body.actor);
-    const expectedStatus = normStatus(body.expectedStatus);
+    const expectedStatus = body.expectedStatus
+      ? normStatus(body.expectedStatus)
+      : "";
     const allowEmptyNeedBy = body.allowEmptyNeedBy === true;
 
-    if (!["APPROVED", "REJECTED", "PENDING"].includes(action)) {
+    if (!["APPROVED", "REJECTED", "PENDING", "SUBMIT"].includes(action)) {
       return NextResponse.json(
         { error: "Action status tidak valid." },
         { status: 400 }
@@ -120,7 +121,6 @@ export async function POST(req: NextRequest) {
 
     const sheets = getSheets();
 
-    // MATERIAL_REQUESTS menggunakan kontrak A:O.
     const res = await sheets.spreadsheets.values.get({
       spreadsheetId: SHEET_ID,
       range: `${TAB_MR}!A1:O3000`,
@@ -137,7 +137,6 @@ export async function POST(req: NextRequest) {
 
     let targetIndex = -1;
 
-    // Prioritas identifikasi: rowNumber, mr_line_id, lalu mr_id.
     if (rowNumber !== null) {
       targetIndex = rowNumber - 1;
 
@@ -209,7 +208,6 @@ export async function POST(req: NextRequest) {
     const targetRow = targetIndex + 1;
     const existing = rows[targetIndex] ?? [];
 
-    // Mapping MATERIAL_REQUESTS A:O.
     const existingMrId = safeStr(existing[0]);
     const kodeItem = safeStr(existing[12]);
     const existingLineId = safeStr(existing[13]);
@@ -222,7 +220,6 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // Pastikan semua identitas yang dikirim cocok dengan baris target.
     if (mrId && normKey(existingMrId) !== normKey(mrId)) {
       return NextResponse.json(
         { error: "MR ID tidak cocok dengan data baris." },
@@ -242,7 +239,6 @@ export async function POST(req: NextRequest) {
 
     const currentStatus = normStatus(existing[7]);
 
-    // Optimistic concurrency check.
     if (
       expectedStatus &&
       currentStatus !== expectedStatus
@@ -256,8 +252,17 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // Approval hanya diperbolehkan dari antrean review.
-    if (!REVIEW_STATUSES.has(currentStatus)) {
+    if (action === "SUBMIT") {
+      if (currentStatus !== "DRAFT") {
+        return NextResponse.json(
+          {
+            error: `Hanya MR berstatus DRAFT yang dapat di-submit (saat ini ${currentStatus}).`,
+            currentStatus,
+          },
+          { status: 409 }
+        );
+      }
+    } else if (!REVIEW_STATUSES.has(currentStatus)) {
       return NextResponse.json(
         {
           error: `MR sudah berstatus ${currentStatus} dan tidak bisa diproses ulang.`,
@@ -267,7 +272,6 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // Kolom J = tgl_dibutuhkan.
     const needByDate = safeStr(existing[9]);
 
     if (
@@ -285,7 +289,9 @@ export async function POST(req: NextRequest) {
     }
 
     const nextStatus =
-      action === "PENDING" ? "PENDING_REVIEW" : action;
+      action === "SUBMIT" || action === "PENDING"
+        ? "PENDING_REVIEW"
+        : action;
 
     const stamp = formatStampWib();
     const oldCatatan = safeStr(existing[11]);
@@ -306,9 +312,6 @@ export async function POST(req: NextRequest) {
       ? `${oldCatatan} | ${auditEntry}`
       : auditEntry;
 
-    // H = status, L = audit trail.
-    // M = kode_item, N = mr_line_id, O = spesifikasi.
-    // Kolom M, N, O tidak boleh ditimpa.
     await sheets.spreadsheets.values.batchUpdate({
       spreadsheetId: SHEET_ID,
       requestBody: {
