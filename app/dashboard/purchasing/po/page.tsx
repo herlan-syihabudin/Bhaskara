@@ -2182,55 +2182,67 @@ function PurchaseOrderContent() {
       )}
     </section>
     {detailPo && (
-      <PoPrintDocument
-        noPo={detailPo.no_po}
-        tanggalPo={formatDateWib(detailPo.created_at)}
-        projectId={detailPo.project_id}
-        mrRef={
-          detailPo.items && detailPo.items.length > 0
-            ? Array.from(
-                new Set(
-                  detailPo.items.map((it) => it.mr_id).filter(Boolean)
-                )
-              ).join(", ") || detailPo.mr_id
-            : detailPo.mr_id
-        }
-        statusPo={detailPo.status_po}
-        revisionNo={detailPo.revision_no}
-        vendorName={
-          vendorMap.get(detailPo.vendor_id)?.nama_vendor ||
-          detailPo.vendor_id
-        }
-        vendorId={detailPo.vendor_id}
-        paymentTerms={detailPo.payment_terms}
-        quotationNo={detailPo.quotation_no}
-        deliveryAddress={detailPo.delivery_address}
-        estDelivery={detailPo.tgl_kirim_est}
-        preparedBy={detailPo.created_by}
-        items={
-          detailPo.items && detailPo.items.length > 0
-            ? detailPo.items
-            : [
-                {
-                  line_no: 1,
-                  mr_id: detailPo.mr_id,
-                  kode_item: detailPo.kode_item,
-                  nama_item: detailPo.kode_item || detailPo.mr_id,
-                  satuan: "UNIT",
-                  qty_po: detailPo.qty_po,
-                  harga_satuan: detailPo.harga_satuan,
-                  diskon_rp: detailPo.diskon,
-                },
-              ]
-        }
-        diskon={detailPo.diskon}
-        dpp={detailPo.dpp}
-        ppn={detailPo.ppn_11}
-        ongkir={detailPo.ongkir}
-        grandTotal={detailPo.total_po}
-        fmtRupiah={formatRupiah}
-            />
-    )}
+  <PoPrintDocument
+    noPo={detailPo.no_po}
+    tanggalPo={formatDateWib(detailPo.created_at)}
+    projectId={detailPo.project_id}
+    projectName={
+      projectMap.get(detailPo.project_id)?.nama_proyek ??
+      projectMap.get(detailPo.project_id)?.project_name ??
+      detailPo.nama_proyek ??
+      ""
+    }
+    mrRef={
+      detailPo.items && detailPo.items.length > 0
+        ? Array.from(
+            new Set(detailPo.items.map((it) => it.mr_id).filter(Boolean))
+          ).join(", ") || detailPo.mr_id
+        : detailPo.mr_id
+    }
+    statusPo={detailPo.status_po}
+    revisionNo={detailPo.revision_no}
+    vendorName={
+      vendorMap.get(detailPo.vendor_id)?.nama_vendor || detailPo.vendor_id
+    }
+    vendorId={detailPo.vendor_id}
+    vendorAddress={
+      vendorMap.get(detailPo.vendor_id)?.alamat ??
+      vendorMap.get(detailPo.vendor_id)?.alamat_vendor ??
+      ""
+    }
+    paymentTerms={detailPo.payment_terms}
+    quotationNo={detailPo.quotation_no}
+    deliveryAddress={detailPo.delivery_address}
+    estDelivery={detailPo.tgl_kirim_est}
+    preparedBy={detailPo.created_by}
+    items={
+      detailPo.items && detailPo.items.length > 0
+        ? detailPo.items.map((it) => ({
+            ...it,
+            kode_item:
+              it.kode_item || it.item_code || it.kode_barang || it.sku || "",
+          }))
+        : [
+            {
+              line_no: 1,
+              mr_id: detailPo.mr_id,
+              kode_item: detailPo.kode_item || "",
+              nama_item: detailPo.nama_item || detailPo.kode_item || detailPo.mr_id,
+              satuan: detailPo.satuan || "UNIT",
+              qty_po: detailPo.qty_po,
+              harga_satuan: detailPo.harga_satuan,
+              diskon_rp: detailPo.diskon,
+            },
+          ]
+    }
+    diskon={detailPo.diskon}
+    dpp={detailPo.dpp}
+    ppn={detailPo.ppn_11}
+    ongkir={detailPo.ongkir}
+    grandTotal={detailPo.total_po}
+    fmtRupiah={formatRupiah}
+  />
+)}
   </>
 );
 }
