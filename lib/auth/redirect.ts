@@ -1,5 +1,5 @@
 
-export function safeRedirect(
+export function sanitizeNextPath(
   nextPath: string | null | undefined,
   fallback = "/dashboard"
 ): string {
@@ -7,8 +7,6 @@ export function safeRedirect(
 
   if (!trimmed) return fallback;
 
-  // Reject absolute URLs, protocol-relative URLs,
-  // backslashes and control characters.
   if (
     !trimmed.startsWith("/") ||
     trimmed.startsWith("//") ||
