@@ -23,6 +23,7 @@ import {
   isOfficialOrderedPoStatus,
   normItemText,
   normKey,
+  parseTaxMode,
   safeStr,
   toNum,
 } from "@/lib/purchasing/poWorkflowRules";
@@ -48,7 +49,7 @@ type PoItemPayload = {
   qty_po?: number;
   harga_satuan?: number;
   diskon_rp?: number;
-  tax_mode?: TaxMode;
+  tax_mode?: TaxMode | string;
 };
 
 type PoItemRecord = {
@@ -182,7 +183,6 @@ function resolveMrLine(
     return { line: matches[0] };
   }
 
-  // Fallback legacy terbatas hanya jika identitas item benar-benar unik
   const matches = candidates.filter((line) => {
     if (requestedCode && normKey(line.kode_item) === requestedCode) {
       return true;
@@ -381,6 +381,7 @@ export async function GET() {
         const is_incomplete =
           status_po === "INCOMPLETE_ITEMS" ||
           status_po === "PROCESSING" ||
+          status_po === "DUPLICATE_CONFLICT" ||
           (status_po !== "DRAFT" && items.length === 0 && total_po === 0);
 
         const revision_no =
@@ -420,7 +421,6 @@ export async function GET() {
       })
       .filter((p) => p.no_po || p.mr_id);
 
-    // Multi-MR relation: indeks PO berdasarkan seluruh mr_id di PO_ITEMS.C
     const posByMr = new Map<string, Array<(typeof poRegister)[number]>>();
     const seenMrPo = new Set<string>();
 
@@ -619,9 +619,8 @@ export async function POST(req: NextRequest) {
               harga_satuan: toNum(body.harga_satuan, 0),
               diskon_rp: roundRp(toNum(body.diskon, 0)),
               tax_mode:
-                normKey(body.tax_mode) === "INCLUDE_PPN" ||
-                normKey(body.tax_mode) === "NON_PKP"
-                  ? (normKey(body.tax_mode) as TaxMode)
+                body.tax_mode != null
+                  ? safeStr(body.tax_mode)
                   : body.kena_ppn === false
                     ? "NON_PKP"
                     : "EXCLUDE_PPN",
@@ -635,12 +634,25 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    const validatedTaxModes: TaxMode[] = [];
+
     for (let i = 0; i < rawItems.length; i++) {
       const it = rawItems[i];
       const qty = toNum(it.qty_po, 0);
       const price = toNum(it.harga_satuan, 0);
       const disc = toNum(it.diskon_rp, 0);
       const gross = qty * price;
+      const taxMode = parseTaxMode(it.tax_mode ?? "EXCLUDE_PPN");
+
+      if (!taxMode) {
+        return NextResponse.json(
+          {
+            error: `Item #${i + 1}: tax_mode tidak valid (${safeStr(it.tax_mode)}). Gunakan EXCLUDE_PPN, INCLUDE_PPN, atau NON_PKP.`,
+          },
+          { status: 400 }
+        );
+      }
+      validatedTaxModes.push(taxMode);
 
       if (qty <= 0) {
         return NextResponse.json(
@@ -662,7 +674,6 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    // Tidak mempercayai flag allowZeroPrice dari browser
     const hasZeroPrice = rawItems.some((it) => toNum(it.harga_satuan, 0) <= 0);
     if (status_po === "PENDING_APPROVAL" && hasZeroPrice) {
       return NextResponse.json(
@@ -693,7 +704,6 @@ export async function POST(req: NextRequest) {
       }),
     ]);
 
-    // Idempotency check dengan verifikasi status & kelengkapan PO_ITEMS
     if (requestId) {
       const marker = `[REQ:${requestId}]`;
       const dupIdx = poRows
@@ -703,19 +713,29 @@ export async function POST(req: NextRequest) {
       if (dupIdx !== -1) {
         const dup = poRows[dupIdx + 1] ?? [];
         const dupPoNo = safeStr(dup[0]);
+        const dupMrId = safeStr(dup[2]);
+        const dupProjectId = safeStr(dup[3]);
+        const dupVendorId = safeStr(dup[4]);
         const dupStatus = normKey(dup[14]) || "DRAFT";
         const dupItems = poItemRows
           .slice(1)
           .filter((r) => normKey(r?.[0]) === normKey(dupPoNo));
 
+        const headerMatches =
+          normKey(dupMrId) === normKey(mr_id) &&
+          normKey(dupProjectId) === normKey(project_id) &&
+          normKey(dupVendorId) === normKey(vendor_id);
+
         if (
+          !headerMatches ||
           dupStatus === "PROCESSING" ||
           dupStatus === "INCOMPLETE_ITEMS" ||
-          dupItems.length === 0
+          dupStatus === "DUPLICATE_CONFLICT" ||
+          dupItems.length !== rawItems.length
         ) {
           return NextResponse.json(
             {
-              error: `Request ${requestId} sudah tercatat sebagai PO ${dupPoNo} berstatus ${dupStatus} dengan ${dupItems.length} item. Perlu rekonsiliasi sebelum mengulang.`,
+              error: `Request ${requestId} sudah tercatat sebagai PO ${dupPoNo} (status ${dupStatus}, ${dupItems.length} item) dengan data/status yang belum konsisten atau perlu rekonsiliasi.`,
               no_po: dupPoNo,
               status_po: dupStatus,
               items_count: dupItems.length,
@@ -764,6 +784,7 @@ export async function POST(req: NextRequest) {
       payload: PoItemPayload;
       mrLine: MrLineRecord;
       qty_po: number;
+      tax_mode: TaxMode;
     }> = [];
 
     for (let i = 0; i < rawItems.length; i++) {
@@ -800,6 +821,7 @@ export async function POST(req: NextRequest) {
         payload: item,
         mrLine,
         qty_po: toNum(item.qty_po, 0),
+        tax_mode: validatedTaxModes[i],
       });
     }
 
@@ -810,7 +832,6 @@ export async function POST(req: NextRequest) {
       poStatusByNumber.set(noPoKey, normKey(r?.[14]) || "DRAFT");
     }
 
-    // Hanya PO resmi (ISSUED s.d. CLOSED) yang mengurangi sisa MR
     const officialOrdered = accumulateOfficialOrderedQty(
       poStatusByNumber,
       poItemRows
@@ -839,7 +860,6 @@ export async function POST(req: NextRequest) {
       requestedQtyByLine.set(lineKey, current);
     }
 
-    // Tidak mempercayai overOrderAuthorized dari browser
     for (const [lineKey, request] of requestedQtyByLine) {
       const mrQty = request.mrLine.qty_mr;
       const orderedByLine = officialOrdered.byLine.get(lineKey) ?? 0;
@@ -893,7 +913,7 @@ export async function POST(req: NextRequest) {
     const ongkir_input = roundRp(ongkirRaw);
 
     const lineInputs: PoPricingLineInput[] = resolvedItems.map(
-      ({ payload: item, mrLine }) => {
+      ({ payload: item, mrLine, tax_mode }) => {
         const qty = toNum(item.qty_po, 0);
         const price = toNum(item.harga_satuan, 0);
         const discRp = roundRp(toNum(item.diskon_rp, 0));
@@ -909,7 +929,7 @@ export async function POST(req: NextRequest) {
           qty,
           harga_satuan: price,
           diskon_persen,
-          tax_mode: (item.tax_mode ?? "EXCLUDE_PPN") as TaxMode,
+          tax_mode,
           ppn_rate: EFFECTIVE_PPN_RATE,
         };
       }
@@ -960,22 +980,24 @@ export async function POST(req: NextRequest) {
       requestBody: { values: [poRowValues] },
     });
 
-    const itemRows = resolvedItems.map(({ payload: item, mrLine }, i) => [
-      no_po,
-      i + 1,
-      mrLine.mr_id,
-      safeStr(item.kode_item) || mrLine.kode_item,
-      safeStr(item.nama_item) || mrLine.nama_item,
-      safeStr(item.spesifikasi) || mrLine.spesifikasi,
-      safeStr(item.satuan) || mrLine.satuan,
-      mrLine.qty_mr,
-      toNum(item.qty_po, 0),
-      toNum(item.harga_satuan, 0),
-      roundRp(toNum(item.diskon_rp, 0)),
-      item.tax_mode ?? "EXCLUDE_PPN",
-      created_at,
-      mrLine.mr_line_id,
-    ]);
+    const itemRows = resolvedItems.map(
+      ({ payload: item, mrLine, tax_mode }, i) => [
+        no_po,
+        i + 1,
+        mrLine.mr_id,
+        safeStr(item.kode_item) || mrLine.kode_item,
+        safeStr(item.nama_item) || mrLine.nama_item,
+        safeStr(item.spesifikasi) || mrLine.spesifikasi,
+        safeStr(item.satuan) || mrLine.satuan,
+        mrLine.qty_mr,
+        toNum(item.qty_po, 0),
+        toNum(item.harga_satuan, 0),
+        roundRp(toNum(item.diskon_rp, 0)),
+        tax_mode,
+        created_at,
+        mrLine.mr_line_id,
+      ]
+    );
 
     let itemsSaved = false;
     try {
@@ -997,10 +1019,31 @@ export async function POST(req: NextRequest) {
       SHEET_ID,
       `${PO_TAB}!A1:R2000`
     );
-    const targetPoIdx = latestPoRows.findIndex(
-      (r, idx) => idx > 0 && normKey(r?.[0]) === normKey(no_po)
-    );
+
+    const matchingIndices = latestPoRows
+      .map((r, idx) => (idx > 0 && normKey(r?.[0]) === normKey(no_po) ? idx : -1))
+      .filter((idx) => idx !== -1);
+
+    const targetPoIdx = matchingIndices[matchingIndices.length - 1] ?? -1;
     const targetPoRowNumber = targetPoIdx >= 1 ? targetPoIdx + 1 : null;
+
+    if (matchingIndices.length > 1 && targetPoRowNumber) {
+      await sheets.spreadsheets.values.update({
+        spreadsheetId: SHEET_ID,
+        range: `${PO_TAB}!O${targetPoRowNumber}`,
+        valueInputOption: "USER_ENTERED",
+        requestBody: { values: [["DUPLICATE_CONFLICT"]] },
+      });
+      return NextResponse.json(
+        {
+          error: `Terdeteksi benturan nomor PO ganda (${no_po}) akibat transaksi bersamaan. Baris terbaru ditandai DUPLICATE_CONFLICT untuk rekonsiliasi.`,
+          no_po,
+          status_po: "DUPLICATE_CONFLICT",
+          needs_reconciliation: true,
+        },
+        { status: 409 }
+      );
+    }
 
     if (!itemsSaved) {
       if (targetPoRowNumber) {
