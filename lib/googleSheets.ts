@@ -87,3 +87,13 @@ export function getSheets() {
 }
 
 export const SHEET_ID = process.env.GS_SHEET_ID ?? "";
+
+export function quoteSheetName(tabName: string): string {
+  const cleaned = tabName.trim().replace(/^'+|'+$/g, "");
+  return `'${cleaned.replace(/'/g, "''")}'`;
+}
+
+export function quoteSheetRange(tabName: string, a1Range: string): string {
+  return `${quoteSheetName(tabName)}!${a1Range.trim()}`;
+}
+
