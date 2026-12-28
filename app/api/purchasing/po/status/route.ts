@@ -44,14 +44,16 @@ export async function POST(req: NextRequest) {
 
     const body = await req.json().catch(() => null);
     const no_po = safeStr(body?.no_po);
+    const rawAction = normKey(body?.action || body?.status_po);
+    const isReconcile = rawAction === "RECONCILE" || rawAction === "RETRY";
     const targetStatus = normKey(body?.status_po || body?.action);
     const rawActor = safeStr(body?.actor);
     const note = safeStr(body?.note);
     const expectedStatus = normKey(body?.expectedStatus);
 
-    if (!no_po || !targetStatus) {
+    if (!no_po || (!targetStatus && !isReconcile)) {
       return NextResponse.json(
-        { error: "no_po dan status_po wajib diisi." },
+        { error: "no_po dan status_po/action wajib diisi." },
         { status: 400 }
       );
     }
@@ -65,7 +67,7 @@ export async function POST(req: NextRequest) {
 
     const actorTag = `${rawActor} (UNVERIFIED_CLIENT)`;
 
-    if (targetStatus === "CANCELLED" && note.length < 5) {
+    if (!isReconcile && targetStatus === "CANCELLED" && note.length < 5) {
       return NextResponse.json(
         { error: "Alasan pembatalan PO wajib diisi (min. 5 karakter)." },
         { status: 400 }
@@ -112,8 +114,9 @@ export async function POST(req: NextRequest) {
     const poRowNumber = poIdx + 1;
     const po = poRows[poIdx] ?? [];
     const currentStatus = normKey(po[14]) || "DRAFT";
+    const effectiveTargetStatus = isReconcile ? currentStatus : targetStatus;
 
-    if (expectedStatus && currentStatus !== expectedStatus) {
+    if (!isReconcile && expectedStatus && currentStatus !== expectedStatus) {
       return NextResponse.json(
         {
           error: `Status PO ${no_po} sudah berubah menjadi ${currentStatus}. Silakan refresh.`,
@@ -123,92 +126,111 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const allowed = ALLOWED_PO_TRANSITIONS[currentStatus] ?? [];
-    if (!allowed.includes(targetStatus)) {
-      return NextResponse.json(
-        {
-          error: `Transisi status PO tidak diizinkan: ${currentStatus} -> ${targetStatus}.`,
-          currentStatus,
-        },
-        { status: 409 }
-      );
-    }
-
-    if (targetStatus === "CANCELLED" && currentStatus === "ISSUED") {
-      const existingPoLogs = logRows
-        .slice(1)
-        .filter((r) => normKey(r?.[3]) === normKey(no_po));
-      if (existingPoLogs.some((r) => hasVerifiedReceiptInLog(r))) {
+    if (!isReconcile) {
+      const allowed = ALLOWED_PO_TRANSITIONS[currentStatus] ?? [];
+      if (!allowed.includes(effectiveTargetStatus)) {
         return NextResponse.json(
           {
-            error: `PO ${no_po} tidak dapat dibatalkan karena sudah terdapat catatan penerimaan barang di ${LOG_TAB}.`,
+            error: `Transisi status PO tidak diizinkan: ${currentStatus} -> ${effectiveTargetStatus}.`,
+            currentStatus,
           },
           { status: 409 }
         );
       }
-    }
 
-    const totalPo = toNum(po[12], 0);
-    // Tidak mempercayai allowZeroPrice dari browser
-    if (["APPROVED", "ISSUED"].includes(targetStatus) && totalPo <= 0) {
+      if (effectiveTargetStatus === "CANCELLED" && currentStatus === "ISSUED") {
+        const existingPoLogs = logRows
+          .slice(1)
+          .filter((r) => normKey(r?.[3]) === normKey(no_po));
+        if (existingPoLogs.some((r) => hasVerifiedReceiptInLog(r))) {
+          return NextResponse.json(
+            {
+              error: `PO ${no_po} tidak dapat dibatalkan karena sudah terdapat catatan penerimaan barang di ${LOG_TAB}.`,
+            },
+            { status: 409 }
+          );
+        }
+      }
+
+      const totalPo = toNum(po[12], 0);
+      if (["APPROVED", "ISSUED"].includes(effectiveTargetStatus) && totalPo <= 0) {
+        return NextResponse.json(
+          {
+            error: `PO ${no_po} bernilai Rp0. Otorisasi harga nol dari browser tidak diizinkan tanpa autentikasi/RBAC server-side.`,
+          },
+          { status: 400 }
+        );
+      }
+
+      const matchedItems = poItemRows
+        .slice(1)
+        .filter((r) => normKey(r?.[0]) === normKey(no_po));
+
+      if (["APPROVED", "ISSUED"].includes(effectiveTargetStatus)) {
+        if (matchedItems.length === 0) {
+          return NextResponse.json(
+            { error: `PO ${no_po} belum memiliki rincian di ${PO_ITEMS_TAB}.` },
+            { status: 400 }
+          );
+        }
+        const hasInvalidItem = matchedItems.some(
+          (it) => toNum(it?.[8], 0) <= 0 || toNum(it?.[9], 0) < 0
+        );
+        if (hasInvalidItem) {
+          return NextResponse.json(
+            {
+              error: `PO ${no_po} memiliki baris item dengan qty_po <= 0 atau harga negatif di ${PO_ITEMS_TAB}.`,
+            },
+            { status: 400 }
+          );
+        }
+      }
+    } else if (!["ISSUED", "CANCELLED"].includes(currentStatus)) {
       return NextResponse.json(
         {
-          error: `PO ${no_po} bernilai Rp0. Otorisasi harga nol dari browser tidak diizinkan tanpa autentikasi/RBAC server-side.`,
+          error: `Aksi RECONCILE hanya didukung untuk PO berstatus ISSUED atau CANCELLED (saat ini: ${currentStatus}).`,
         },
         { status: 400 }
       );
     }
 
-    const matchedItems = poItemRows
-      .slice(1)
-      .filter((r) => normKey(r?.[0]) === normKey(no_po));
-
-    if (["APPROVED", "ISSUED"].includes(targetStatus)) {
-      if (matchedItems.length === 0) {
-        return NextResponse.json(
-          { error: `PO ${no_po} belum memiliki rincian di ${PO_ITEMS_TAB}.` },
-          { status: 400 }
-        );
-      }
-      const hasInvalidItem = matchedItems.some(
-        (it) => toNum(it?.[8], 0) <= 0 || toNum(it?.[9], 0) < 0
-      );
-      if (hasInvalidItem) {
-        return NextResponse.json(
-          {
-            error: `PO ${no_po} memiliki baris item dengan qty_po <= 0 atau harga negatif di ${PO_ITEMS_TAB}.`,
-          },
-          { status: 400 }
-        );
-      }
-    }
-
     const stamp = formatStampWib();
     const oldAudit = safeStr(po[17]);
-    const auditEntry = `[${currentStatus}->${targetStatus} by ${actorTag} @ ${stamp} WIB${note ? `: ${note}` : ""}]`;
+    const auditEntry = isReconcile
+      ? `[RECONCILE ${currentStatus} by ${actorTag} @ ${stamp} WIB${note ? `: ${note}` : ""}]`
+      : `[${currentStatus}->${effectiveTargetStatus} by ${actorTag} @ ${stamp} WIB${note ? `: ${note}` : ""}]`;
     const nextAudit = oldAudit ? `${oldAudit} | ${auditEntry}` : auditEntry;
 
-    await sheets.spreadsheets.values.batchUpdate({
-      spreadsheetId: SHEET_ID,
-      requestBody: {
+    if (isReconcile) {
+      await sheets.spreadsheets.values.update({
+        spreadsheetId: SHEET_ID,
+        range: `${PO_TAB}!R${poRowNumber}`,
         valueInputOption: "USER_ENTERED",
-        data: [
-          {
-            range: `${PO_TAB}!O${poRowNumber}`,
-            values: [[targetStatus]],
-          },
-          {
-            range: `${PO_TAB}!R${poRowNumber}`,
-            values: [[nextAudit]],
-          },
-        ],
-      },
-    });
+        requestBody: { values: [[nextAudit]] },
+      });
+    } else {
+      await sheets.spreadsheets.values.batchUpdate({
+        spreadsheetId: SHEET_ID,
+        requestBody: {
+          valueInputOption: "USER_ENTERED",
+          data: [
+            {
+              range: `${PO_TAB}!O${poRowNumber}`,
+              values: [[effectiveTargetStatus]],
+            },
+            {
+              range: `${PO_TAB}!R${poRowNumber}`,
+              values: [[nextAudit]],
+            },
+          ],
+        },
+      });
+    }
 
     let matchedLogId = "";
     const syncErrors: string[] = [];
 
-    if (targetStatus === "ISSUED") {
+    if (effectiveTargetStatus === "ISSUED") {
       try {
         const mrIdHeader = safeStr(po[2]);
         const projectId = safeStr(po[3]);
@@ -224,30 +246,31 @@ export async function POST(req: NextRequest) {
           const logRowNum = logIdx + 1;
           const existingLog = logRows[logIdx] ?? [];
           matchedLogId = safeStr(existingLog[0]);
-          const existingStatusTerima = safeStr(existingLog[9]);
-          const nextStatusTerima =
-            existingStatusTerima && !normKey(existingStatusTerima).includes("CANCELLED")
-              ? existingStatusTerima
-              : `PO ISSUED (Tgl PO: ${stamp.slice(0, 10)}) - Belum Ada SJ/GR`;
+          const hasReceipt = hasVerifiedReceiptInLog(existingLog);
+          const updateData: Array<{ range: string; values: string[][] }> = [
+            { range: `${LOG_TAB}!C${logRowNum}`, values: [[projectId]] },
+            { range: `${LOG_TAB}!F${logRowNum}`, values: [[vendorId]] },
+            { range: `${LOG_TAB}!G${logRowNum}`, values: [[estDate]] },
+          ];
 
-          await sheets.spreadsheets.values.update({
+          if (!hasReceipt && !safeStr(existingLog[9])) {
+            updateData.push({
+              range: `${LOG_TAB}!J${logRowNum}`,
+              values: [[`PO ISSUED (Tgl PO: ${stamp.slice(0, 10)}) - Belum Ada SJ/GR`]],
+            });
+          }
+          if (!safeStr(existingLog[10]) && fileUrl) {
+            updateData.push({
+              range: `${LOG_TAB}!K${logRowNum}`,
+              values: [[fileUrl]],
+            });
+          }
+
+          await sheets.spreadsheets.values.batchUpdate({
             spreadsheetId: SHEET_ID,
-            range: `${LOG_TAB}!C${logRowNum}:K${logRowNum}`,
-            valueInputOption: "USER_ENTERED",
             requestBody: {
-              values: [
-                [
-                  projectId,
-                  no_po,
-                  safeStr(existingLog[4]),
-                  vendorId,
-                  estDate,
-                  safeStr(existingLog[7]),
-                  safeStr(existingLog[8]),
-                  nextStatusTerima,
-                  safeStr(existingLog[10]) || fileUrl,
-                ],
-              ],
+              valueInputOption: "USER_ENTERED",
+              data: updateData,
             },
           });
         } else {
@@ -291,22 +314,25 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    if (targetStatus === "CANCELLED" && currentStatus === "ISSUED") {
+    if (effectiveTargetStatus === "CANCELLED") {
       try {
         const logIdx = logRows.findIndex(
           (r, idx) => idx > 0 && normKey(r?.[3]) === normKey(no_po)
         );
         if (logIdx !== -1) {
           const logRowNum = logIdx + 1;
-          matchedLogId = safeStr(logRows[logIdx]?.[0]);
-          await sheets.spreadsheets.values.update({
-            spreadsheetId: SHEET_ID,
-            range: `${LOG_TAB}!J${logRowNum}`,
-            valueInputOption: "USER_ENTERED",
-            requestBody: {
-              values: [[`PO CANCELLED (${stamp.slice(0, 10)}) - ${note}`]],
-            },
-          });
+          const existingLog = logRows[logIdx] ?? [];
+          matchedLogId = safeStr(existingLog[0]);
+          if (!hasVerifiedReceiptInLog(existingLog)) {
+            await sheets.spreadsheets.values.update({
+              spreadsheetId: SHEET_ID,
+              range: `${LOG_TAB}!J${logRowNum}`,
+              valueInputOption: "USER_ENTERED",
+              requestBody: {
+                values: [[`PO CANCELLED (${stamp.slice(0, 10)}) - ${note || "RECONCILE"}`]],
+              },
+            });
+          }
         }
       } catch (error) {
         console.error("PO LOGISTIK CANCEL SYNC ERROR:", error);
@@ -318,7 +344,7 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    if (targetStatus === "ISSUED" || targetStatus === "CANCELLED") {
+    if (effectiveTargetStatus === "ISSUED" || effectiveTargetStatus === "CANCELLED") {
       try {
         const poStatusByNumber = new Map<string, string>();
         for (let i = 1; i < poRows.length; i++) {
@@ -327,7 +353,7 @@ export async function POST(req: NextRequest) {
           if (!number) continue;
           poStatusByNumber.set(number, normKey(row[14]) || "DRAFT");
         }
-        poStatusByNumber.set(normKey(no_po), targetStatus);
+        poStatusByNumber.set(normKey(no_po), effectiveTargetStatus);
 
         const ordered = accumulateOfficialOrderedQty(
           poStatusByNumber,
@@ -391,15 +417,16 @@ export async function POST(req: NextRequest) {
         {
           ok: true,
           partial_sync: true,
+          reconciled: isReconcile,
           no_po,
           previousStatus: currentStatus,
-          status_po: targetStatus,
+          status_po: effectiveTargetStatus,
           actor: actorTag,
           log_id: matchedLogId,
           decidedAt: stamp,
           audit_log: nextAudit,
           warning:
-            "Status PO berhasil diperbarui, tetapi sebagian sinkronisasi data belum berhasil dan perlu rekonsiliasi.",
+            "Status PO berhasil diperbarui, tetapi sebagian sinkronisasi data belum berhasil dan perlu RETRY/RECONCILE.",
           syncErrors,
         },
         { status: 207 }
@@ -408,9 +435,10 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({
       ok: true,
+      reconciled: isReconcile,
       no_po,
       previousStatus: currentStatus,
-      status_po: targetStatus,
+      status_po: effectiveTargetStatus,
       actor: actorTag,
       log_id: matchedLogId,
       decidedAt: stamp,
