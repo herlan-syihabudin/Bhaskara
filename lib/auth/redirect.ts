@@ -1,20 +1,25 @@
-
 export function sanitizeNextPath(
-  nextPath: string | null | undefined,
-  fallback = "/dashboard"
+  nextPath: unknown,
+  fallback = "/dashboard/purchasing"
 ): string {
-  const trimmed = (nextPath ?? "").trim();
-
+  if (typeof nextPath !== "string") return fallback;
+  const trimmed = nextPath.trim();
   if (!trimmed) return fallback;
 
   if (
     !trimmed.startsWith("/") ||
     trimmed.startsWith("//") ||
     trimmed.includes("\\") ||
-    /[\u0000-\u001F\u007F]/.test(trimmed)
+    /[\r\n\t]/.test(trimmed)
   ) {
     return fallback;
   }
 
-  return trimmed;
+  try {
+    const parsed = new URL(trimmed, "http://localhost");
+    if (parsed.origin !== "http://localhost") return fallback;
+    return `${parsed.pathname}${parsed.search}${parsed.hash}`;
+  } catch {
+    return fallback;
+  }
 }
