@@ -1,16 +1,14 @@
 
-export function sanitizeNextPath(
-  nextPath: unknown,
-  fallback = "/dashboard/purchasing"
+export function safeRedirect(
+  nextPath: string | null | undefined,
+  fallback = "/dashboard"
 ): string {
-  if (typeof nextPath !== "string") return fallback;
-
-  const trimmed = nextPath.trim();
+  const trimmed = (nextPath ?? "").trim();
 
   if (!trimmed) return fallback;
 
-  // Tolak URL eksternal, protocol-relative URL, backslash,
-  // dan karakter kontrol.
+  // Reject absolute URLs, protocol-relative URLs,
+  // backslashes and control characters.
   if (
     !trimmed.startsWith("/") ||
     trimmed.startsWith("//") ||
@@ -20,15 +18,5 @@ export function sanitizeNextPath(
     return fallback;
   }
 
-  try {
-    const parsed = new URL(trimmed, "http://localhost");
-
-    if (parsed.origin !== "http://localhost") {
-      return fallback;
-    }
-
-    return `${parsed.pathname}${parsed.search}${parsed.hash}`;
-  } catch {
-    return fallback;
-  }
+  return trimmed;
 }
