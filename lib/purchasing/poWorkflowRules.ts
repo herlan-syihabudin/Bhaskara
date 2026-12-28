@@ -12,6 +12,7 @@ export const INACTIVE_OR_DRAFT_PO_STATUSES = new Set([
   "SUBMITTED",
   "PROCESSING",
   "INCOMPLETE_ITEMS",
+  "DUPLICATE_CONFLICT",
   "CANCELLED",
   "REJECTED",
 ]);
@@ -30,6 +31,14 @@ export const ALLOWED_MR_STATUSES_FOR_NEW_PO = new Set([
   "APPROVED",
   "PARTIALLY_ORDERED",
 ]);
+
+export const VALID_TAX_MODES = new Set([
+  "EXCLUDE_PPN",
+  "INCLUDE_PPN",
+  "NON_PKP",
+] as const);
+
+export type WorkflowTaxMode = "EXCLUDE_PPN" | "INCLUDE_PPN" | "NON_PKP";
 
 export const ALLOWED_PO_TRANSITIONS: Record<string, string[]> = {
   DRAFT: ["PENDING_APPROVAL", "CANCELLED"],
@@ -61,33 +70,68 @@ export function normKey(v: unknown): string {
 
 export function normItemText(v: unknown): string {
   return safeStr(v)
+    .normalize("NFKC")
     .toLowerCase()
-    .replace(/[^a-z0-9]+/g, " ")
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
     .trim();
 }
 
+export function parseTaxMode(v: unknown): WorkflowTaxMode | null {
+  const key = normKey(v);
+  if (key === "EXCLUDE_PPN" || key === "INCLUDE_PPN" || key === "NON_PKP") {
+    return key;
+  }
+  return null;
+}
+
+/**
+ * Parser angka aman untuk format Indonesia (1.250,50 / 1.250) dan internasional (1,250.50 / 1250.5).
+ */
 export function toNum(v: unknown, fallback = 0): number {
   if (typeof v === "number") {
     return Number.isFinite(v) ? v : fallback;
   }
 
-  const raw = safeStr(v).replace(/[^\d.,-]/g, "");
+  let raw = safeStr(v).replace(/[^\d.,-]/g, "");
   if (!raw) return fallback;
 
-  const normalized =
-    raw.includes(",") && raw.includes(".")
-      ? raw.replace(/\./g, "").replace(",", ".")
-      : raw.includes(",")
-        ? raw.replace(",", ".")
-        : raw;
+  const hasComma = raw.includes(",");
+  const hasDot = raw.includes(".");
 
-  const n = Number(normalized);
+  if (hasComma && hasDot) {
+    // Jika koma muncul setelah titik -> format ID (1.250,50)
+    if (raw.lastIndexOf(",") > raw.lastIndexOf(".")) {
+      raw = raw.replace(/\./g, "").replace(",", ".");
+    } else {
+      // Format EN (1,250.50)
+      raw = raw.replace(/,/g, "");
+    }
+  } else if (hasComma) {
+    const parts = raw.split(",");
+    if (parts.length === 2 && parts[1].length <= 2) {
+      raw = raw.replace(",", ".");
+    } else {
+      raw = raw.replace(/,/g, "");
+    }
+  } else if (hasDot) {
+    const parts = raw.split(".");
+    // Pola ribuan Indonesia: mis. "1.250" atau "12.500.000"
+    const isThousandsPattern =
+      parts.length > 2 ||
+      (parts.length === 2 &&
+        parts[0].replace("-", "").length >= 1 &&
+        parts[1].length === 3);
+    if (isThousandsPattern) {
+      raw = raw.replace(/\./g, "");
+    }
+  }
+
+  const n = Number(raw);
   return Number.isFinite(n) ? n : fallback;
 }
 
 export function isOfficialOrderedPoStatus(status: unknown): boolean {
-  const s = normKey(status);
-  return OFFICIAL_ORDERED_PO_STATUSES.has(s);
+  return OFFICIAL_ORDERED_PO_STATUSES.has(normKey(status));
 }
 
 export function isInactiveOrDraftPoStatus(status: unknown): boolean {
