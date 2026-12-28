@@ -3,15 +3,18 @@ import { hasPermission, normalizeBbmRole, type BbmRole, type Permission } from "
 
 export const SESSION_COOKIE_NAME = "bbm_session";
 export const SESSION_TTL_SECONDS = 60 * 60 * 12; // 12 jam
+export const MAX_SESSION_TTL_SECONDS = 60 * 60 * 24; // Hard cap 24 jam
 
 export interface SessionPayload {
-  sub: string; // karyawan_id
+  sub: string;
   nama: string;
   email: string;
   role: BbmRole;
   iat: number;
   exp: number;
 }
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 function getSecret(): string {
   const s = process.env.AUTH_JWT_SECRET;
@@ -29,6 +32,9 @@ function base64UrlEncode(input: Uint8Array | string): string {
 }
 
 function base64UrlDecodeToBytes(input: string): Uint8Array {
+  if (!/^[A-Za-z0-9\-_]+$/.test(input)) {
+    throw new Error("Invalid base64url characters");
+  }
   const padded = input.replace(/-/g, "+").replace(/_/g, "/").padEnd(Math.ceil(input.length / 4) * 4, "=");
   const binary = atob(padded);
   const bytes = new Uint8Array(binary.length);
@@ -50,9 +56,19 @@ export async function signSessionToken(
   user: Omit<SessionPayload, "iat" | "exp">,
   ttlSeconds = SESSION_TTL_SECONDS
 ): Promise<string> {
+  const safeTtl = Math.min(Math.max(60, Math.floor(ttlSeconds)), MAX_SESSION_TTL_SECONDS);
   const now = Math.floor(Date.now() / 1000);
   const header = base64UrlEncode(JSON.stringify({ alg: "HS256", typ: "JWT" }));
-  const payload = base64UrlEncode(JSON.stringify({ ...user, iat: now, exp: now + ttlSeconds }));
+  const payload = base64UrlEncode(
+    JSON.stringify({
+      sub: user.sub.trim(),
+      nama: user.nama.trim(),
+      email: user.email.trim().toLowerCase(),
+      role: user.role,
+      iat: now,
+      exp: now + safeTtl,
+    })
+  );
   const data = `${header}.${payload}`;
   const key = await importHmacKey(getSecret());
   const sig = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(data));
@@ -60,43 +76,86 @@ export async function signSessionToken(
 }
 
 export async function verifySessionToken(token?: string | null): Promise<SessionPayload | null> {
-  if (!token) return null;
+  if (!token || typeof token !== "string") return null;
   const parts = token.split(".");
   if (parts.length !== 3) return null;
+
   try {
-    const [header, payload, signature] = parts;
+    const [headerB64, payloadB64, sigB64] = parts;
+    if (!headerB64 || !payloadB64 || !sigB64) return null;
+
+    // 1. Validasi header alg & typ
+    const header = JSON.parse(new TextDecoder().decode(base64UrlDecodeToBytes(headerB64))) as {
+      alg?: unknown;
+      typ?: unknown;
+    };
+    if (header?.alg !== "HS256" || header?.typ !== "JWT") return null;
+
+    // 2. Validasi signature HMAC-SHA256
     const key = await importHmacKey(getSecret());
     const valid = await crypto.subtle.verify(
       "HMAC",
       key,
-      base64UrlDecodeToBytes(signature),
-      new TextEncoder().encode(`${header}.${payload}`)
+      base64UrlDecodeToBytes(sigB64),
+      new TextEncoder().encode(`${headerB64}.${payloadB64}`)
     );
     if (!valid) return null;
 
-    const decoded = JSON.parse(new TextDecoder().decode(base64UrlDecodeToBytes(payload))) as SessionPayload;
+    // 3. Validasi claims wajib
+    const decoded = JSON.parse(new TextDecoder().decode(base64UrlDecodeToBytes(payloadB64))) as Partial<SessionPayload>;
     const now = Math.floor(Date.now() / 1000);
-    if (!decoded.exp || decoded.exp < now) return null;
+
+    if (typeof decoded.sub !== "string" || !decoded.sub.trim()) return null;
+    if (typeof decoded.nama !== "string" || !decoded.nama.trim()) return null;
+    if (typeof decoded.email !== "string" || !EMAIL_RE.test(decoded.email.trim())) return null;
+
     const role = normalizeBbmRole(decoded.role);
-    if (!decoded.sub || !role) return null;
-    return { ...decoded, role };
+    if (!role) return null;
+
+    if (typeof decoded.iat !== "number" || !Number.isFinite(decoded.iat)) return null;
+    if (typeof decoded.exp !== "number" || !Number.isFinite(decoded.exp)) return null;
+    if (decoded.iat > now + 60) return null; // Token dari masa depan
+    if (decoded.exp <= now) return null; // Kedaluwarsa
+    if (decoded.exp <= decoded.iat) return null;
+    if (decoded.exp - decoded.iat > MAX_SESSION_TTL_SECONDS) return null; // Melebihi TTL maksimum
+
+    return {
+      sub: decoded.sub.trim(),
+      nama: decoded.nama.trim(),
+      email: decoded.email.trim().toLowerCase(),
+      role,
+      iat: decoded.iat,
+      exp: decoded.exp,
+    };
   } catch {
     return null;
   }
 }
 
 export async function getSessionFromRequest(req: NextRequest | Request): Promise<SessionPayload | null> {
-  const cookieToken =
-    "cookies" in req
-      ? req.cookies.get(SESSION_COOKIE_NAME)?.value
-      : req.headers
-          .get("cookie")
-          ?.split(";")
-          .map((c) => c.trim())
-          .find((c) => c.startsWith(`${SESSION_COOKIE_NAME}=`))
-          ?.split("=")[1];
-
-  return verifySessionToken(cookieToken ? decodeURIComponent(cookieToken) : null);
+  try {
+    let rawCookie: string | undefined;
+    if ("cookies" in req && typeof req.cookies?.get === "function") {
+      rawCookie = req.cookies.get(SESSION_COOKIE_NAME)?.value;
+    } else {
+      const header = req.headers.get("cookie") ?? "";
+      const match = header
+        .split(";")
+        .map((c) => c.trim())
+        .find((c) => c.startsWith(`${SESSION_COOKIE_NAME}=`));
+      rawCookie = match ? match.slice(SESSION_COOKIE_NAME.length + 1) : undefined;
+    }
+    if (!rawCookie) return null;
+    let decoded = rawCookie;
+    try {
+      decoded = decodeURIComponent(rawCookie);
+    } catch {
+      return null; // Cookie malformed -> jangan throw HTTP 500
+    }
+    return await verifySessionToken(decoded);
+  } catch {
+    return null;
+  }
 }
 
 export async function requirePermission(

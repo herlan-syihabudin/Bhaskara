@@ -39,6 +39,18 @@ export type Permission =
   | "ap:approve"
   | "admin:users:manage";
 
+/**
+ * Prinsip Least Privilege & Segregation of Duties (SoD):
+ * - DIREKTUR: Otoritas eksekutif & approval strategis; TIDAK membuat PO/MR/GR operasional harian
+ *   dan TIDAK mengelola akun pengguna sendiri tanpa fungsi HR/Admin (atau pisahkan via izin eksplisit).
+ * - PROCUREMENT: Mengelola MR review, RFQ, vendor, item, dan pembuatan/penerbitan PO;
+ *   TIDAK dapat menyetujui PO sendiri (no po:approve), TIDAK melihat rekening bank sensitif
+ *   (no vendor:bank:view), TIDAK menerima barang/GR (no gr:create), dan TIDAK memverifikasi invoice.
+ * - HR_GA: Mengelola kebutuhan operasional internal (mr:create) & provisioning akun karyawan
+ *   (admin:users:manage); TIDAK memiliki akses transaksi PO/Vendor/Invoice/Warehouse.
+ * - WAREHOUSE: Mengelola penerimaan barang (gr:create), update logistik pengiriman, dan stok;
+ *   TIDAK membuat/menyetujui PO dan TIDAK memverifikasi invoice/AP.
+ */
 export const ROLE_PERMISSIONS: Record<BbmRole, Permission[]> = {
   DIREKTUR: [
     "scm:dashboard:view",
@@ -54,7 +66,6 @@ export const ROLE_PERMISSIONS: Record<BbmRole, Permission[]> = {
     "inventory:view",
     "invoice:view",
     "ap:approve",
-    "admin:users:manage",
   ],
   FINANCE_ACCOUNTING: [
     "scm:dashboard:view",
@@ -106,11 +117,22 @@ export const ROLE_PERMISSIONS: Record<BbmRole, Permission[]> = {
     "po:create",
     "po:issue",
     "logistics:view",
-    "invoice:view",
   ],
-  HR_GA: ["mr:view", "mr:create", "vendor:view", "admin:users:manage"],
-  STAFF_OPERASIONAL: ["mr:view", "mr:create", "item:view", "logistics:view"],
-  MARKETING: ["mr:view", "mr:create"],
+  HR_GA: [
+    "mr:view",
+    "mr:create",
+    "admin:users:manage",
+  ],
+  STAFF_OPERASIONAL: [
+    "mr:view",
+    "mr:create",
+    "item:view",
+    "logistics:view",
+  ],
+  MARKETING: [
+    "mr:view",
+    "mr:create",
+  ],
   WAREHOUSE: [
     "scm:dashboard:view",
     "mr:view",
